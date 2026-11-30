@@ -1,0 +1,67 @@
+# CI matrix: build redis_explorer executables for Linux/macOS/Windows.
+# Owner: cicd (t_8d0dee84). Build recipe per packaging board handoff (t_744a6120,
+# commit 9a0c4ba): after `uv sync`, run PyInstaller on src/packaging/pyinstaller.spec.
+---
+name: Build binaries
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact-os: linux
+          - os: macos-latest
+            artifact-os: macos
+          - os: windows-latest
+            artifact-os: windows
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        # pyinstaller is installed into the synced env (not pyproject/lock) per
+        # packaging handoff; `uv run --no-sync` below keeps it from being pruned.
+        run: |
+          uv sync
+          uv pip install "pyinstaller>=6.15"
+
+      - name: Run tests before packaging
+        # Test suite lands with M11; run it as soon as a tests/ tree exists.
+        run: |
+          if [ -d tests ]; then
+            uv run pytest
+          else
+            echo "No tests/ directory yet — skipping (M11 will add the suite)."
+          fi
+
+      - name: Build executable with PyInstaller
+        run: uv run --no-sync pyinstaller --noconfirm src/packaging/pyinstaller.spec
+
+      - name: Smoke check --version
+        run: ./dist/redis_explorer${{ runner.os == 'Windows' && '.exe' || '' }} --version
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: redis_explorer-${{ matrix.artifact-os }}-${{ runner.arch }}
+          path: dist/redis_explorer${{ runner.os == 'Windows' && '.exe' || '' }}
+          if-no-files-found: error
