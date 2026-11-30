@@ -45,12 +45,12 @@ jobs:
           uv pip install "pyinstaller>=6.15"
 
       - name: Run tests before packaging
-        # Test suite lands with M11; run it as soon as a tests/ tree exists.
+        # Suite lives under src/tests/ (t_2975c26b); root tests/ also honored.
         run: |
-          if [ -d tests ]; then
-            uv run pytest
+          if [ -d tests ] || [ -d src/tests ]; then
+            uv run --no-sync pytest
           else
-            echo "No tests/ directory yet — skipping (M11 will add the suite)."
+            echo "No test suite yet — skipping."
           fi
 
       - name: Build executable with PyInstaller
