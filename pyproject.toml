@@ -1,0 +1,22 @@
+[project]
+name = "redis-explorer"
+version = "0.1.0"
+description = "Cross-platform desktop GUI for exploring, querying, and managing Redis instances (Tkinter + redis-py + Matplotlib)"
+authors = [{ name = "Redis Explorer team" }]
+requires-python = ">=3.11"
+# M1 baseline per MANIFEST §1: redis client + charts; GUI is stdlib Tkinter.
+dependencies = [
+    "redis>=5.0",
+    "matplotlib>=3.8",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+]
+
+[tool.uv]
+# This is an application, not a library — root package build stays off until
+# M12 (packaging owns dist/PyInstaller configuration).
+package = false
