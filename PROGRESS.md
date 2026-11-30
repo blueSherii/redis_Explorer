@@ -21,4 +21,18 @@ Contract: `MANIFEST.md` · Board: `kanban.json` (mirror of Hermes board `redis-e
 - ℹ️ With an empty suite, `pytest -q` exits **5** ("no tests ran") — expected for the
   M1-Gate placeholder; not a failure of the setup itself.
 
-Next up: `M1-Gate` (testing) → `M2-ConnectionUI` (core-development).
+Next up: `M2-ConnectionUI` (core-development).
+
+## 2026-11-30 — M1 · Gate verified (testing)
+
+**Task:** `[M1-Gate] Verify M1 setup: uv sync and placeholder pytest` (`t_2975c26b`)
+
+- ✅ `pyproject.toml` present and valid (project metadata + deps parse; `uv` resolves it).
+- ✅ `uv sync` → exit **0** ("Resolved 23 packages / Checked 18 packages", `.venv` Python 3.14.10).
+- ➕ Added placeholder suite `src/tests/test_placeholder.py` (testing owns `src/tests`):
+  asserts Python ≥ 3.11 and that baseline deps (`redis`, `matplotlib`) import. Empty suite
+  previously exited 5 ("no tests ran") — a placeholder test makes the gate green rather than
+  relying on the exit-5 carve-out.
+- ✅ `uv run pytest -q` → **2 passed**, exit **0**.
+
+M1-Gate complete: dependency installation and the placeholder test suite are verified end-to-end.
