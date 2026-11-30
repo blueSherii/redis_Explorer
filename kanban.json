@@ -2,369 +2,491 @@
   "name": "Redis Explorer Kanban",
   "root_dir": "/Users/sherif/lab/redis_Explorer",
   "columns": [
-    {"name": "To Do", "tasks": [
-      {
-        "id": "M1-Setup",
-        "title": "[M1] Initialise project structure",
-        "assignee": "core-development",
-        "depends_on": [],
-        "description": "Create kanban.json, initialise PROGRESS.md and pyproject.toml.\n\nApplies to MANIFEST §1‑§4. Files: kanban.json, PROGRESS.md, pyproject.toml.\nDone when: kanban board exists, PROGRESS.md contains initial entry, `uv sync` resolves dependencies without errors.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M1-Gate",
-        "title": "[M1] Gate: verify setup",
-        "assignee": "testing",
-        "depends_on": ["M1-Setup"],
-        "description": "Run `uv sync` and ensure all dependencies install, run a placeholder test suite.\n\nApplies to MANIFEST §1‑§4. Files: pyproject.toml, PROGRESS.md.\nDone when: `uv sync` exits 0 and `pytest -q` reports 0 tests (placeholder passes).\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M2-ConnectionUI",
-        "title": "[M2] Implement connection manager UI",
-        "assignee": "core-development",
-        "depends_on": ["M1-Gate"],
-        "description": "Create Tkinter dialogs for adding, editing, testing Redis connections (including TLS/ACL).\n\nApplies to MANIFEST §1‑§4. Files: src/connection/*.py, src/connection/ui/*.py.\nDone when: UI opens, can save a profile to `~/.redis_explorer/connections.json`, and a test connection succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M2-ConnectionTests",
-        "title": "[M2] Add tests for connection manager",
-        "assignee": "testing",
-        "depends_on": ["M2-ConnectionUI"],
-        "description": "Write pytest cases that load a mock connection profile and verify validation logic.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_connection.py.\nDone when: `pytest src/tests/test_connection.py` passes with ≥90% coverage on the connection module.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M2-DocsConnection",
-        "title": "[M2] Document connection manager",
-        "assignee": "documentation",
-        "depends_on": ["M2-ConnectionUI"],
-        "description": "Add section to `docs/user_guide.md` describing how to configure connections, including TLS/ACL.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: User guide contains a “Connection Manager” chapter with screenshots and example JSON.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M2-Gate",
-        "title": "[M2] Gate: verify connection manager",
-        "assignee": "testing",
-        "depends_on": ["M2-ConnectionUI", "M2-ConnectionTests", "M2-DocsConnection"],
-        "description": "Run full test suite and verify documentation build passes.\n\nApplies to MANIFEST §1‑§4. Files: all project files.\nDone when: `pytest -q` reports all tests passing and documentation build (e.g., mkdocs) succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M3-KeyBrowserUI",
-        "title": "[M3] Implement key browser UI",
-        "assignee": "core-development",
-        "depends_on": ["M2-Gate"],
-        "description": "Create a tree view widget showing keys, with search and filter controls.\n\nApplies to MANIFEST §1‑§4. Files: src/key_browser/*.py, src/key_browser/ui/*.py.\nDone when: UI lists keys from a test Redis instance, search filters correctly, and delete operation removes a key.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M3-KeyBrowserTests",
-        "title": "[M3] Add tests for key browser",
-        "assignee": "testing",
-        "depends_on": ["M3-KeyBrowserUI"],
-        "description": "Write pytest UI tests (using pytest‑qt or similar) that verify key listing, search, and delete.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_key_browser.py.\nDone when: UI tests pass and coverage on key_browser module ≥90%.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M3-DocsKeyBrowser",
-        "title": "[M3] Document key browser",
-        "assignee": "documentation",
-        "depends_on": ["M3-KeyBrowserUI"],
-        "description": "Add a “Key Browser” chapter to `docs/user_guide.md` with usage examples and screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Chapter appears and passes documentation lint.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M3-Gate",
-        "title": "[M3] Gate: verify key browser",
-        "assignee": "testing",
-        "depends_on": ["M3-KeyBrowserUI", "M3-KeyBrowserTests", "M3-DocsKeyBrowser"],
-        "description": "Run full test suite and verify documentation build passes for the key browser feature.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M4-CommandRunnerUI",
-        "title": "[M4] Implement command runner UI",
-        "assignee": "core-development",
-        "depends_on": ["M3-Gate"],
-        "description": "Create an interactive console widget with auto‑completion, history, and Pygments syntax highlighting.\n\nApplies to MANIFEST §1‑§4. Files: src/command_runner/*.py, src/command_runner/ui/*.py.\nDone when: User can type a Redis command, see formatted output, and command history persists across sessions.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M4-CommandRunnerTests",
-        "title": "[M4] Add tests for command runner",
-        "assignee": "testing",
-        "depends_on": ["M4-CommandRunnerUI"],
-        "description": "Write pytest cases that simulate command entry and verify formatted output and history handling.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_command_runner.py.\nDone when: Tests pass and coverage on command_runner ≥90%.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M4-DocsCommandRunner",
-        "title": "[M4] Document command runner",
-        "assignee": "documentation",
-        "depends_on": ["M4-CommandRunnerUI"],
-        "description": "Add a “Command Runner” section to `docs/user_guide.md` with examples and screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Section appears and passes doc lint.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M4-Gate",
-        "title": "[M4] Gate: verify command runner",
-        "assignee": "testing",
-        "depends_on": ["M4-CommandRunnerUI", "M4-CommandRunnerTests", "M4-DocsCommandRunner"],
-        "description": "Run full test suite and verify documentation build for command runner.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M5-VisCore",
-        "title": "[M5] Implement core visualisation charts",
-        "assignee": "data-visualization",
-        "depends_on": ["M4-Gate"],
-        "description": "Add Matplotlib charts for memory usage and key distribution, embed in Tkinter UI.\n\nApplies to MANIFEST §1‑§4. Files: src/visualization/memory_chart.py, src/visualization/key_dist_chart.py.\nDone when: Charts render with sample data and update on refresh.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @data-visualization. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M5-VisTests",
-        "title": "[M5] Add visualisation tests",
-        "assignee": "testing",
-        "depends_on": ["M5-VisCore"],
-        "description": "Write pytest tests that generate charts and compare image hashes for deterministic output.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_visualization.py.\nDone when: Tests pass and coverage on visualization ≥90%.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M5-DocsVis",
-        "title": "[M5] Document visualisation",
-        "assignee": "documentation",
-        "depends_on": ["M5-VisCore"],
-        "description": "Add a “Data Visualisation” chapter to `docs/user_guide.md` with chart screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Chapter present and doc build passes.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M5-Gate",
-        "title": "[M5] Gate: verify visualisation",
-        "assignee": "testing",
-        "depends_on": ["M5-VisCore", "M5-VisTests", "M5-DocsVis"],
-        "description": "Run full test suite and verify docs build includes visualisation chapter.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M6-TopologySupport",
-        "title": "[M6] Add Redis topology support",
-        "assignee": "core-development",
-        "depends_on": ["M5-Gate"],
-        "description": "Extend connection manager to discover clusters, handle Sentinel fail‑over, and support TLS/ACL options.\n\nApplies to MANIFEST §1‑§4. Files: src/connection/topology.py.\nDone when: UI shows topology selector, can connect to a Redis Cluster and Sentinel instance in integration tests.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M6-TopologyTests",
-        "title": "[M6] Test topology support",
-        "assignee": "testing",
-        "depends_on": ["M6-TopologySupport"],
-        "description": "Write integration tests that spin up a Redis Cluster and Sentinel using Docker and verify connection handling.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_topology.py.\nDone when: Tests pass against live cluster/sentinel containers and coverage ≥90% for topology code.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M6-DocsTopology",
-        "title": "[M6] Document topology support",
-        "assignee": "documentation",
-        "depends_on": ["M6-TopologySupport"],
-        "description": "Add a “Topology Support” section to `docs/user_guide.md` with cluster and sentinel configuration examples.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Section appears and passes doc lint.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M6-Gate",
-        "title": "[M6] Gate: verify topology support",
-        "assignee": "testing",
-        "depends_on": ["M6-TopologySupport", "M6-TopologyTests", "M6-DocsTopology"],
-        "description": "Run full test suite and verify documentation includes topology section.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M7-MonitoringWidgets",
-        "title": "[M7] Implement real‑time monitoring widgets",
-        "assignee": "data-visualization",
-        "depends_on": ["M6-Gate"],
-        "description": "Add Pub/Sub monitor and slow‑log viewer widgets with live updates using Redis Pub/Sub.\n\nApplies to MANIFEST §1‑§4. Files: src/visualization/pubsub_widget.py, src/visualization/slowlog_widget.py.\nDone when: Widgets display live messages and filtered slow‑log entries in the UI.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @data-visualization. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M7-MonitoringTests",
-        "title": "[M7] Test monitoring widgets",
-        "assignee": "testing",
-        "depends_on": ["M7-MonitoringWidgets"],
-        "description": "Write pytest integration tests that publish messages to a test Redis instance and verify widget updates.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_monitoring.py.\nDone when: Tests pass and coverage ≥90% for monitoring code.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M7-DocsMonitoring",
-        "title": "[M7] Document monitoring widgets",
-        "assignee": "documentation",
-        "depends_on": ["M7-MonitoringWidgets"],
-        "description": "Add a “Real‑time Monitoring” chapter to `docs/user_guide.md` with usage instructions and screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Chapter present and documentation build passes.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M7-Gate",
-        "title": "[M7] Gate: verify monitoring",
-        "assignee": "testing",
-        "depends_on": ["M7-MonitoringWidgets", "M7-MonitoringTests", "M7-DocsMonitoring"],
-        "description": "Run full test suite and verify docs include monitoring chapter.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M8-ExportImport",
-        "title": "[M8] Implement export/import functionality",
-        "assignee": "core-development",
-        "depends_on": ["M7-Gate"],
-        "description": "Add JSON export/import commands and UI dialogs for snapshotting keys/values.\n\nApplies to MANIFEST §1‑§4. Files: src/command_runner/export_import.py, src/command_runner/ui/export_import_ui.py.\nDone when: User can export selected keys to a JSON file and import them back, with verification of integrity.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M8-ExportImportTests",
-        "title": "[M8] Test export/import",
-        "assignee": "testing",
-        "depends_on": ["M8-ExportImport"],
-        "description": "Write pytest tests that export a set of keys, delete them, then import and verify they reappear unchanged.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_export_import.py.\nDone when: Tests pass and coverage ≥90% for export_import module.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M8-DocsExportImport",
-        "title": "[M8] Document export/import",
-        "assignee": "documentation",
-        "depends_on": ["M8-ExportImport"],
-        "description": "Add an “Export/Import” section to `docs/user_guide.md` with command examples and screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Section present and documentation build passes.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M8-Gate",
-        "title": "[M8] Gate: verify export/import",
-        "assignee": "testing",
-        "depends_on": ["M8-ExportImport", "M8-ExportImportTests", "M8-DocsExportImport"],
-        "description": "Run full test suite and verify docs include export/import chapter.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M9-ThemeSwitch",
-        "title": "[M9] Add dark/light theme switching",
-        "assignee": "core-development",
-        "depends_on": ["M8-Gate"],
-        "description": "Implement a menu option to toggle between dark and light ttk themes, persisting choice in settings.json.\n\nApplies to MANIFEST §1‑§4. Files: src/visualization/theme_manager.py, src/visualization/ui/theme_menu.py.\nDone when: User can switch themes, choice persists across restarts, and UI updates instantly.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M9-ThemeTests",
-        "title": "[M9] Test theme switching",
-        "assignee": "testing",
-        "depends_on": ["M9-ThemeSwitch"],
-        "description": "Write pytest UI tests that toggle theme and verify widget colours change accordingly.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_theme.py.\nDone when: Tests pass and coverage ≥90% for theme code.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M9-DocsTheme",
-        "title": "[M9] Document theme switching",
-        "assignee": "documentation",
-        "depends_on": ["M9-ThemeSwitch"],
-        "description": "Add a “Theme Switching” subsection to `docs/user_guide.md` with screenshots of both themes.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Subsection present and docs build passes.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M9-Gate",
-        "title": "[M9] Gate: verify theme switching",
-        "assignee": "testing",
-        "depends_on": ["M9-ThemeSwitch", "M9-ThemeTests", "M9-DocsTheme"],
-        "description": "Run full test suite and verify docs include theme section.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M10-DocsComplete",
-        "title": "[M10] Complete documentation set",
-        "assignee": "documentation",
-        "depends_on": ["M9-Gate"],
-        "description": "Finalize `docs/user_guide.md`, `docs/developer_guide.md`, and `docs/api_reference.md` with all features covered and release notes placeholders.\n\nApplies to MANIFEST §1‑§4. Files: docs/*.md.\nDone when: All three docs build without errors and pass markdown lint.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M10-Gate",
-        "title": "[M10] Gate: verify documentation",
-        "assignee": "testing",
-        "depends_on": ["M10-DocsComplete"],
-        "description": "Run documentation build (e.g., mkdocs) and ensure no warnings.\n\nDone when: Docs build succeeds and all links are valid.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M11-TestingSuite",
-        "title": "[M11] Expand testing suite",
-        "assignee": "testing",
-        "depends_on": ["M10-Gate"],
-        "description": "Add remaining unit and integration tests for all modules, ensure coverage ≥90% overall, and configure pytest‑cov reporting.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/**/*.py.\nDone when: `pytest --cov=src` reports ≥90% coverage and all CI jobs pass.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M11-CICDSetup",
-        "title": "[M11] Configure CI/CD pipelines",
-        "assignee": "cicd",
-        "depends_on": ["M11-TestingSuite"],
-        "description": "Create GitHub Actions workflows for lint, test, coverage, and automatic packaging on tag push.\n\nApplies to MANIFEST §1‑§4. Files: .github/workflows/*.yaml.\nDone when: CI runs on a push, all jobs succeed, and artifacts are uploaded.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @cicd. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M11-Gate",
-        "title": "[M11] Gate: verify CI/CD",
-        "assignee": "testing",
-        "depends_on": ["M11-TestingSuite", "M11-CICDSetup"],
-        "description": "Trigger a CI run on the repository and ensure all workflows complete successfully.\n\nDone when: CI passes on the default branch with no failures.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M12-PackageExecutables",
-        "title": "[M12] Build standalone executables",
-        "assignee": "packaging",
-        "depends_on": ["M11-Gate"],
-        "description": "Run PyInstaller for Linux, macOS, and Windows targets, verify each binary starts the GUI without errors.\n\nApplies to MANIFEST §1‑§4. Files: src/packaging/pyinstaller.spec.\nDone when: Executables exist for all three platforms and `./redis_explorer --version` prints the correct version.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @packaging. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M12-PublishPyPI",
-        "title": "[M12] Publish package to PyPI",
-        "assignee": "packaging",
-        "depends_on": ["M12-PackageExecutables"],
-        "description": "Upload the sdist and wheel to PyPI using `twine upload`.\n\nApplies to MANIFEST §1‑§4. Files: dist/* .\nDone when: Package appears on PyPI and `pip install redis_explorer` succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @packaging. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M12-HomebrewFormula",
-        "title": "[M12] Create Homebrew formula",
-        "assignee": "packaging",
-        "depends_on": ["M12-PackageExecutables"],
-        "description": "Write a Homebrew Ruby formula that downloads the macOS zip and installs the binary.\n\nApplies to MANIFEST §1‑§4. Files: homebrew/redis_explorer.rb.\nDone when: Formula merges to homebrew-core and `brew install redis_explorer` works.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @packaging. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M12-ChocolateyPackage",
-        "title": "[M12] Create Chocolatey package",
-        "assignee": "packaging",
-        "depends_on": ["M12-PackageExecutables"],
-        "description": "Produce a .nupkg that installs the Windows executable and adds it to PATH.\n\nApplies to MANIFEST §1‑§4. Files: chocolatey/redis_explorer.nuspec.\nDone when: Package is pushed to Chocolatey and `choco install redis_explorer` succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @packaging. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M12-ReleaseNotes",
-        "title": "[M12] Draft release notes",
-        "assignee": "documentation",
-        "depends_on": ["M12-PackageExecutables", "M12-PublishPyPI", "M12-HomebrewFormula", "M12-ChocolateyPackage"],
-        "description": "Write `CHANGELOG.md` entry for the v1.0.0 release, summarising features and known issues.\n\nApplies to MANIFEST §1‑§4. Files: CHANGELOG.md.\nDone when: Release notes are merged and referenced in the GitHub Release.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      },
-      {
-        "id": "M12-Gate",
-        "title": "[M12] Gate: final release verification",
-        "assignee": "testing",
-        "depends_on": ["M12-PackageExecutables", "M12-PublishPyPI", "M12-HomebrewFormula", "M12-ChocolateyPackage", "M12-ReleaseNotes"],
-        "description": "Run a full CI pipeline, verify all artifacts are downloadable, and confirm release notes appear on GitHub.\n\nDone when: CI passes, packages are available on all platforms, and the GitHub Release is live.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
-        "status": "pending"
-      }
-    ]},
-    {"name": "In Progress", "tasks": []},
-    {"name": "Done", "tasks": []}
+    {
+      "name": "To Do",
+      "tasks": [
+        {
+          "id": "M1-Gate",
+          "title": "[M1] Gate: verify setup",
+          "assignee": "testing",
+          "depends_on": [
+            "M1-Setup"
+          ],
+          "description": "Run `uv sync` and ensure all dependencies install, run a placeholder test suite.\n\nApplies to MANIFEST §1‑§4. Files: pyproject.toml, PROGRESS.md.\nDone when: `uv sync` exits 0 and `pytest -q` reports 0 tests (placeholder passes).\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M2-ConnectionUI",
+          "title": "[M2] Implement connection manager UI",
+          "assignee": "core-development",
+          "depends_on": [
+            "M1-Gate"
+          ],
+          "description": "Create Tkinter dialogs for adding, editing, testing Redis connections (including TLS/ACL).\n\nApplies to MANIFEST §1‑§4. Files: src/connection/*.py, src/connection/ui/*.py.\nDone when: UI opens, can save a profile to `~/.redis_explorer/connections.json`, and a test connection succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M2-ConnectionTests",
+          "title": "[M2] Add tests for connection manager",
+          "assignee": "testing",
+          "depends_on": [
+            "M2-ConnectionUI"
+          ],
+          "description": "Write pytest cases that load a mock connection profile and verify validation logic.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_connection.py.\nDone when: `pytest src/tests/test_connection.py` passes with ≥90% coverage on the connection module.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M2-DocsConnection",
+          "title": "[M2] Document connection manager",
+          "assignee": "documentation",
+          "depends_on": [
+            "M2-ConnectionUI"
+          ],
+          "description": "Add section to `docs/user_guide.md` describing how to configure connections, including TLS/ACL.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: User guide contains a “Connection Manager” chapter with screenshots and example JSON.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M2-Gate",
+          "title": "[M2] Gate: verify connection manager",
+          "assignee": "testing",
+          "depends_on": [
+            "M2-ConnectionUI",
+            "M2-ConnectionTests",
+            "M2-DocsConnection"
+          ],
+          "description": "Run full test suite and verify documentation build passes.\n\nApplies to MANIFEST §1‑§4. Files: all project files.\nDone when: `pytest -q` reports all tests passing and documentation build (e.g., mkdocs) succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M3-KeyBrowserUI",
+          "title": "[M3] Implement key browser UI",
+          "assignee": "core-development",
+          "depends_on": [
+            "M2-Gate"
+          ],
+          "description": "Create a tree view widget showing keys, with search and filter controls.\n\nApplies to MANIFEST §1‑§4. Files: src/key_browser/*.py, src/key_browser/ui/*.py.\nDone when: UI lists keys from a test Redis instance, search filters correctly, and delete operation removes a key.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M3-KeyBrowserTests",
+          "title": "[M3] Add tests for key browser",
+          "assignee": "testing",
+          "depends_on": [
+            "M3-KeyBrowserUI"
+          ],
+          "description": "Write pytest UI tests (using pytest‑qt or similar) that verify key listing, search, and delete.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_key_browser.py.\nDone when: UI tests pass and coverage on key_browser module ≥90%.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M3-DocsKeyBrowser",
+          "title": "[M3] Document key browser",
+          "assignee": "documentation",
+          "depends_on": [
+            "M3-KeyBrowserUI"
+          ],
+          "description": "Add a “Key Browser” chapter to `docs/user_guide.md` with usage examples and screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Chapter appears and passes documentation lint.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M3-Gate",
+          "title": "[M3] Gate: verify key browser",
+          "assignee": "testing",
+          "depends_on": [
+            "M3-KeyBrowserUI",
+            "M3-KeyBrowserTests",
+            "M3-DocsKeyBrowser"
+          ],
+          "description": "Run full test suite and verify documentation build passes for the key browser feature.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M4-CommandRunnerUI",
+          "title": "[M4] Implement command runner UI",
+          "assignee": "core-development",
+          "depends_on": [
+            "M3-Gate"
+          ],
+          "description": "Create an interactive console widget with auto‑completion, history, and Pygments syntax highlighting.\n\nApplies to MANIFEST §1‑§4. Files: src/command_runner/*.py, src/command_runner/ui/*.py.\nDone when: User can type a Redis command, see formatted output, and command history persists across sessions.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M4-CommandRunnerTests",
+          "title": "[M4] Add tests for command runner",
+          "assignee": "testing",
+          "depends_on": [
+            "M4-CommandRunnerUI"
+          ],
+          "description": "Write pytest cases that simulate command entry and verify formatted output and history handling.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_command_runner.py.\nDone when: Tests pass and coverage on command_runner ≥90%.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M4-DocsCommandRunner",
+          "title": "[M4] Document command runner",
+          "assignee": "documentation",
+          "depends_on": [
+            "M4-CommandRunnerUI"
+          ],
+          "description": "Add a “Command Runner” section to `docs/user_guide.md` with examples and screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Section appears and passes doc lint.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M4-Gate",
+          "title": "[M4] Gate: verify command runner",
+          "assignee": "testing",
+          "depends_on": [
+            "M4-CommandRunnerUI",
+            "M4-CommandRunnerTests",
+            "M4-DocsCommandRunner"
+          ],
+          "description": "Run full test suite and verify documentation build for command runner.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M5-VisCore",
+          "title": "[M5] Implement core visualisation charts",
+          "assignee": "data-visualization",
+          "depends_on": [
+            "M4-Gate"
+          ],
+          "description": "Add Matplotlib charts for memory usage and key distribution, embed in Tkinter UI.\n\nApplies to MANIFEST §1‑§4. Files: src/visualization/memory_chart.py, src/visualization/key_dist_chart.py.\nDone when: Charts render with sample data and update on refresh.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @data-visualization. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M5-VisTests",
+          "title": "[M5] Add visualisation tests",
+          "assignee": "testing",
+          "depends_on": [
+            "M5-VisCore"
+          ],
+          "description": "Write pytest tests that generate charts and compare image hashes for deterministic output.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_visualization.py.\nDone when: Tests pass and coverage on visualization ≥90%.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M5-DocsVis",
+          "title": "[M5] Document visualisation",
+          "assignee": "documentation",
+          "depends_on": [
+            "M5-VisCore"
+          ],
+          "description": "Add a “Data Visualisation” chapter to `docs/user_guide.md` with chart screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Chapter present and doc build passes.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M5-Gate",
+          "title": "[M5] Gate: verify visualisation",
+          "assignee": "testing",
+          "depends_on": [
+            "M5-VisCore",
+            "M5-VisTests",
+            "M5-DocsVis"
+          ],
+          "description": "Run full test suite and verify docs build includes visualisation chapter.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M6-TopologySupport",
+          "title": "[M6] Add Redis topology support",
+          "assignee": "core-development",
+          "depends_on": [
+            "M5-Gate"
+          ],
+          "description": "Extend connection manager to discover clusters, handle Sentinel fail‑over, and support TLS/ACL options.\n\nApplies to MANIFEST §1‑§4. Files: src/connection/topology.py.\nDone when: UI shows topology selector, can connect to a Redis Cluster and Sentinel instance in integration tests.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M6-TopologyTests",
+          "title": "[M6] Test topology support",
+          "assignee": "testing",
+          "depends_on": [
+            "M6-TopologySupport"
+          ],
+          "description": "Write integration tests that spin up a Redis Cluster and Sentinel using Docker and verify connection handling.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_topology.py.\nDone when: Tests pass against live cluster/sentinel containers and coverage ≥90% for topology code.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M6-DocsTopology",
+          "title": "[M6] Document topology support",
+          "assignee": "documentation",
+          "depends_on": [
+            "M6-TopologySupport"
+          ],
+          "description": "Add a “Topology Support” section to `docs/user_guide.md` with cluster and sentinel configuration examples.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Section appears and passes doc lint.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M6-Gate",
+          "title": "[M6] Gate: verify topology support",
+          "assignee": "testing",
+          "depends_on": [
+            "M6-TopologySupport",
+            "M6-TopologyTests",
+            "M6-DocsTopology"
+          ],
+          "description": "Run full test suite and verify documentation includes topology section.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M7-MonitoringWidgets",
+          "title": "[M7] Implement real‑time monitoring widgets",
+          "assignee": "data-visualization",
+          "depends_on": [
+            "M6-Gate"
+          ],
+          "description": "Add Pub/Sub monitor and slow‑log viewer widgets with live updates using Redis Pub/Sub.\n\nApplies to MANIFEST §1‑§4. Files: src/visualization/pubsub_widget.py, src/visualization/slowlog_widget.py.\nDone when: Widgets display live messages and filtered slow‑log entries in the UI.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @data-visualization. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M7-MonitoringTests",
+          "title": "[M7] Test monitoring widgets",
+          "assignee": "testing",
+          "depends_on": [
+            "M7-MonitoringWidgets"
+          ],
+          "description": "Write pytest integration tests that publish messages to a test Redis instance and verify widget updates.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_monitoring.py.\nDone when: Tests pass and coverage ≥90% for monitoring code.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M7-DocsMonitoring",
+          "title": "[M7] Document monitoring widgets",
+          "assignee": "documentation",
+          "depends_on": [
+            "M7-MonitoringWidgets"
+          ],
+          "description": "Add a “Real‑time Monitoring” chapter to `docs/user_guide.md` with usage instructions and screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Chapter present and documentation build passes.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M7-Gate",
+          "title": "[M7] Gate: verify monitoring",
+          "assignee": "testing",
+          "depends_on": [
+            "M7-MonitoringWidgets",
+            "M7-MonitoringTests",
+            "M7-DocsMonitoring"
+          ],
+          "description": "Run full test suite and verify docs include monitoring chapter.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M8-ExportImport",
+          "title": "[M8] Implement export/import functionality",
+          "assignee": "core-development",
+          "depends_on": [
+            "M7-Gate"
+          ],
+          "description": "Add JSON export/import commands and UI dialogs for snapshotting keys/values.\n\nApplies to MANIFEST §1‑§4. Files: src/command_runner/export_import.py, src/command_runner/ui/export_import_ui.py.\nDone when: User can export selected keys to a JSON file and import them back, with verification of integrity.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M8-ExportImportTests",
+          "title": "[M8] Test export/import",
+          "assignee": "testing",
+          "depends_on": [
+            "M8-ExportImport"
+          ],
+          "description": "Write pytest tests that export a set of keys, delete them, then import and verify they reappear unchanged.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_export_import.py.\nDone when: Tests pass and coverage ≥90% for export_import module.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M8-DocsExportImport",
+          "title": "[M8] Document export/import",
+          "assignee": "documentation",
+          "depends_on": [
+            "M8-ExportImport"
+          ],
+          "description": "Add an “Export/Import” section to `docs/user_guide.md` with command examples and screenshots.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Section present and documentation build passes.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M8-Gate",
+          "title": "[M8] Gate: verify export/import",
+          "assignee": "testing",
+          "depends_on": [
+            "M8-ExportImport",
+            "M8-ExportImportTests",
+            "M8-DocsExportImport"
+          ],
+          "description": "Run full test suite and verify docs include export/import chapter.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M9-ThemeSwitch",
+          "title": "[M9] Add dark/light theme switching",
+          "assignee": "core-development",
+          "depends_on": [
+            "M8-Gate"
+          ],
+          "description": "Implement a menu option to toggle between dark and light ttk themes, persisting choice in settings.json.\n\nApplies to MANIFEST §1‑§4. Files: src/visualization/theme_manager.py, src/visualization/ui/theme_menu.py.\nDone when: User can switch themes, choice persists across restarts, and UI updates instantly.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M9-ThemeTests",
+          "title": "[M9] Test theme switching",
+          "assignee": "testing",
+          "depends_on": [
+            "M9-ThemeSwitch"
+          ],
+          "description": "Write pytest UI tests that toggle theme and verify widget colours change accordingly.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/test_theme.py.\nDone when: Tests pass and coverage ≥90% for theme code.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M9-DocsTheme",
+          "title": "[M9] Document theme switching",
+          "assignee": "documentation",
+          "depends_on": [
+            "M9-ThemeSwitch"
+          ],
+          "description": "Add a “Theme Switching” subsection to `docs/user_guide.md` with screenshots of both themes.\n\nApplies to MANIFEST §1‑§4. Files: docs/user_guide.md.\nDone when: Subsection present and docs build passes.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M9-Gate",
+          "title": "[M9] Gate: verify theme switching",
+          "assignee": "testing",
+          "depends_on": [
+            "M9-ThemeSwitch",
+            "M9-ThemeTests",
+            "M9-DocsTheme"
+          ],
+          "description": "Run full test suite and verify docs include theme section.\n\nDone when: All tests pass and docs build succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M10-DocsComplete",
+          "title": "[M10] Complete documentation set",
+          "assignee": "documentation",
+          "depends_on": [
+            "M9-Gate"
+          ],
+          "description": "Finalize `docs/user_guide.md`, `docs/developer_guide.md`, and `docs/api_reference.md` with all features covered and release notes placeholders.\n\nApplies to MANIFEST §1‑§4. Files: docs/*.md.\nDone when: All three docs build without errors and pass markdown lint.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M10-Gate",
+          "title": "[M10] Gate: verify documentation",
+          "assignee": "testing",
+          "depends_on": [
+            "M10-DocsComplete"
+          ],
+          "description": "Run documentation build (e.g., mkdocs) and ensure no warnings.\n\nDone when: Docs build succeeds and all links are valid.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M11-TestingSuite",
+          "title": "[M11] Expand testing suite",
+          "assignee": "testing",
+          "depends_on": [
+            "M10-Gate"
+          ],
+          "description": "Add remaining unit and integration tests for all modules, ensure coverage ≥90% overall, and configure pytest‑cov reporting.\n\nApplies to MANIFEST §1‑§4. Files: src/tests/**/*.py.\nDone when: `pytest --cov=src` reports ≥90% coverage and all CI jobs pass.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M11-CICDSetup",
+          "title": "[M11] Configure CI/CD pipelines",
+          "assignee": "cicd",
+          "depends_on": [
+            "M11-TestingSuite"
+          ],
+          "description": "Create GitHub Actions workflows for lint, test, coverage, and automatic packaging on tag push.\n\nApplies to MANIFEST §1‑§4. Files: .github/workflows/*.yaml.\nDone when: CI runs on a push, all jobs succeed, and artifacts are uploaded.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @cicd. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M11-Gate",
+          "title": "[M11] Gate: verify CI/CD",
+          "assignee": "testing",
+          "depends_on": [
+            "M11-TestingSuite",
+            "M11-CICDSetup"
+          ],
+          "description": "Trigger a CI run on the repository and ensure all workflows complete successfully.\n\nDone when: CI passes on the default branch with no failures.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M12-PackageExecutables",
+          "title": "[M12] Build standalone executables",
+          "assignee": "packaging",
+          "depends_on": [
+            "M11-Gate"
+          ],
+          "description": "Run PyInstaller for Linux, macOS, and Windows targets, verify each binary starts the GUI without errors.\n\nApplies to MANIFEST §1‑§4. Files: src/packaging/pyinstaller.spec.\nDone when: Executables exist for all three platforms and `./redis_explorer --version` prints the correct version.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @packaging. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M12-PublishPyPI",
+          "title": "[M12] Publish package to PyPI",
+          "assignee": "packaging",
+          "depends_on": [
+            "M12-PackageExecutables"
+          ],
+          "description": "Upload the sdist and wheel to PyPI using `twine upload`.\n\nApplies to MANIFEST §1‑§4. Files: dist/* .\nDone when: Package appears on PyPI and `pip install redis_explorer` succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @packaging. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M12-HomebrewFormula",
+          "title": "[M12] Create Homebrew formula",
+          "assignee": "packaging",
+          "depends_on": [
+            "M12-PackageExecutables"
+          ],
+          "description": "Write a Homebrew Ruby formula that downloads the macOS zip and installs the binary.\n\nApplies to MANIFEST §1‑§4. Files: homebrew/redis_explorer.rb.\nDone when: Formula merges to homebrew-core and `brew install redis_explorer` works.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @packaging. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M12-ChocolateyPackage",
+          "title": "[M12] Create Chocolatey package",
+          "assignee": "packaging",
+          "depends_on": [
+            "M12-PackageExecutables"
+          ],
+          "description": "Produce a .nupkg that installs the Windows executable and adds it to PATH.\n\nApplies to MANIFEST §1‑§4. Files: chocolatey/redis_explorer.nuspec.\nDone when: Package is pushed to Chocolatey and `choco install redis_explorer` succeeds.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @packaging. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M12-ReleaseNotes",
+          "title": "[M12] Draft release notes",
+          "assignee": "documentation",
+          "depends_on": [
+            "M12-PackageExecutables",
+            "M12-PublishPyPI",
+            "M12-HomebrewFormula",
+            "M12-ChocolateyPackage"
+          ],
+          "description": "Write `CHANGELOG.md` entry for the v1.0.0 release, summarising features and known issues.\n\nApplies to MANIFEST §1‑§4. Files: CHANGELOG.md.\nDone when: Release notes are merged and referenced in the GitHub Release.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @documentation. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        },
+        {
+          "id": "M12-Gate",
+          "title": "[M12] Gate: final release verification",
+          "assignee": "testing",
+          "depends_on": [
+            "M12-PackageExecutables",
+            "M12-PublishPyPI",
+            "M12-HomebrewFormula",
+            "M12-ChocolateyPackage",
+            "M12-ReleaseNotes"
+          ],
+          "description": "Run a full CI pipeline, verify all artifacts are downloadable, and confirm release notes appear on GitHub.\n\nDone when: CI passes, packages are available on all platforms, and the GitHub Release is live.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @testing. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "name": "In Progress",
+      "tasks": []
+    },
+    {
+      "name": "Done",
+      "tasks": [
+        {
+          "id": "M1-Setup",
+          "title": "[M1] Initialise project structure",
+          "assignee": "core-development",
+          "depends_on": [],
+          "description": "Create kanban.json, initialise PROGRESS.md and pyproject.toml.\n\nApplies to MANIFEST §1‑§4. Files: kanban.json, PROGRESS.md, pyproject.toml.\nDone when: kanban board exists, PROGRESS.md contains initial entry, `uv sync` resolves dependencies without errors.\n\nRULES: Read ROOT/MANIFEST.md first, since it is the contract. Stay inside your owned directories; for anything outside them, kanban_comment @core-development. Tests green before kanban_complete. Small commits. Update PROGRESS.md when done.",
+          "status": "done"
+        }
+      ]
+    }
   ]
 }
