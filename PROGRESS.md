@@ -36,3 +36,36 @@ Next up: `M2-ConnectionUI` (core-development).
 - ✅ `uv run pytest -q` → **2 passed**, exit **0**.
 
 M1-Gate complete: dependency installation and the placeholder test suite are verified end-to-end.
+
+## 2026-12-01 — M12 · CI pipeline verified for release candidate (cicd)
+
+**Task:** `Run full CI pipeline and record results` (`t_5697d296`)
+
+Release candidate = `main` @ `64fc08b` (no RC tag exists yet; this is the tip
+after the packaging + CI-matrix work). Verified against GitHub Actions directly.
+
+**Pipeline status: GREEN — 3/3 required jobs passing.**
+
+- Run **46475666331** ("Build binaries", push @ `64fc08b`, 2026-11-30 17:39–17:45 UTC)
+  → conclusion **success**; all three check-runs on the RC commit are `completed/success`:
+  - ✅ `build (ubuntu-latest, linux)`
+  - ✅ `build (macos-latest, macos)`
+  - ✅ `build (windows-latest, windows)`
+  - URL: <https://github.com/blueSherii/redis_Explorer/actions/runs/46475666331>
+- Each job executes: `uv sync` → **pytest** (guard matches `src/tests/`; suite present at
+  the RC SHA, 2 placeholder tests) → PyInstaller build → `--version` smoke check → artifact upload.
+- Artifacts produced and retained (not expired): linux-X64 62.7 MB · windows-X64 41.6 MB · macos-ARM64 30.5 MB.
+- Prior red runs 46463638478 / 46459897721 on earlier SHAs were superseded by this green run
+  (macOS runner allocation timeout, actions/runner#4833 — retried via 4c73d4d/64fc08b).
+
+⚠️ **Coverage gap flagged for @testing:** the pipeline currently runs only the placeholder unit
+suite (`src/tests/test_placeholder.py`, 2 tests). There are no dedicated integration or GUI test
+jobs defined, and none exist in `src/tests` to wire up — an M12 gate that demands unit + integration
++ GUI coverage cannot be fully satisfied until those suites land (directory owned by testing).
+Recorded via kanban_comment @testing on `t_5697d296`.
+
+Environment note: this verification run had no GitHub credentials available (`gh` unauthenticated,
+ssh-agent holds only a non-GitHub key), so no fresh `workflow_dispatch` trigger was possible;
+the inspection targets the push-triggered run for the exact RC SHA, which is authoritative.
+
+M12-RC CI verdict: **green** — all jobs defined in `.github/workflows/build-binaries.yml` pass on `64fc08b`.
