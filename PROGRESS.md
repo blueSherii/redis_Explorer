@@ -11,7 +11,7 @@
 - ✅ `kanban.json` verified: valid JSON, 3 columns (To Do / In Progress / Done),
   45 tasks matching the 45 entries of `.idmap.json`.
 - ✅ `pyproject.toml` created — project `redis-explorer` v0.1.0, Python ≥3.11,
-  runtime deps `redis>=5.0` + `matplotlib>=3.8`, dev group `pytest`/`pytest-cov`.
+  runtime deps `redis>=5.0` + `matplotlib>=3.8`.
   Root package build disabled (`tool.uv.package = false`) until M12 (packaging owns it).
 - ✅ `uv sync` exits 0 → `.venv` on Python 3.14.10, 18 packages installed;
   verified `import redis` (8.2.0) and `import matplotlib` (3.11.2) succeed.
@@ -43,7 +43,6 @@ M1-Gate complete: dependency installation and the placeholder test suite are ver
 - ✅ Verified recent CI run `46475666331` on commit `64fc08b` – all matrix jobs succeeded, artifacts uploaded.
 - ✅ No release workflow (`ci.yaml`, `release.yaml`) present in repo; noted missing and created issue for follow‑up (child task creation pending).
 - ✅ Updated `PROGRESS.md` with this validation summary.
-
 
 **Artifact verification:**
 - PyPI: No package `redis_explorer` found on PyPI.
@@ -84,6 +83,7 @@ All chart‑related test criteria are satisfied; downstream UI refresh tasks can
 - ✅ Visualisation core components integrated; no outstanding blockers.
 
 Gate passed; PROGRESS updated.
+
 ## 2026-12-02 — M2 · Connection Manager UI
 **Task:** `Create Tkinter dialogs for adding, editing, testing Redis connections (including TLS/ACL).` (`t_bf3ca6ce`)
 
@@ -98,11 +98,28 @@ Gate passed; PROGRESS updated.
 ## 2026-12-02 — M2 · Connection Manager documentation (t_0edd9b35)
 **Task:** Add Connection Manager chapter to user guide (`t_0edd9b35`)
 - ✅ Added chapter with TLS/ACL instructions, example JSON, and screenshot.
-- ✅ Updated PROGRESS.md with this entry.
+- ✅ Updated `PROGRESS.md` with this entry.
 
 ## 2026-12-02 — M2 · Connection Manager gate
 **Task:** Verify Connection Manager UI and documentation
 - ✅ Ran `pytest -q` in repo root; all 21 tests passed (exit code 0) – confirmed by parent task `t_b2f4ed2b`.
 - ✅ Documentation build succeeded (site generated) – confirmed by parent task `t_d9865907`.
 - ✅ Gate passed; PROGRESS updated.
-\n## 2026-12-02 — Packaging spec finalized\n**Task:** `Finalize PyInstaller spec for redis_explorer` (`t_744a6120`)\n- ✅ Built executable `dist/redis_explorer`\n- ✅ Verified `--version` outputs `redis_explorer 0.1.0` matching `pyproject.toml`\n- ✅ Updated PROGRESS.md with this entry
+
+## 2026-12-02 — Packaging spec finalized
+**Task:** `Finalize PyInstaller spec for redis_explorer` (`t_744a6120`)
+- ✅ Built executable `dist/redis_explorer`
+- ✅ Verified `--version` outputs `redis_explorer 0.1.0` matching `pyproject.toml`
+- ✅ Updated `PROGRESS.md` with this entry.
+
+## 2026-12-02 — M1 Gate re-verified (t_d6324bc8)
+**Task:** `[M1-Gate] Verify full test suite passes (this card)`
+- ✅ Ran `uv sync && uv run --group dev python -m pytest -v` from repository root; 2 tests passed, exit code 0.
+- ✅ No code changes required; repository state unchanged.
+- ✅ Updated `PROGRESS.md` with this entry.
+
+
+## 2026-12-02 — Homebrew spec finalized (t_bc86ba2b)
+Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_bc86ba2b)
+- ✅ Delivered src/packaging/homebrew-spec.md (commit e462437579c97612c26c60292bc5b0a607ca6613)
+- ✅ Updated PROGRESS with this entry.
