@@ -1,0 +1,51 @@
+# Release workflow for tag pushes (semantic version tags like v1.2.3)
+# Owner: cicd (t_8d0dee84)
+# Builds artifacts via PyInstaller, generates SHA256 checksums, and creates a GitHub Release.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write  # needed for creating releases and uploading assets
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: |
+          uv sync
+          uv pip install "pyinstaller>=6.15"
+
+      - name: Build executable with PyInstaller
+        run: |
+          uv run --no-sync pyinstaller --noconfirm src/packaging/pyinstaller.spec
+
+      - name: Compute SHA256 checksums
+        run: |
+          mkdir -p checksums
+          for f in dist/*; do sha256sum "$f" > "checksums/$(basename "$f").sha256"; done
+
+      - name: Create GitHub Release and upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/*
+            checksums/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
