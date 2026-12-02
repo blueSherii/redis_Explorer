@@ -71,6 +71,10 @@ Gate passed.
 
 All chart‑related test criteria are satisfied; downstream UI refresh tasks can rely on these components.
 
+## 2026-12-02 — M4 · Command Runner gate
+- ✅ All command runner tests passed (17)
+- ✅ Documentation build succeeded (site generated)
+
 ## 2026-12-02 — M5 · Visualisation gate
 
 **Task:** `[M5-Gate] Verify visualisation core tests and documentation build` (`t_c02fb2e4`)
