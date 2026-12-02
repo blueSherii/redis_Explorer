@@ -1,0 +1,7 @@
+site_name: Redis Explorer Documentation
+nav:
+  - User Guide: docs/user_guide.md
+  - Developer Guide: docs/developer_guide.md
+  - API Reference: docs/api_reference.md
+theme:
+  name: mkdocs

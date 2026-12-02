@@ -65,7 +65,11 @@ Pre‑built binaries are available on the GitHub releases page. Download the app
 - Import JSON files to restore data.
 
 ### Theme Switching
-- Toggle between Light and Dark themes via **View → Theme**.
+### Theme Switching
+
+- **Selection**: Open the **View → Theme** menu and choose **Light** or **Dark**. A keyboard shortcut `Ctrl+T` (Windows/Linux) or `⌘T` (macOS) toggles the theme instantly.
+- **Persistence**: The chosen theme is saved in the user configuration file `~/.redis_explorer/config.json` under the key "theme". On startup the application reads this setting and applies the saved theme automatically.
+- **Understanding**: Light theme uses a bright background with dark text for optimal readability in well‑lit environments. Dark theme applies a dark background with light text, reducing eye strain in low‑light conditions and saving battery on OLED displays. Custom themes can be added by editing the "custom_themes" array in the config file, following the documented JSON schema.
 
 ## Troubleshooting
 
