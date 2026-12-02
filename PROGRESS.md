@@ -105,3 +105,4 @@ Gate passed; PROGRESS updated.
 - ✅ Ran `pytest -q` in repo root; all 21 tests passed (exit code 0) – confirmed by parent task `t_b2f4ed2b`.
 - ✅ Documentation build succeeded (site generated) – confirmed by parent task `t_d9865907`.
 - ✅ Gate passed; PROGRESS updated.
+\n## 2026-12-02 — Packaging spec finalized\n**Task:** `Finalize PyInstaller spec for redis_explorer` (`t_744a6120`)\n- ✅ Built executable `dist/redis_explorer`\n- ✅ Verified `--version` outputs `redis_explorer 0.1.0` matching `pyproject.toml`\n- ✅ Updated PROGRESS.md with this entry
