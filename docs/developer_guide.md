@@ -1,108 +1,226 @@
 # Redis Explorer Developer Guide
 
----
+This guide is the entry point for anyone contributing code to Redis
+Explorer. Read [`MANIFEST.md`](../MANIFEST.md) first — it is the project
+contract. This guide expands on MANIFEST §1 (Goal and Scope), §2
+(Architecture), §3 (Interfaces Between Agents), and §4 (Team), and adds
+environment setup, conventions, testing, contribution, and extension
+guidance.
 
-## Release Notes
+## Goal and Scope (MANIFEST §1)
 
-*Placeholder for release notes – to be filled during the release cycle.*
+Redis Explorer is a cross-platform desktop GUI application for
+exploring, querying, and managing Redis instances.
 
----
+**In scope for contributors:**
 
-## Introduction
+- Tkinter-based GUI: connection manager, key browser, value inspector.
+- Topologies: standalone, Redis Cluster, and Sentinel.
+- TLS and ACL authentication.
+- Data visualisation (memory usage, key distribution, TTL analysis)
+  using Matplotlib.
+- Real-time monitoring: Pub/Sub and slow log.
+- Export/import of key snapshots (JSON).
+- Automated testing, CI/CD, and packaging (PyInstaller, Homebrew,
+  Chocolatey, PyPI).
+- Comprehensive documentation.
 
-This guide describes how to set up a development environment, understand the project structure, follow coding conventions, run tests, contribute changes, and extend the codebase. It aligns with **MANIFEST.md** sections §1‑§4.
+**Out of scope — do not build these:** web-based explorer, mobile
+apps, advanced analytics beyond basic visualisation, or database
+migration tools.
 
 ## Development Environment Setup
 
 1. **Prerequisites**
-   - macOS 27.2.1 (or Linux) with **Python 3.9+** installed.
+   - Python **3.11+** (`pyproject.toml` sets `requires-python >=3.11`;
+     CI tests 3.11, 3.12, and 3.13). Tkinter ships with the standard
+     library — on Linux you may need the `python3-tk` package.
    - **git** for source control.
-   - **uv** (or **pip**) for dependency management.
+   - **[uv](https://docs.astral.sh/uv/)** for dependency management.
 2. **Clone the repository**
+
    ```bash
-   git clone https://github.com/your-org/redis_Explorer.git
+   git clone https://github.com/blueSherii/redis_Explorer.git
    cd redis_Explorer
    ```
-3. **Create a virtual environment**
+
+3. **Install dependencies** — `uv sync` reads `pyproject.toml`,
+   resolves `uv.lock`, and creates `.venv/`:
+
    ```bash
-   python3 -m venv .venv
+   uv sync                 # runtime + dev dependencies
    source .venv/bin/activate
    ```
-4. **Install dependencies**
+
+4. **Add a new Python library** (MANIFEST §3, interface 4): add it to
+   `pyproject.toml` (`[project.dependencies]`, or the `dev` group under
+   `[dependency-groups]`) and run `uv sync` before importing it in any
+   module. Never install packages into the venv alone — CI runs
+   `uv sync --frozen-lockfile` and will fail if the lockfile is stale.
+
+5. **Run the app locally**
+
    ```bash
-   uv sync   # reads pyproject.toml and installs exact versions
+   uv run python -m src.command_runner   # or the package you changed
    ```
-5. **IDE configuration**
-   - Enable **black**, **ruff**, and **isort** for formatting and linting.
-   - Use the provided **.vscode/settings.json** (if present) or configure your editor to run `ruff check` on save.
 
-## Project Structure (from MANIFEST §2)
+6. **IDE setup**: enable `ruff` for linting and format-on-save; Google
+   style docstrings render best. No editor config is committed — keep
+   changes tool-agnostic.
 
-```
+## Project Structure (MANIFEST §2)
+
+```text
 redis_Explorer/
-├── docs/                # Documentation (owned by documentation profile)
+├── MANIFEST.md          # Project contract — read first
+├── PROGRESS.md          # Progress tracking (updated on every Done)
+├── kanban.json          # Kanban board configuration
+├── pyproject.toml       # Single dependency file (uv-managed)
+├── mkdocs.yml           # Docs site build (user/developer/API guides)
+├── docs/                # Documentation              [documentation]
 │   ├── user_guide.md
 │   ├── developer_guide.md   <-- you are reading this
 │   └── api_reference.md
-├── src/                 # Source code (owned by core-development profile)
-│   ├── connection/      # Connection manager
-│   ├── key_browser/     # Key browser UI
-│   ├── command_runner/  # Interactive console
-│   ├── visualization/   # Matplotlib charts
-│   ├── packaging/       # PyInstaller scripts
-│   └── tests/           # pytest suite (owned by testing profile)
-├── .github/workflows/  # CI/CD pipelines (cicd profile)
-├── PROGRESS.md          # Progress tracking file
-├── MANIFEST.md          # Project contract (read first!)
-└── kanban.json          # Kanban board configuration
+├── src/
+│   ├── connection/      # Redis connection manager  [core-development]
+│   ├── key_browser/     # Key browser UI            [core-development]
+│   ├── command_runner/  # Interactive command runner [core-development]
+│   ├── visualization/   # Charts & monitoring widgets [data-visualization]
+│   ├── packaging/       # PyInstaller scripts        [packaging]
+│   └── tests/           # pytest suite               [testing]
+└── .github/workflows/   # CI/CD pipelines            [cicd]
 ```
 
-Each top‑level directory is owned by a single agent as defined in **MANIFEST §4**. Do not edit directories owned by other profiles without creating a linked parent→child kanban task.
+Each top-level directory is owned by exactly one agent profile, as
+defined in **MANIFEST §4**. Do not edit a directory you do not own —
+create a linked parent→child kanban task for the owning profile
+instead (see Contribution Process).
+
+> Current status: `command_runner/`, `visualization/`, `packaging/`,
+> and `tests/` exist; `connection/` and `key_browser/` land with
+> milestones M2–M3. The tree above is the contract, not a snapshot.
+
+## Team and Directory Ownership (MANIFEST §4)
+
+| Profile | Role | Owns directory |
+| --- | --- | --- |
+| core-development | Primary Python developer | `src/connection`, `src/key_browser`, `src/command_runner` |
+| data-visualization | Visualization specialist | `src/visualization` |
+| packaging | Packaging lead | `src/packaging` |
+| documentation | Docs author | `docs/` |
+| testing | QA engineer | `src/tests` |
+| cicd | CI/CD engineer | `.github/workflows/` |
+
+## Interfaces Between Agents (MANIFEST §3)
+
+1. **File-based contracts**: `MANIFEST.md`, `kanban.json`, and
+   `PROGRESS.md` are the authoritative shared state. Check them before
+   starting any work.
+2. **Git workflow**: pull requests for code changes; GitHub issues for
+   coordination. `main` is kept green by CI at all times.
+3. **Memory service**: agents read and write shared memories via
+   `qdrant-memory` before and after working on a task.
+4. **Dependency file**: every Python library lives in
+   `pyproject.toml`; run `uv sync` afterwards (see setup step 4).
+5. **Event hooks**: work is announced as done by updating
+   `PROGRESS.md` and moving the kanban task forward.
 
 ## Coding Conventions
 
-- **Style**: Follow **PEP 8**; `black` enforces line length 88.
-- **Imports**: Sorted alphabetically, grouped by stdlib, third‑party, project modules (`isort`).
-- **Naming**:
-  - Modules & packages: `snake_case`.
-  - Classes: `PascalCase`.
-  - Functions & variables: `snake_case`.
-- **Docstrings**: Google style; required for all public callables.
-- **Type hints**: Mandatory for function signatures; `mypy --strict` runs in CI.
-- **Linting**: `ruff check src/` must pass with zero errors before committing.
+- **Style**: PEP 8; `ruff` is the linter wired into CI
+  (`uv run ruff check .`). Ruff currently runs in advisory mode, so
+  code must still be committed warning-free by author discipline.
+- **Imports**: stdlib, third-party, then project modules; sorted.
+- **Naming**: `snake_case` for modules/functions/variables,
+  `PascalCase` for classes.
+- **Docstrings**: Google style on all public callables — they feed
+  `docs/api_reference.md`.
+- **Type hints**: annotate function signatures; new code targets
+  mypy-clean output.
+- **Commits**: small and focused (MANIFEST §6). Prefix with the area,
+  e.g. `docs:`, `packaging:`, `cicd:`, and reference the kanban task id.
 
-## Testing Workflow (MANIFEST §3 Interface 1 & §6 Rule)
+## Testing Workflow
 
-1. **Run the test suite**
+The `testing` profile owns `src/tests/`; every feature lands with
+tests there.
+
+1. **Run the suite locally**
+
    ```bash
-   pytest -q
+   uv run pytest -q
    ```
-2. **Add new tests** under `src/tests/` for any new functionality.
-3. **Coverage**: CI enforces ≥ 90 % coverage (`coverage run -m pytest` then `coverage report`).
-4. **Local verification**: Ensure all tests pass locally before opening a PR.
+
+2. **Run the exact CI gate** (Python 3.11–3.13 matrix; coverage is
+   enforced at ≥ 90 %):
+
+   ```bash
+   uv run pytest -q --cov=src --cov-report=term-missing \
+       --cov-fail-under=90
+   ```
+
+3. **Add tests** under `src/tests/` (e.g.
+   `src/tests/test_<feature>.py`) for every new behaviour, including
+   failure paths.
+4. **All tests must pass before a task is marked Done** (MANIFEST §6).
+   Never skip, rename, or deselect failing tests to get green.
 
 ## Contribution Process
 
-1. **Create a feature branch**
-   ```bash
-   git checkout -b feat/<short-description>
-   ```
-2. **Make small, focused commits** (≤ 20 lines each). Do not modify files owned by other agents.
-3. **Run lint & tests** locally.
-4. **Push and open a Pull Request** targeting `main`.
-5. **Link the PR to a kanban task** by adding the task ID in the PR description.
-6. **Review**: Assigned reviewer runs CI; after approval, merge.
-7. **Update PROGRESS.md**: The reviewer adds a line `✅ <task-id> – <description>`.
+1. Pick up a kanban task; read `MANIFEST.md` and `PROGRESS.md`.
+2. Create a feature branch: `git checkout -b feat/<short-description>`.
+3. Stay inside the directory your profile owns (MANIFEST §4). For
+   cross-directory changes, create linked child tasks for the owning
+   profiles and comment `@<profile>` on the kanban thread — never edit
+   another agent's files directly.
+4. Add any new dependency to `pyproject.toml` + `uv sync`.
+5. Run lint and the full test suite locally (see Testing Workflow).
+6. Commit in small steps; push and open a pull request against `main`,
+   linking the kanban task id in the PR description.
+7. After CI passes and the review is approved, merge; then update
+   `PROGRESS.md` with one line: `✅ <task-id> – <description>`.
 
-## Extending / Maintaining Features (MANIFEST §§1‑4)
+## Extending and Maintaining Features
 
-- **New GUI component**: Add code under the appropriate `src/` sub‑directory owned by the core‑development profile. Create a child kanban task for any cross‑directory changes.
-- **Visualization update**: Modify `src/visualization/` and add unit tests in `src/tests/visualization/`.
-- **Packaging change**: Edit `src/packaging/` and bump version in `pyproject.toml`.
-- **Documentation**: Update `docs/` files; ensure the developer guide stays in sync with MANIFEST.
+Route changes by owning directory and milestone (MANIFEST §5):
 
-When a change touches multiple owned directories, comment on the current task with `@<profile>` and create linked child tasks using `kanban_create`.
+| Change | Where | Milestone |
+| --- | --- | --- |
+| Connection manager, TLS/ACL UI | `src/connection/` | M2 |
+| Key browser (tree, search, TTL) | `src/key_browser/` | M3 |
+| Command console (history, highlighting) | `src/command_runner/` | M4 |
+| Charts, dashboards, topology views | `src/visualization/` | M5–M6 |
+| Pub/Sub monitor, slow-log viewer | `src/visualization/` | M7 |
+| Snapshot export/import | `src/connection/` + tests | M8 |
+| Theme switching (dark/light) | GUI modules under `src/` | M9 |
+| Installers, PyPI/Homebrew/Chocolatey | `src/packaging/` | M12 |
+| Pipelines, release automation | `.github/workflows/` | M11–M12 |
+| Docs (user, developer, API) | `docs/` | M10 |
 
----
+For any change: code in the owning directory, tests in `src/tests/`,
+docs updated to match, PR linked to a kanban task.
 
-*End of Developer Guide*
+## Documentation Tooling
+
+The three guides under `docs/` build into the project site via
+`mkdocs.yml`:
+
+```bash
+uv run --with mkdocs mkdocs build   # renders site/ from all guides
+```
+
+Keep this developer guide in sync with `MANIFEST.md`; when a MANIFEST
+section changes, the matching section here must be updated in the same
+PR.
+
+## Release Process and Release Notes
+
+Releases are cut by the `cicd` and `packaging` profiles via the
+workflows in `.github/workflows/` (`release.yaml`,
+`build-binaries.yml`); version numbers live in `pyproject.toml` and
+change history is kept in `CHANGELOG.md`.
+
+### Release Notes
+
+*Placeholder — release notes for each version are written here during
+the release cycle (MANIFEST §5, milestone M12).*
