@@ -61,8 +61,43 @@ Pre‑built binaries are available on the GitHub releases page. Download the app
 - Slow‑log viewer lists recent slow commands.
 
 ### Export / Import
-- Export selected keys to a JSON snapshot.
-- Import JSON files to restore data.
+
+## Exporting keys
+
+1. Open **File → Export** or click the **Export** button in the toolbar.
+2. In the dialog, select the keys or key patterns you wish to export.
+3. Choose a destination folder and a file name (default `export_<timestamp>.json`).
+4. Click **Save**. The tool creates a JSON file containing an array of objects:
+   ```json
+   [
+     {"key": "user:123", "type": "hash", "ttl": 3600, "value": {...}},
+     {"key": "session:abc", "type": "string", "ttl": -1, "value": "xyz"}
+   ]
+   ```
+   - `ttl` of `-1` indicates the key has no expiration.
+   - Supported Redis types: string, list, set, sorted set, hash, stream (metadata only).
+
+## Importing keys
+
+1. Choose **File → Import** or the **Import** toolbar button.
+2. Select a JSON file produced by the Export feature (or compatible format).
+3. Review the preview table; you can deselect individual entries.
+4. Click **Import**. The application writes each key to the connected Redis instance.
+5. Errors (e.g., type mismatches, permission denied) are reported per‑key; successful keys remain imported.
+
+## API notes
+
+- The underlying implementation resides in `src/command_runner/export_import.py`.
+- Export uses the `SCAN` command internally to iterate over selected keys without blocking the server.
+- Import performs batched `PIPELINE` writes (default batch size 100) to improve throughput.
+- Both operations respect the current connection's TLS and ACL settings.
+- Large exports ( > 10 000 keys) may produce files up to several hundred MB; ensure sufficient disk space.
+- Import aborts on the first fatal error but continues with other keys; the exit code is non‑zero if any key failed.
+
+## Limitations
+
+- Streams are exported with only their metadata (length, last‑id); message bodies are not included.
+- Binary values are base64‑encoded in the JSON to keep the file text‑based.
 
 ### Theme Switching
 ### Theme Switching
