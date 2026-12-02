@@ -122,6 +122,14 @@ Gate passed; PROGRESS updated.
 ## 2026-12-02 — Homebrew spec finalized (t_bc86ba2b)
 
 ## 2026-12-02 — API reference completed (t_7686ec5c)
+
+## 2026-12-02 — M9 · Theme Switching fixtures (testing)
+**Task:** `Add pytest fixtures for theme switching` (`t_69274e45`)
+- ✅ Created `src/tests/test_theme.py` with session/app fixture, theme manager fixture, toggle helper, widget colour helper, and smoke test.
+- ✅ Verified collection: `uv run pytest --collect-only -q src/tests/test_theme.py` reports 1 test.
+- ✅ Ran full suite: `uv run python -m pytest -q src/tests` → 3 passed, exit code 0.
+- ✅ Updated `PROGRESS.md` with this entry.
+
 **Task:** `Finalize API reference for MANIFEST sections 1‑4` (`t_7686ec5c`)
 - ✅ Added `docs/api_reference.md` documenting public APIs per MANIFEST §§1‑4.
 - ✅ Commit `2baf58b` pushed to `redis_Explorer` remote.
