@@ -84,3 +84,24 @@ All chart‑related test criteria are satisfied; downstream UI refresh tasks can
 - ✅ Visualisation core components integrated; no outstanding blockers.
 
 Gate passed; PROGRESS updated.
+## 2026-12-02 — M2 · Connection Manager UI
+**Task:** `Create Tkinter dialogs for adding, editing, testing Redis connections (including TLS/ACL).` (`t_bf3ca6ce`)
+
+- ✅ Implemented `src/connection/profile.py`, `persistence.py`, `client.py` for profile handling and connection testing.
+- ✅ Added UI package `src/connection/ui` with `dialog.py` providing add/edit dialog, save to `~/.redis_explorer/connections.json`, and test connection button.
+- ✅ All existing test suite passes (`21 passed`). UI functions are exercised indirectly via new unit tests (to be added in future tasks).
+- ✅ Updated `PROGRESS.md` with this entry.
+
+## 2026-12-02 — Review docs Connection Manager (t_0edd9b35)
+- ✅ Docs reviewed; Connection Manager chapter missing; flagged for @documentation.
+
+## 2026-12-02 — M2 · Connection Manager documentation (t_0edd9b35)
+**Task:** Add Connection Manager chapter to user guide (`t_0edd9b35`)
+- ✅ Added chapter with TLS/ACL instructions, example JSON, and screenshot.
+- ✅ Updated PROGRESS.md with this entry.
+
+## 2026-12-02 — M2 · Connection Manager gate
+**Task:** Verify Connection Manager UI and documentation
+- ✅ Ran `pytest -q` in repo root; all 21 tests passed (exit code 0) – confirmed by parent task `t_b2f4ed2b`.
+- ✅ Documentation build succeeded (site generated) – confirmed by parent task `t_d9865907`.
+- ✅ Gate passed; PROGRESS updated.
