@@ -1,7 +1,12 @@
 # Homebrew Formula Spec — redis_explorer (macOS)
 
-Task `t_bc86ba2b` · Author: packaging · 2026-11-30
+Task `t_bc86ba2b` · Author: packaging · 2026-11-30 · **rev 2: 2026-12-02**
 Consumers: `t_34f6b451` (formula author), `t_3d3f4bb8` (validation / homebrew-core PR)
+
+Rev 2 changes: hosting and license GAPs **resolved** (public GitHub remote
+configured; MIT declared in pyproject); release CI state updated for the new
+`.github/workflows/release.yaml`; remaining gates re-scoped to CI asset naming +
+tag push. All statuses below re-verified against `main` on 2026-12-02.
 
 ## §0 Grounding note on MANIFEST.md §1–§4
 
@@ -20,23 +25,24 @@ actually establishes for this work:
 MANIFEST §1–§4 defines **no** artifact name, download URL, versioning scheme,
 zip layout, checksum strategy, license, or homepage. Everything below is either
 verified from repo sources (pyproject.toml, `src/packaging/pyinstaller.spec`,
-`src/packaging/launcher.py`, `.github/workflows/build-binaries.yml`, live binary
-test) or marked **DECISION** (packaging's binding call) / **GAP** (external
-input required before a working formula can ship).
+`src/packaging/launcher.py`, `.github/workflows/build-binaries.yml`,
+`.github/workflows/release.yaml`, the configured git remote, live GitHub API)
+or marked **DECISION** (packaging's binding call) / **GATE** (external action
+required before a working formula can ship).
 
 ## §1 Formula inputs
 
 | Field | Value | Status / source |
 |---|---|---|
-| version | `0.1.0` — single source of truth is `[project].version` in root `pyproject.toml`; embedded into the binary at build time and printed as `redis_explorer <version>` by `--version`/`-V` (verified locally, exit 0) | verified |
-| versioning scheme | plain `X.Y.Z` (PEP 440 compatible); git tag convention **DECISION**: `v<version>` → tag `v0.1.0` for the release the formula points at | DECISION (repo has no tags yet) |
-| artifact name (macOS zip) | `redis_explorer-<version>-macos-<arch>.zip`, `<arch>` ∈ {`arm64`, `x86_64`} (matches GitHub `runner.arch`) — extends the existing CI artifact stem `redis_explorer-macos-<arch>` | DECISION |
-| download URL template | `https://github.com/OWNER/REPO/releases/download/v<version>/redis_explorer-<version>-macos-<arch>.zip` (GitHub **Release asset** URL) | GAP: repo currently has **no git remote**; OWNER/REPO must be set by project lead |
+| version | `0.1.0` — single source of truth is `[project].version` in root `pyproject.toml`; embedded into the binary at build time and printed as `redis_explorer <version>` by `--version`/`-V` (verified live, exit 0) | verified |
+| versioning scheme | plain `X.Y.Z` (PEP 440 compatible); git tag convention **DECISION**: `v<version>` → tag `v0.1.0` for the release the formula points at; `release.yaml` triggers on `v*` tags, matching | DECISION + verified workflow trigger; tag itself not yet pushed (GATE §3.2) |
+| artifact name (macOS zip) | `redis_explorer-<version>-macos-<arch>.zip`, `<arch>` ∈ {`arm64`, `x86_64`} (matches GitHub `runner.arch`) | DECISION; release CI does not yet publish this asset (GATE §3.1) |
+| download URL template | `https://github.com/blueSherii/redis_Explorer/releases/download/v<version>/redis_explorer-<version>-macos-<arch>.zip` (GitHub **Release asset** URL) | host **verified** 2026-12-02: remote `git@github.com:blueSherii/redis_Explorer.git`, repo public (GitHub API `private:false`, HTTP 200). Asset publication pending §3.1–§3.2 |
 | path inside zip | exactly one entry: `redis_explorer` at zip root, mode 0755 | DECISION (flattest possible formula install) |
-| binary name / install target | `redis_explorer` → `#{bin}/redis_explorer` (`/opt/homebrew/bin/redis_explorer` on Apple Silicon) via `bin.install "redis_explorer"` | verified (`dist/redis_explorer`, Mach-O 64-bit arm64, one-file PyInstaller EXE named in spec line 156) |
+| binary name / install target | `redis_explorer` → `#{bin}/redis_explorer` (`/opt/homebrew/bin/redis_explorer` on Apple Silicon) via `bin.install "redis_explorer"` | verified (`dist/redis_explorer`, Mach-O 64-bit arm64, onefile EXE `name="redis_explorer"` in `pyinstaller.spec` line 156) |
 | desc | `"Cross-platform desktop GUI for exploring, querying and managing Redis instances"` (from pyproject description; no trailing period per Homebrew style) | verified |
-| homepage | repo URL, e.g. `https://github.com/OWNER/REPO` — fill when hosting exists | GAP (no URL declared anywhere in repo today) |
-| license | **undecided** — repo has no LICENSE file and pyproject declares none. Formula author must not invent one; project lead to choose SPDX id (suggestion: MIT). Keep as placeholder until resolved. | GAP |
+| homepage | `https://github.com/blueSherii/redis_Explorer` | **verified** 2026-12-02 (remote configured; repo public, HTTP 200). GAP from rev 1 resolved |
+| license | `MIT` — pyproject declares `license = "MIT"` and `license-files = ["LICENSE"]` (committed on main). LICENSE text (MIT, Copyright (c) 2026 Sherif Labib) present in repo working tree. GAP from rev 1 resolved; ⚠ the LICENSE file itself must be **committed to main** so `license-files` resolves in clean checkouts | verified via pyproject; ⚠ gate: commit LICENSE file |
 | dependencies | none declared — PyInstaller onefile bundles Python, redis-py, Matplotlib and Tk/Tcl into the binary | verified (`otool -L` shows no external Tcl/Tk linkage) |
 | formula name | recommend `redis-explorer.rb` (class `RedisExplorer`) for homebrew-core naming conventions; the **binary** stays `redis_explorer`. Task body's `homebrew/redis_explorer.rb` is acceptable for the tap stage but may draw audit warnings in core. | DECISION / advisory |
 
@@ -50,23 +56,36 @@ input required before a working formula can ship).
    `shasum -a 256 redis_explorer-<version>-macos-<arch>.zip` (or reads the
    `digest` field of the GitHub Assets API) and pastes the hex into the
    formula.
-3. **Never** source the value from an unsigned published checksum file. A
-   future `SHA256SUMS.txt` asset is advisory only until signed (e.g. minisign/
-   cosign) — the formula must not reference it.
+3. **Never** source the value from an unsigned published checksum file.
+   `release.yaml` currently uploads per-binary `checksums/*.sha256` assets —
+   these are unsigned and **advisory only**; the formula must not reference
+   them (they also hash the inner binary, not a zip). A future `SHA256SUMS.txt`
+   is advisory until signed (e.g. minisign/cosign).
 4. On each version bump: new URL ⇒ new computed sha; never reuse a previous
    value. Verify by actually running `brew install ./homebrew/…rb` (covers
    checksum + install) before PR.
 
 ## §3 Platform constraints & prerequisite gates
 
-1. **CI has no Homebrew-usable artifact yet.** `build-binaries.yml` uploads the
-   raw executable via `actions/upload-artifact` — ephemeral (~90-day expiry),
-   auth-gated, per-run URLs. Unsuitable for a formula. Required change (owner:
-   cicd): add a tag-triggered job (`v*`) that zips
-   `dist/redis_explorer` to `redis_explorer-<version>-macos-<arch>.zip` and
-   publishes it as a **Release asset** (e.g. `softprops/action-gh-release`).
-2. **No git remote and no tags** in the repo ⇒ the URL template above cannot be
-   finalized; this also blocks `brew audit --online`. Gate for `t_3d3f4bb8`.
+1. **Release CI exists but publishes no Homebrew-usable asset yet.**
+   `.github/workflows/release.yaml` (owner: cicd, commit `9d14d06`) triggers on
+   `v*` tags, builds all three OSes (`ubuntu-latest`, `macos-latest`,
+   `windows-latest`) and uploads `dist/*` + `checksums/*.sha256` via
+   `softprops/action-gh-release@v2`. Two problems for Homebrew:
+   (a) the onefile EXE asset is always named `redis_explorer` (`.exe` on
+   Windows), and the three matrix legs upload **the same asset name to one
+   Release** → collisions/overwrites; (b) no zip exists, so asset name carries
+   neither version nor platform. Required change (owner: cicd): add a per-OS
+   zip-and-rename step producing
+   `redis_explorer-<version>-macos-<arch>.zip` (single entry `redis_explorer`,
+   mode 0755) and upload **only those** as Release assets. The older
+   `build-binaries.yml` `actions/upload-artifact` outputs remain ephemeral /
+   auth-gated and stay unusable for formulas.
+2. **Tags:** the public remote has **no tags and no releases** yet (verified
+   via `git ls-remote --tags` + Releases API, 2026-12-02). After §3.1 lands,
+   pushing tag `v0.1.0` triggers `release.yaml` and produces the first real
+   URLs. Until then `brew audit --online` and formula `url` validation fail —
+   gate for `t_3d3f4bb8`.
 3. **Architecture:** PyInstaller builds host-arch only. Local build verified
    arm64; `macos-latest` runners are arm64 ⇒ first release is Apple Silicon
    only. Intel coverage needs a `macos-13` (x86_64) matrix leg and an
@@ -91,11 +110,11 @@ input required before a working formula can ship).
 ```ruby
 class RedisExplorer < Formula
   desc "Cross-platform desktop GUI for exploring, querying and managing Redis instances"
-  homepage "https://github.com/OWNER/REPO"  # GAP: fill when repo hosting exists
-  url "https://github.com/OWNER/REPO/releases/download/v0.1.0/redis_explorer-0.1.0-macos-arm64.zip"
+  homepage "https://github.com/blueSherii/redis_Explorer"
+  url "https://github.com/blueSherii/redis_Explorer/releases/download/v0.1.0/redis_explorer-0.1.0-macos-arm64.zip"
   version "0.1.0"                            # must equal pyproject [project].version
-  sha256 "0000...000"                        # compute per §2 after release upload
-  license "MIT-PENDING-LEAD-APPROVAL"        # GAP: real SPDX id required for audit
+  sha256 "0000...000"                        # compute per §2 after the zip asset exists (GATE §3.1–§3.2)
+  license "MIT"                              # matches pyproject license = "MIT"
 
   def install
     bin.install "redis_explorer"
@@ -109,11 +128,13 @@ end
 
 ## §5 Acceptance mapping
 
-- version ✔ (§1) · URL template ✔ provisional (§1, GAP on OWNER/REPO) ·
-  sha256 retrieval method ✔ (§2) · binary name/path in zip + install target ✔
-  (§1) · homepage ⚠ GAP routed to project lead (§1) · desc ✔ (§1) · license ⚠
-  GAP routed to project lead (§1).
-- Remaining gates before `brew install redis_explorer` can truly work: git
-  remote created, LICENSE chosen, CI release-zip step added (items §3.1–§3.2
-  + §1 GAPs). Formula author should build against the template and treat the
-  three GAPs as fill-in parameters, not blockers to writing the formula.
+- version ✔ · URL template ✔ (host verified; asset pending gates) · sha256
+  retrieval method ✔ (§2) · binary name/path in zip + install target ✔ ·
+  homepage ✔ **resolved** · desc ✔ · license ✔ **resolved (MIT)**.
+  All eight formula-author inputs from the task acceptance list are now
+  concrete values, no placeholders except the version-dependent sha.
+- Remaining gates before `brew install redis_explorer` truly works: CI zip +
+  rename step in `release.yaml` (§3.1, owner cicd); tag `v0.1.0` pushed
+  (§3.2); LICENSE file committed to main (§1 ⚠). Formula author should build
+  against §4 now; gates are fill-in-at-release, not blockers to writing the
+  formula.

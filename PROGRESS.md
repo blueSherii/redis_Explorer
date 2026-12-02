@@ -160,4 +160,12 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
 - ✅ All 4 tests pass, coverage 91% (≥90%).
 - ✅ Updated PROGRESS.md with this outcome.
 
+## 2026-12-02 — Homebrew spec rev 2: GAPs resolved (packaging · t_bc86ba2b)
+
+**Task:** Extract macOS artifact requirements from MANIFEST (t_bc86ba2b, retry after hosting landed)
+
+- ✅ `src/packaging/homebrew-spec.md` revised to rev 2: homepage and license GAPs closed — repo is public at `github.com/blueSherii/redis_Explorer` (GitHub API `private:false`, HTTP 200) and pyproject declares `license = "MIT"` (committed). URL template now concrete: `.../releases/download/v<version>/redis_explorer-<version>-macos-<arch>.zip`.
+- ✅ Re-scoped remaining gates: new `release.yaml` uploads raw `dist/*` with colliding asset names across the 3-OS matrix — needs a per-platform zip/rename step (owner cicd); tag `v0.1.0` not yet pushed; LICENSE text file present in working tree but must be committed so `license-files` resolves.
+- ✅ All eight formula-author acceptance inputs (version, URL template, sha256 method, binary path, install target, homepage, desc, license) are now concrete — no placeholders except the release-dependent sha.
+
 "}<|end|><|start|>assistant<|channel|>analysis<|message|>Now commit changes.<|end|><|start|>assistant<|channel|>commentary to=functions.terminal<|message|>{
