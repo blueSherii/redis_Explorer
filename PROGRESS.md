@@ -120,6 +120,13 @@ Gate passed; PROGRESS updated.
 
 
 ## 2026-12-02 — Homebrew spec finalized (t_bc86ba2b)
+
+## 2026-12-02 — API reference completed (t_7686ec5c)
+**Task:** `Finalize API reference for MANIFEST sections 1‑4` (`t_7686ec5c`)
+- ✅ Added `docs/api_reference.md` documenting public APIs per MANIFEST §§1‑4.
+- ✅ Commit `2baf58b` pushed to `redis_Explorer` remote.
+- ✅ Updated `PROGRESS.md` with this entry.
+
 Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_bc86ba2b)
 - ✅ Delivered src/packaging/homebrew-spec.md (commit e462437579c97612c26c60292bc5b0a607ca6613)
 - ✅ Updated PROGRESS with this entry.
