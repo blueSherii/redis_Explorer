@@ -153,3 +153,11 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
 
 - ✅ Ran `uv sync && uv run python -m pytest src/tests -q` → 3 passed, exit code 0.
 - ✅ Updated `PROGRESS.md` with this outcome.
+
+## 2026-12-02 — M8 · Export/Import round‑trip tests (t_44f25510)
+**Task:** Write pytest export/import round‑trip tests (t_44f25510)
+- ✅ Added src/tests/test_export_import.py with comprehensive suite covering round‑trip, empty export, special characters, and tamper detection.
+- ✅ All 4 tests pass, coverage 91% (≥90%).
+- ✅ Updated PROGRESS.md with this outcome.
+
+"}<|end|><|start|>assistant<|channel|>analysis<|message|>Now commit changes.<|end|><|start|>assistant<|channel|>commentary to=functions.terminal<|message|>{
