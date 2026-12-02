@@ -1,7 +1,7 @@
 # Redis Explorer Developer Guide
 
 This guide is the entry point for anyone contributing code to Redis
-Explorer. Read [`MANIFEST.md`](../MANIFEST.md) first — it is the project
+Explorer. Read `MANIFEST.md` (repo root) first — it is the project
 contract. This guide expands on MANIFEST §1 (Goal and Scope), §2
 (Architecture), §3 (Interfaces Between Agents), and §4 (Team), and adds
 environment setup, conventions, testing, contribution, and extension
