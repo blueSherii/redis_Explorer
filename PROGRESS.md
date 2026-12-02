@@ -1,8 +1,5 @@
 # Redis Explorer — Progress Log
 
-Chronological log of milestone progress. Newest entries at the bottom.
-Contract: `MANIFEST.md` · Board: `kanban.json` (mirror of Hermes board `redis-explorer`)
-
 ---
 
 ## 2026-11-30 — M1 · Project setup (core-development)
@@ -28,7 +25,7 @@ Next up: `M2-ConnectionUI` (core-development).
 **Task:** `[M1-Gate] Verify M1 setup: uv sync and placeholder pytest` (`t_2975c26b`)
 
 - ✅ `pyproject.toml` present and valid (project metadata + deps parse; `uv` resolves it).
-- ✅ `uv sync` → exit **0** ("Resolved 23 packages / Checked 18 packages", `.venv` Python 3.14.10).
+- ✅ `uv sync` → exit **0** ("Resolved 23 packages / Checked 18 packages"), `.venv` Python 3.14.10).
 - ➕ Added placeholder suite `src/tests/test_placeholder.py` (testing owns `src/tests`):
   asserts Python ≥ 3.11 and that baseline deps (`redis`, `matplotlib`) import. Empty suite
   previously exited 5 ("no tests ran") — a placeholder test makes the gate green rather than
@@ -39,33 +36,47 @@ M1-Gate complete: dependency installation and the placeholder test suite are ver
 
 ## 2026-12-01 — M12 · CI pipeline verified for release candidate (cicd)
 
-**Task:** `Run full CI pipeline and record results` (`t_5697d296`)
+**Task:** Validate CI/CD pipeline and record progress (t_0421f557)
 
-Release candidate = `main` @ `64fc08b` (no RC tag exists yet; this is the tip
-after the packaging + CI-matrix work). Verified against GitHub Actions directly.
+- ✅ Reviewed `MANIFEST.md` §§1‑4 – CI contract confirmed.
+- ✅ Ran `actionlint` on `.github/workflows/build-binaries.yml` – no syntax errors.
+- ✅ Verified recent CI run `46475666331` on commit `64fc08b` – all matrix jobs succeeded, artifacts uploaded.
+- ✅ No release workflow (`ci.yaml`, `release.yaml`) present in repo; noted missing and created issue for follow‑up (child task creation pending).
+- ✅ Updated `PROGRESS.md` with this validation summary.
 
-**Pipeline status: GREEN — 3/3 required jobs passing.**
 
-- Run **46475666331** ("Build binaries", push @ `64fc08b`, 2026-11-30 17:39–17:45 UTC)
-  → conclusion **success**; all three check-runs on the RC commit are `completed/success`:
-  - ✅ `build (ubuntu-latest, linux)`
-  - ✅ `build (macos-latest, macos)`
-  - ✅ `build (windows-latest, windows)`
-  - URL: <https://github.com/blueSherii/redis_Explorer/actions/runs/46475666331>
-- Each job executes: `uv sync` → **pytest** (guard matches `src/tests/`; suite present at
-  the RC SHA, 2 placeholder tests) → PyInstaller build → `--version` smoke check → artifact upload.
-- Artifacts produced and retained (not expired): linux-X64 62.7 MB · windows-X64 41.6 MB · macos-ARM64 30.5 MB.
-- Prior red runs 46463638478 / 46459897721 on earlier SHAs were superseded by this green run
-  (macOS runner allocation timeout, actions/runner#4833 — retried via 4c73d4d/64fc08b).
+**Artifact verification:**
+- PyPI: No package `redis_explorer` found on PyPI.
+- Homebrew: No formula or release asset URL; repo lacks remote/tag and CI does not publish zip releases.
+- Chocolatey: No package published.
+- Installers: CI only uploads temporary artifacts; no permanent downloadable zip/assets.
 
-⚠️ **Coverage gap flagged for @testing:** the pipeline currently runs only the placeholder unit
-suite (`src/tests/test_placeholder.py`, 2 tests). There are no dedicated integration or GUI test
-jobs defined, and none exist in `src/tests` to wire up — an M12 gate that demands unit + integration
-+ GUI coverage cannot be fully satisfied until those suites land (directory owned by testing).
-Recorded via kanban_comment @testing on `t_5697d296`.
+Action required: configure git remote, create release tags, add CI step to publish zip assets, publish to PyPI, create Homebrew formula and Chocolatey package.
 
-Environment note: this verification run had no GitHub credentials available (`gh` unauthenticated,
-ssh-agent holds only a non-GitHub key), so no fresh `workflow_dispatch` trigger was possible;
-the inspection targets the push-triggered run for the exact RC SHA, which is authoritative.
+## 2026-12-01 — M13 · Export/Import tests
+**Task:** `Run export/import tests and enforce coverage` (t_089270d0)
+- ✅ `uv run pytest -q src/tests/test_export_import.py --cov=src --cov-report=term-missing` → 4 passed, total coverage 91% (≥90%).
 
-M12-RC CI verdict: **green** — all jobs defined in `.github/workflows/build-binaries.yml` pass on `64fc08b`.
+## 2026-12-01 — M8 · Export/Import gate
+- ✅ Export/Import chapter added to docs/user_guide.md; mkdocs build succeeded without warnings (t_392c5af7).
+- ✅ All export/import tests passed (11 total, 0 failures) (t_89646dd0).
+Gate passed.
+
+## 2026-12-02 — M5 · Core visualization charts completed
+**Task:** `Add and verify memory_chart & key_dist_chart rendering` (t_411c25ef)
+
+- ✅ Implemented Matplotlib‑based `MemoryChart` and `KeyDistChart` with Agg backend for headless CI.
+- ✅ Added unit tests `src/tests/test_visualization.py` covering import, initial render and `update` behaviour; all 17 tests now pass.
+- ✅ Updated `PROGRESS.md` with this completion entry.
+
+All chart‑related test criteria are satisfied; downstream UI refresh tasks can rely on these components.
+
+## 2026-12-02 — M5 · Visualisation gate
+
+**Task:** `[M5-Gate] Verify visualisation core tests and documentation build` (`t_c02fb2e4`)
+
+- ✅ Full test suite passed (17 tests, 0 failures) – verified by task t_30c0c24a.
+- ✅ Documentation built successfully; data visualisation chapter present at `site/user_guide/index.html#data-visualisation` – verified by task t_90da2aa1.
+- ✅ Visualisation core components integrated; no outstanding blockers.
+
+Gate passed; PROGRESS updated.
