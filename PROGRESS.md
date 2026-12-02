@@ -168,4 +168,21 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
 - ✅ Re-scoped remaining gates: new `release.yaml` uploads raw `dist/*` with colliding asset names across the 3-OS matrix — needs a per-platform zip/rename step (owner cicd); tag `v0.1.0` not yet pushed; LICENSE text file present in working tree but must be committed so `license-files` resolves.
 - ✅ All eight formula-author acceptance inputs (version, URL template, sha256 method, binary path, install target, homepage, desc, license) are now concrete — no placeholders except the release-dependent sha.
 
-"}<|end|><|start|>assistant<|channel|>analysis<|message|>Now commit changes.<|end|><|start|>assistant<|channel|>commentary to=functions.terminal<|message|>{
+## 2026-12-02 — v1.0.0 release notes drafted (documentation · t_afef0531)
+
+**Task:** `Draft v1.0.0 CHANGELOG entry from MANIFEST sections 1-4` (t_afef0531)
+
+- ✅ Authored `CHANGELOG.md` (repo root) with the v1.0.0 entry in Keep a Changelog
+  format — Added / Changed / Fixed / Known Issues — grounded in merged history on
+  `main` and the MANIFEST §§1–4 scope (goal & scope, architecture, interfaces, team).
+- ⚠️ Entry lists as Known Issues the MANIFEST §1 features documented but not yet
+  merged on `main` (Connection Manager UI, Key Browser, interactive Command Runner,
+  charts, Cluster/Sentinel, theme toggle), plus release-blocking gaps (no published
+  artifacts, untagged version, uncommitted LICENSE vs `license-files`, release
+  workflow asset-name collisions).
+- 🧹 Stripped a stray non-markdown markup tail accidentally committed to this file
+  (leaked tool-call text after the Homebrew rev-2 entry); also replaced a prior
+  corrupted, never-committed CHANGELOG draft (backup kept by the worker).
+- ✅ `uv run python -m pytest -q src/tests` green (see commit for output).
+- ℹ️ Left untouched (outside this card's owned paths): uncommitted MANIFEST paste
+  into `docs/user_guide.md`, untracked `LICENSE`. Flagged on the kanban board.
