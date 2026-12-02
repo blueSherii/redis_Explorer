@@ -3,6 +3,8 @@ name = "redis-explorer"
 version = "0.1.0"
 description = "Cross-platform desktop GUI for exploring, querying, and managing Redis instances (Tkinter + redis-py + Matplotlib)"
 authors = [{ name = "Redis Explorer team" }]
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 # M1 baseline per MANIFEST §1: redis client + charts; GUI is stdlib Tkinter.
 dependencies = [
