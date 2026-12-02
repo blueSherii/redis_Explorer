@@ -1,0 +1,233 @@
+# """Redis Pub/Sub monitor widget.
+
+Provides a non‑blocking, reconnect‑aware interface for subscribing to one or
+more Redis channels and retrieving messages with timestamp and channel metadata.
+
+Typical usage::
+
+    from src.visualization.pubsub_widget import PubSubWidget
+    widget = PubSubWidget(host='localhost', port=6379, channels=['news', 'alerts'])
+    widget.start()
+    # In the main loop periodically poll for new messages
+    msgs = widget.get_new_messages()
+    for m in msgs:
+        print(f"[{m['timestamp']}] {m['channel']}: {m['data']}")
+    # When shutting down
+    widget.stop()
+
+The implementation uses a background thread that runs the Redis ``PubSub`` client.
+It automatically reconnects on connection loss, preserving subscriptions.
+All public methods are thread‑safe.
+"""
+
+import threading
+import time
+import queue
+from datetime import datetime
+from typing import List, Dict, Iterable, Optional
+
+try:
+    import redis
+except ImportError as e:  # pragma: no cover
+    raise ImportError("redis-py is required for PubSubWidget. Install with 'pip install redis'.")
+
+
+class PubSubWidget:
+    """Non‑blocking Pub/Sub listener.
+
+    Parameters
+    ----------
+    host: str
+        Redis server hostname.
+    port: int, optional
+        Redis server port (default 6379).
+    channels: Iterable[str], optional
+        Initial list of channels to subscribe to.
+    reconnect_delay: float, optional
+        Seconds to wait before attempting reconnection after a failure.
+    """
+
+    def __init__(self, host: str = "localhost", port: int = 6379,
+                 channels: Optional[Iterable[str]] = None,
+                 reconnect_delay: float = 2.0):
+        self.host = host
+        self.port = port
+        self._channels = set(channels or [])
+        self._reconnect_delay = reconnect_delay
+        self._msg_queue: queue.Queue[Dict] = queue.Queue()
+        self._stop_event = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self._client: Optional[redis.Redis] = None
+        self._pubsub: Optional[redis.client.PubSub] = None
+
+    # ---------------------------------------------------------------------
+    # Public API
+    # ---------------------------------------------------------------------
+    def start(self) -> None:
+        """Start the background listener thread.
+
+        This method is idempotent – calling it multiple times has no effect
+        after the first successful start.
+        """
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._run, name="PubSubWidget", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        """Signal the listener to shut down and wait for the thread to exit."""
+        self._stop_event.set()
+        if self._thread:
+            self._thread.join(timeout=5)
+        self._close_client()
+
+    def subscribe(self, *channels: str) -> None:
+        """Add channels to the subscription list.
+
+        If the listener is already running, the new channels are subscribed to
+        immediately; otherwise they will be subscribed on the next start.
+        """
+        new = set(channels) - self._channels
+        if not new:
+            return
+        self._channels.update(new)
+        if self._pubsub:
+            # ``subscribe`` is thread‑safe on the PubSub object.
+            self._pubsub.subscribe(*new)
+
+    def unsubscribe(self, *channels: str) -> None:
+        """Remove channels from the subscription list.
+
+        Channels that are not currently subscribed are ignored.
+        """
+        to_remove = set(channels) & self._channels
+        if not to_remove:
+            return
+        self._channels.difference_update(to_remove)
+        if self._pubsub:
+            self._pubsub.unsubscribe(*to_remove)
+
+    def get_new_messages(self) -> List[Dict]:
+        """Retrieve all messages that arrived since the last call.
+
+        Returns
+        -------
+        List[Dict]
+            Each dict contains ``timestamp`` (ISO‑8601 string), ``channel`` and
+            ``data`` (decoded UTF‑8 string). The queue is emptied.
+        """
+        msgs: List[Dict] = []
+        while True:
+            try:
+                msg = self._msg_queue.get_nowait()
+                # Decode bytes payload to string for UI friendliness.
+                if isinstance(msg.get("data"), (bytes, bytearray)):
+                    msg["data"] = msg["data"].decode("utf-8", errors="replace")
+                msgs.append(msg)
+            except queue.Empty:
+                break
+        return msgs
+
+    def format_message(self, msg: Dict) -> str:
+        """Return a human‑readable representation of a message.
+
+        Example: "[2023-01-01T12:00:00Z] news: Hello world"
+        """
+        timestamp = msg.get("timestamp", "")
+        channel = msg.get("channel", "")
+        data = msg.get("data", "")
+        return f"[{timestamp}] {channel}: {data}"
+
+    def get_formatted_messages(self) -> List[str]:
+        """Convenience wrapper returning formatted message strings.
+
+        Internally calls :meth:`get_new_messages` and formats each entry.
+        """
+        return [self.format_message(m) for m in self.get_new_messages()]
+
+    # ---------------------------------------------------------------------
+    # Internal helpers
+    # ---------------------------------------------------------------------
+    def _run(self) -> None:
+        """Background thread main loop.
+
+        Handles (re)connection, subscription, and message forwarding.
+        """
+        while not self._stop_event.is_set():
+            try:
+                self._ensure_connection()
+                # ``listen`` is a generator that blocks until a message arrives.
+                for item in self._pubsub.listen():
+                    if self._stop_event.is_set():
+                        break
+                    if item is None:
+                        continue
+                    if item['type'] != 'message':
+                        # Subscription confirmations etc. are ignored.
+                        continue
+                    self._enqueue_message(item['channel'].decode('utf-8'),
+                                          item['data'])
+            except (redis.ConnectionError, redis.TimeoutError) as exc:
+                # Connection lost – clean up and wait before retrying.
+                self._close_client()
+                time.sleep(self._reconnect_delay)
+                continue
+            except Exception:  # pragma: no cover – unexpected errors
+                # Unexpected error – break the loop to avoid busy‑spinning.
+                self._close_client()
+                break
+        # Graceful shutdown: ensure client is closed.
+        self._close_client()
+
+    def _ensure_connection(self) -> None:
+        """Create ``redis.Redis`` and ``PubSub`` objects if missing.
+
+        Subscribes to the current channel set.
+        """
+        if self._client and self._pubsub:
+            return
+        self._client = redis.Redis(host=self.host, port=self.port, socket_timeout=5)
+        self._pubsub = self._client.pubsub()
+        if self._channels:
+            self._pubsub.subscribe(*self._channels)
+
+    def _close_client(self) -> None:
+        if self._pubsub:
+            try:
+                self._pubsub.close()
+            except Exception:
+                pass
+            self._pubsub = None
+        if self._client:
+            try:
+                self._client.close()
+            except Exception:
+                pass
+            self._client = None
+
+    def _enqueue_message(self, channel: str, data: bytes) -> None:
+        msg = {
+            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "channel": channel,
+            "data": data,
+        }
+        # Use ``put`` with ``False`` timeout – the queue is unbounded for this
+        # lightweight widget.
+        self._msg_queue.put(msg)
+
+    # ---------------------------------------------------------------------
+    # Convenience dunder methods
+    # ---------------------------------------------------------------------
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.stop()
+        # Do not suppress exceptions
+        return False
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return (f"PubSubWidget(host={self.host!r}, port={self.port}, "
+                f"channels={sorted(self._channels)!r})")
