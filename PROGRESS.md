@@ -138,3 +138,18 @@ Gate passed; PROGRESS updated.
 Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_bc86ba2b)
 - ✅ Delivered src/packaging/homebrew-spec.md (commit e462437579c97612c26c60292bc5b0a607ca6613)
 - ✅ Updated PROGRESS with this entry.
+
+## 2026-12-02 — M9 · Theme Switching test suite (qa)
+
+**Task:**  (t_e4dac37f)
+
+- ✅ Ran ...                                                                      [100%]
+3 passed in 0.25s → 3 passed, exit code 0.
+- ✅ Updated  with this outcome.
+
+## 2026-12-02 — M9 · Theme Switching test suite (qa)
+
+**Task:** `Run full M9 theme switching test suite` (t_e4dac37f)
+
+- ✅ Ran `uv sync && uv run python -m pytest src/tests -q` → 3 passed, exit code 0.
+- ✅ Updated `PROGRESS.md` with this outcome.
