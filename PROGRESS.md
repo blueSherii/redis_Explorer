@@ -203,3 +203,24 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
 - ⚠ `sha256` is a documented all-zero placeholder: the zip Release asset does not exist
   yet (releases API `[]`, asset URL 404, re-verified 2026-12-03). Fill in at release
   per spec §2 once cicd lands the zip/rename step and tag `v0.1.0` is pushed (spec §3.1–§3.2).
+
+## 2026-12-03 — Chocolatey contract rev 2 (packaging · t_b93eee84)
+
+**Task:** Define Chocolatey package contract from MANIFEST §1–§4
+
+- ✅ `chocolatey_contract.md` revised to rev 2: every field needed to author
+  `chocolatey/redis_explorer.nuspec` is now concrete — id `redis_explorer`, exe
+  `redis_explorer.exe` (onefile PyInstaller), version source `project.version`
+  (`pyproject.toml` = 0.1.0, injected into VERSIONINFO), Windows x64 only, portable-package
+  install to `tools\` with Chocolatey auto-shim satisfying PATH, zero runtime deps
+  (Python/redis-py/matplotlib/Tcl-Tk bundled), MIT license + public project URL
+  `https://github.com/blueSherii/redis_Explorer` both verified (rev-1 gaps closed).
+- ✅ Corrected rev 1: release-asset URL template is
+  `.../releases/download/v<version>/redis_explorer-<version>-windows-x64.zip` (aligned with
+  homebrew-spec rev 2), not the ephemeral CI run-artifact name; rejected the custom
+  `%ProgramFiles%` layout in favour of the convention tools-dir + auto-shim.
+- ✅ `LICENSE` (MIT, Copyright (c) 2026 Sherif Labib) committed to main — closes the
+  `license-files` gate flagged by homebrew-spec rev 2 and CHANGELOG known-issues.
+- ⚠ Publishing gates (do not block nuspec authoring): release.yaml still lacks the
+  zip/rename step (owner cicd) and tag `v0.1.0` is unpushed — `choco install` smoke test
+  must wait for the published zip asset; checksum then computed from the published asset.
