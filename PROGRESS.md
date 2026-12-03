@@ -252,6 +252,22 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
   `-Checksum64` fill-in (all-zero placeholder today, same convention as
   `homebrew/redis_explorer.rb`), final `choco install` smoke on a Windows runner.
 
+### Follow-up verification (same card, retry run 2026-12-03)
+
+- ✅ `build_nupkg.py --cross-validate` added: re-packs the same nuspec with the official
+  Microsoft NuGet packer (`dotnet pack`, NuGet.Build.Tasks.Pack via .NET SDK 11.0.100).
+  Result on clean checkout of main: "Successfully created package"; packed layout
+  (`_rels/.rels`, `redis_explorer.nuspec`, `tools/chocolateyInstall.ps1`,
+  `tools/chocolateyUninstall.ps1`, `[Content_Types].xml`, psmdcp) identical to our OPC
+  writer's. This is independent Microsoft-tooling acceptance of the nuspec + `<files>`
+  mapping — strongest validation possible off Windows (choco.exe needs Windows
+  PowerShell; the canonical `choco pack && choco install` smoke is owned by CI card
+  t_5cfd73af, and remains gated on contract §4 asset/tag gates).
+- ✅ Artifact from clean clone of main @ `fc004a1`:
+  `redis_explorer.0.1.0.nupkg` — sha256 `40d5fa1f43e1d19e875c0b35dd409e9d313a19a77fcb4c7fb53492fe23678d6c`
+  (timestamped zip; bytes vary per build, structure does not). Drift check
+  `generate_nuspec.py --check` passes from the same checkout.
+
 ## 2026-12-03 — CI matrix verified end-to-end; artifact ledger + tip regression (cicd · t_8d0dee84)
 
 **Task:** Add CI matrix for Linux/macOS/Windows builds (`t_8d0dee84`)
