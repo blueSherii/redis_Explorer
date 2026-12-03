@@ -224,3 +224,30 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
 - ⚠ Publishing gates (do not block nuspec authoring): release.yaml still lacks the
   zip/rename step (owner cicd) and tag `v0.1.0` is unpushed — `choco install` smoke test
   must wait for the published zip asset; checksum then computed from the published asset.
+
+## 2026-12-03 — Chocolatey package authored (packaging · t_b8bc4a85)
+
+**Task:** Author Chocolatey nuspec and install scripts
+
+- ✅ `chocolatey/` added: generated `redis_explorer.nuspec` (id `redis_explorer`,
+  version/description/authors from `pyproject.toml` — never hand-bumped),
+  `tools/chocolateyInstall.ps1` (downloads the §2 release zip with pinned
+  `-Checksum64`/sha256 into the package `tools\` dir; PATH via Chocolatey auto-shim,
+  contract §3) and `tools/chocolateyUninstall.ps1` (leftover sweep; shim removal is
+  automatic). `generate_nuspec.py` regenerates the nuspec and drift-checks the version
+  pinned in the install script (`--check` for CI); `build_nupkg.py` builds the .nupkg
+  without Windows.
+- ✅ Verified on this macOS host: generator + `--check` sync; `build_nupkg.py` produced
+  `redis_explorer.0.1.0.nupkg` containing nuspec + both scripts; package installs with
+  the real NuGet client (`nuget install redis_explorer -Source <dir>` → "Successfully
+  installed", files laid down under `tools/`); both .ps1 pass the PowerShell AST parser
+  (pwsh 7 in dotnet SDK container); archive layout mirrors a choco-2.2.2-packed gallery
+  package byte-for-structure; nuspec schema namespace `2013/05` copied from that same
+  real choco-packed nupkg.
+- ⚠ `choco pack` itself cannot run off Windows: real `choco.exe` 2.2.2 refuses to start
+  under mono (`System.Management.Automation` native assembly). The card's "nupkg contains
+  the executable" predates contract rev 2 §3 — this is a downloader package (contract
+  §3/§4): the exe arrives from the release zip at install time; embedding it is rejected.
+- ⚠ Publishing gates open (contract §4): zip/rename CI step, `v0.1.0` tag, real
+  `-Checksum64` fill-in (all-zero placeholder today, same convention as
+  `homebrew/redis_explorer.rb`), final `choco install` smoke on a Windows runner.
