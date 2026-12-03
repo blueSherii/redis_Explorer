@@ -352,3 +352,35 @@ run [47143601739](https://github.com/blueSherii/redis_Explorer/actions/runs/4714
 
 M12 verdict: three-platform executables built and verified (version-correct,
 hash-reproducible). Release publication + GUI runtime acceptance gated on blockers 1–3.
+
+## 2026-12-03 — Homebrew formula validated end-to-end; homebrew-core PR prepared (packaging · t_3d3f4bb8)
+
+**Task:** Validate formula and prepare homebrew-core PR
+
+- ✅ From a clean HTTPS clone of remote `main`: `ruby -c` → Syntax OK;
+  `brew style` in real tap context → 0 offenses; `brew audit --strict` → exit 0;
+  `brew info <tap>/redis_explorer` → stable 0.1.0 / MIT. Pitfall recorded:
+  path-only `brew style` outside a tap emits 3 spurious cop offenses (Homebrew's
+  formula rubocop config applies only inside tap `Formula/` dirs).
+- ✅ E2E install+test against the **real CI-built arm64 binary** (t_60efae69
+  landed dist): spec-shaped zip (single root entry `redis_explorer`, mode 0755,
+  local sha `fbbc6ad…`) served to an isolated tap with ONLY url/sha256 swapped.
+  `brew install` → success (`Cellar/redis_explorer/0.1.0`, 33.6MB);
+  `redis_explorer --version` → `redis_explorer 0.1.0` rc=0;
+  `brew test <tap>/redis_explorer` (formula's own stanza) → exit 0.
+- 🧪 Finding: non-GitHub URL shapes mis-infer version `64` from `-macos-arm64`;
+  the canonical GitHub Releases URL infers `0.1.0` correctly — no `version`
+  stanza needed (consistent with t_34f6b451; explicit stanza draws audit flags).
+- ⚠ Documented blocker (unchanged since t_34f6b451): `brew audit --strict
+  --online` → `Stable: The source URL …v0.1.0/redis_explorer-0.1.0-macos-arm64.zip
+  is not reachable (HTTP status code 404)`; Releases API `[]`. Submission gates:
+  cicd zip/rename step (spec §3.1), tag `v0.1.0` push (§3.2), then fill the
+  published-zip sha256 (§2) and re-run audit --online + install/test.
+- ✅ PR-ready description landed at `homebrew/PR_DESC.md` (pasteable core PR
+  title/body, field table, full verification log, blockers, caveats:
+  Apple-Silicon-first, unsigned binaries, GUI entry-point issue #1). Formula
+  itself unchanged — no defect found by any check runnable today.
+- 🧹 Harness residue on this machine (outside repo): taps `localtest/verify` +
+  legacy `sherif-test/formulae`, Cellar kegs `redis_explorer/{64,0.1.0}` from
+  validation — prune via `brew untap localtest/verify sherif-test/formulae` and
+  `brew uninstall redis_explorer`.
