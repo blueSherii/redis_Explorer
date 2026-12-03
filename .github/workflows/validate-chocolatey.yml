@@ -1,0 +1,332 @@
+# Chocolatey package validation (kanban t_5cfd73af).
+#
+# Real choco.exe lifecycle on windows-latest:
+#   choco pack -> choco install from a local feed -> redis_explorer resolves on
+#   PATH (auto-shim) and `--version` equals pyproject version -> choco uninstall
+#   -> PATH entry, shim and package dir all gone.
+#
+# CI-local test patch (repo untouched, see PROGRESS): the shipping
+# tools/chocolateyInstall.ps1 downloads the v<version> GitHub Release zip with a
+# pinned sha256, and those assets do not exist yet (chocolatey_contract.md
+# §4.1–§4.2; committed checksum is the documented placeholder). So this workflow
+# builds the exe from source on the same runner, zips it per contract §2 (single
+# root entry redis_explorer.exe), and packs a FEED COPY of the package whose
+# only change is the fetch block: Get-ChocolateyWebFile -> Copy-Item of the
+# staged zip + Get-FileHash verification against the script's now-real $zipSha256.
+# Everything else — nuspec, choco pack, local-feed install lifecycle, tools-dir
+# layout, auto-shim PATH, uninstall sweep — is exercised exactly as shipped.
+# The literal network install (real asset URL + committed checksum) is owned by
+# t_2a21ace2 once the release exists; `release-asset-watch` below turns red at
+# exactly that transition to tell packaging which checksum to commit (§4.4).
+---
+name: Validate Chocolatey package
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/validate-chocolatey.yml"
+      - "chocolatey/**"
+      - "pyproject.toml"
+  pull_request:
+    paths:
+      - ".github/workflows/validate-chocolatey.yml"
+      - "chocolatey/**"
+      - "pyproject.toml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  choco-smoke:
+    name: choco pack/install/path/uninstall (windows-x64)
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        # Same recipe as build-binaries.yml (t_8d0dee84): pyinstaller into the
+        # synced env, `--no-sync` afterwards keeps it from being pruned.
+        run: |
+          uv sync
+          uv pip install "pyinstaller>=6.15"
+
+      - name: Nuspec drift check (generated from pyproject)
+        run: uv run --no-sync python chocolatey/generate_nuspec.py --check
+
+      - name: Run tests before packaging
+        # `python -m pytest` puts the repo root on sys.path, which the suite's
+        # `from src... import ...` imports require (project is not installed:
+        # pyproject [tool.uv] package = false). Root cause owned by core-dev
+        # t_27c5b17e; no test is skipped, renamed or deselected here.
+        run: uv run --no-sync python -m pytest -q
+
+      - name: Build executable with PyInstaller
+        run: uv run --no-sync pyinstaller --noconfirm src/packaging/pyinstaller.spec
+
+      - name: Version gate — dist exe reports pyproject version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(uv run --no-sync python -c \
+            'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          echo "REDEX_VERSION=$VERSION" >> "$GITHUB_ENV"
+          ./dist/redis_explorer.exe --version | tee dist-version.txt
+          grep -F "$VERSION" dist-version.txt
+
+      - name: Stage release-shaped zip (contract §2 single root entry)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-feed
+          uv run --no-sync python - <<'PY'
+          import hashlib, os, zipfile
+          v = os.environ["REDEX_VERSION"]
+          dst = f"ci-feed/redis_explorer-{v}-windows-x64.zip"
+          with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
+              z.write("dist/redis_explorer.exe", "redis_explorer.exe")
+          sha = hashlib.sha256(open(dst, "rb").read()).hexdigest()
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write(f"REDEX_ZIP_SHA256={sha}\n")
+          print(f"{dst} sha256={sha}")
+          PY
+
+      - name: Canonical choco pack (nuspec + tools staging)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # choco packs everything under the nuspec directory, so stage the two
+          # shipping components only (nuspec + tools/) — this is also exactly
+          # what publishing should ship.
+          $stage = Join-Path $env:RUNNER_TEMP 'pack-canonical'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item chocolatey/redis_explorer.nuspec $stage
+          Copy-Item chocolatey/tools (Join-Path $stage 'tools') -Recurse
+          Push-Location $stage
+          choco pack redis_explorer.nuspec
+          if ($LASTEXITCODE -ne 0) { throw "choco pack (canonical) exit=$LASTEXITCODE" }
+          Pop-Location
+          New-Item -ItemType Directory -Force dist-choco | Out-Null
+          $nupkg = Join-Path $stage "redis_explorer.$env:REDEX_VERSION.nupkg"
+          Copy-Item $nupkg dist-choco/
+          $hash = (Get-FileHash -Algorithm SHA256 $nupkg).Hash.ToLowerInvariant()
+          "canonical nupkg sha256=$hash" | Tee-Object -FilePath NUPKG_SHA256.txt
+          Add-Content -Path $env:GITHUB_ENV -Value "REDEX_NUPKG_SHA256=$hash"
+
+      - name: Upload canonical nupkg (choco-packed artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: chocolatey-nupkg
+          path: |
+            dist-choco/redis_explorer.*.nupkg
+            NUPKG_SHA256.txt
+          if-no-files-found: error
+
+      - name: Stage local test feed (fetch-block patch only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stageDir = Join-Path $env:GITHUB_WORKSPACE 'ci-feed/pkg'
+          New-Item -ItemType Directory -Force $stageDir | Out-Null
+          Copy-Item chocolatey/redis_explorer.nuspec $stageDir
+          Copy-Item chocolatey/tools (Join-Path $stageDir 'tools') -Recurse
+          $ps1 = [IO.Path]::Combine($stageDir, 'tools', 'chocolateyInstall.ps1')
+
+          $content = [IO.File]::ReadAllText($ps1)
+          # Structural assertions: the patch below must keep matching the
+          # shipping script verbatim; if packaging rewrites it, this job fails
+          # loudly instead of testing a divergent copy.
+          if ($content -notmatch "0{64}") {
+            throw 'committed chocolateyInstall.ps1 no longer carries the placeholder checksum — re-check what this CI patch replaces'
+          }
+          if ($content -notmatch [regex]::Escape('releases/download/v$version/$zipName')) {
+            throw 'committed chocolateyInstall.ps1 fetch URL template changed — review this CI patch'
+          }
+          if ($content -notmatch [regex]::Escape("v$env:REDEX_VERSION") -and
+              $content -notmatch '\$version') {
+            throw 'committed chocolateyInstall.ps1 has no version pin'
+          }
+
+          # 1) Placeholder checksum -> real hash of the staged zip (script-local
+          #    variable keeps its semantics; choco's own $zipSha256 comparison
+          #    below stays meaningful).
+          $content = $content.Replace(
+            '0000000000000000000000000000000000000000000000000000000000000000',
+            $env:REDEX_ZIP_SHA256)
+
+          # 2) Get-ChocolateyWebFile fetch -> Copy-Item from staged zip +
+          #    checksum verification mirroring choco's download validation.
+          #    Unpack/Remove-Item lines below stay untouched.
+          $m = [regex]::Match($content, '(?s)Get-ChocolateyWebFile.*?\|\s*Out-Null')
+          if (-not $m.Success) { throw 'Get-ChocolateyWebFile fetch block not found' }
+          $stagedZip = [IO.Path]::Combine($env:GITHUB_WORKSPACE, 'ci-feed',
+            "redis_explorer-$env:REDEX_VERSION-windows-x64.zip")
+          $fetchPatch = @(
+            '# [validate-chocolatey.yml CI test patch] local staged zip replaces the network fetch;',
+            '# real URL + committed checksum gated by chocolatey_contract.md SS4.1/SS4.2, smoke-tested by t_2a21ace2.',
+            ("Copy-Item -Force '{0}' `$zipPath" -f $stagedZip),
+            '$actual = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.Trim().ToLowerInvariant()',
+            'if ($actual -ne $zipSha256) { throw "staged zip checksum mismatch: expected $zipSha256 actual $actual" }'
+          ) -join "`n"
+          $content = $content.Substring(0, $m.Index) + $fetchPatch +
+                     $content.Substring($m.Index + $m.Length)
+
+          [IO.File]::WriteAllText($ps1, $content)   # UTF-8 no BOM, same as committed
+
+          $feed = Join-Path $env:GITHUB_WORKSPACE 'ci-feed/feed'
+          New-Item -ItemType Directory -Force $feed | Out-Null
+          Push-Location $stageDir
+          choco pack redis_explorer.nuspec
+          if ($LASTEXITCODE -ne 0) { throw "choco pack (test feed) exit=$LASTEXITCODE" }
+          Pop-Location
+          Move-Item (Join-Path $stageDir "redis_explorer.$env:REDEX_VERSION.nupkg") $feed
+          Get-ChildItem $feed | Select-Object Name, Length
+          "test feed: $feed"
+
+      - name: choco install from local feed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $feed = Join-Path $env:GITHUB_WORKSPACE 'ci-feed/feed'
+          choco install redis_explorer --version $env:REDEX_VERSION -y `
+            --source "$feed" --limit-output --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install exit=$LASTEXITCODE" }
+
+      - name: Verify PATH shim and --version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Fresh PowerShell step -> fresh process; resolution proves PATH, not
+          # any cached Get-Command.
+          $whereOut = & where.exe redis_explorer
+          if ($LASTEXITCODE -ne 0) { throw 'redis_explorer not found on PATH after install' }
+          "where.exe redis_explorer ->"
+          $whereOut
+          $expected = [IO.Path]::Combine($env:ChocolateyInstall, 'bin', 'redis_explorer.exe')
+          if (@($whereOut | Where-Object { $_.Trim().ToLowerInvariant() -eq $expected.ToLowerInvariant() }).Count -eq 0) {
+            throw "PATH entry is not the Chocolatey auto-shim $expected"
+          }
+          if (-not (Test-Path "$env:ChocolateyInstall\lib\redis_explorer\tools\redis_explorer.exe")) {
+            throw 'installed exe missing from contract §3 tools layout'
+          }
+          # Launch through the shim, exactly as a user would.
+          $versionOut = & redis_explorer --version
+          if ($LASTEXITCODE -ne 0) { throw "redis_explorer --version exit=$LASTEXITCODE" }
+          "--version output: $versionOut"
+          if (-not ("$versionOut".Contains($env:REDEX_VERSION))) {
+            throw "reported version '$versionOut' != pyproject '$env:REDEX_VERSION'"
+          }
+
+      - name: choco uninstall and clean-removal assertions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco uninstall redis_explorer -y --limit-output --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco uninstall exit=$LASTEXITCODE" }
+          $whereOut = & where.exe redis_explorer 2>$null
+          if ($LASTEXITCODE -eq 0 -or $whereOut) {
+            throw "redis_explorer still resolves on PATH after uninstall: $whereOut"
+          }
+          if (Test-Path "$env:ChocolateyInstall\bin\redis_explorer.exe") {
+            throw 'auto-shim still present after uninstall'
+          }
+          if (Test-Path "$env:ChocolateyInstall\lib\redis_explorer") {
+            throw 'package directory still present after uninstall'
+          }
+          $listed = choco list --limit-output | Select-String -Pattern '^redis_explorer\|'
+          if ($listed) { throw "still listed after uninstall: $listed" }
+          'uninstall clean: PATH entry, shim, package dir and listing all removed'
+
+      - name: Job summary
+        shell: pwsh
+        run: |
+          $rows = @(
+            '| Package version (pyproject) | ' + $env:REDEX_VERSION,
+            '| Canonical choco-packed nupkg sha256 | ' + $env:REDEX_NUPKG_SHA256,
+            '| Staged release-shape zip sha256 | ' + $env:REDEX_ZIP_SHA256
+          ) -join "`n"
+          $body = @(
+            '## Chocolatey validation — windows-x64',
+            '',
+            '| Check | Result |',
+            '|---|---|',
+            '| nuspec drift check (generate_nuspec.py --check) | pass |',
+            '| pytest before packaging (python -m pytest, 0 skips) | pass |',
+            '| PyInstaller build + version gate | pass |',
+            '| choco pack (canonical nupkg uploaded) | pass |',
+            '| choco install from local feed (CI fetch patch) | pass |',
+            '| PATH auto-shim resolves + redis_explorer --version match | pass |',
+            '| choco uninstall clean (PATH/shim/dir/listing) | pass |',
+            '',
+            $rows,
+            '',
+            'CI-local patch: only the Get-ChocolateyWebFile fetch block of the packed',
+            'feed copy was swapped for a local staged-zip copy + checksum verify;',
+            'network install with the published asset and committed checksum is',
+            'gated by chocolatey_contract.md sections 4.1-4.2 (owned by t_2a21ace2).'
+          ) -join "`n"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $body
+
+  release-asset-watch:
+    name: Release-asset gate watch (contract §4.1/§4.4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check §2 asset URL vs committed checksum pin
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, pathlib, re, urllib.error, urllib.request
+
+          script = pathlib.Path("chocolatey/tools/chocolateyInstall.ps1").read_text()
+          version = re.search(r"\$version\s*=\s*'([^']+)'", script).group(1)
+          committed = re.search(r"\$zipSha256\s*=\s*'([0-9a-fA-F]{64})'", script).group(1)
+          url = ("https://github.com/blueSherii/redis_Explorer/releases/download/"
+                 f"v{version}/redis_explorer-{version}-windows-x64.zip")
+
+          def emit(text: str) -> None:
+              with pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as f:
+                  f.write(text)
+
+          req = urllib.request.Request(url, headers={"User-Agent": "validate-chocolatey-ci"})
+          try:
+              with urllib.request.urlopen(req) as r:
+                  sha = hashlib.sha256(r.read()).hexdigest()
+          except urllib.error.HTTPError as e:
+              if e.code == 404:
+                  emit(
+                      "### Release-asset watch\n"
+                      f"`{url}` → **404 (expected)**: publishing gates "
+                      "chocolatey_contract.md §4.1 (zip/rename step in release.yaml) and "
+                      "§4.2 (tag v0.1.0) are still open; committed checksum is the "
+                      "documented placeholder.\n")
+                  print("asset absent (404) — pre-release state, watching")
+                  raise SystemExit(0)
+              raise SystemExit(f"unexpected HTTP {e.code} for {url}")
+
+          if committed.lower() == sha:
+              emit(
+                  "### Release-asset watch\n"
+                  "Published asset checksum matches the pin committed in "
+                  f"`chocolateyInstall.ps1` (`{sha}`). §4.4 satisfied — t_2a21ace2 may publish.\n")
+              print("asset published and pinned:", sha)
+          else:
+              emit(
+                  "### Release-asset watch — ACTION REQUIRED\n"
+                  f"`{url}` is now **published** (sha256 `{sha}`) but "
+                  f"`chocolateyInstall.ps1` still pins `{committed}`.\n\n"
+                  "@packaging: fill in the published asset's sha256 (contract §4.4) — "
+                  "never a locally built zip.\n")
+              raise SystemExit(
+                  f"asset is live with sha256 {sha}; committed pin is {committed} — "
+                  "commit the real checksum (chocolatey_contract.md §4.4)")
+          PY
