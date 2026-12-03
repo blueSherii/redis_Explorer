@@ -1,17 +1,27 @@
-# Per-platform binary verification for the packaged redis_explorer executable (t_53c39a0f).
+# Per-platform binary verification for redis_explorer (t_53c39a0f).
 #
-# Why this workflow exists: the verification host (macOS, kanban @testing) has no GitHub
-# API credential — every artifact-zip download path returns HTTP 401 — so instead of
-# downloading hosted artifacts and cross-executing them, the card's checks run ON the real
-# ubuntu/macos/windows CI runners against a clean checkout of main: build with the exact
-# build-binaries.yml recipe, assert `--version` matches pyproject, record sha256, then a
-# GUI startup smoke (xvfb on Linux). Results are published as check-runs, which are
-# readable unauthenticated on this public repo — closing the evidence loop without a PAT.
+# Primary path: download the REAL artifacts published by build-binaries.yml
+# (t_8d0dee84) using the runner-provided GITHUB_TOKEN, then run the card's checks
+# against those exact bytes on the native platform: `--version` must match
+# pyproject, sha256 recorded, GUI startup smoke (xvfb-run on Linux). Earlier
+# attempts could not download artifacts from the verification host (no API
+# credential; zip downloads returned HTTP 401), so this workflow performs the
+# download with runner credentials and publishes evidence as check-runs —
+# readable unauthenticated on this public repo. The operator-provided PAT also
+# enabled a local download+hash pass over all three zips (see PROGRESS entry).
 #
-# The `Run tests before packaging` step of build-binaries.yml is deliberately NOT repeated:
-# tip's pytest gate is red via t_27c5b17e (test_export_import collection error, owned by
-# core-development). This workflow verifies build+startup only; no test is skipped, renamed,
-# moved or deselected anywhere here.
+# Fallback path: if no successful build-binaries run exists yet, build from
+# source with the exact build-binaries recipe and verify that instead
+# (provenance says `source-build`). Failures are never soft-pedalled: version
+# mismatch or a startup crash fails the job. The only tolerated early exit is
+# the launcher's documented rc=3 "GUI entry point not found" diagnostic —
+# src/main.py::main() does not exist on main yet (GitHub issue + kanban card
+# t_26aa883e, owner core-development).
+#
+# The `Run tests before packaging` gate of build-binaries.yml is deliberately NOT
+# repeated here: tip's pytest gate is red via t_27c5b17e (test_export_import
+# collection error, owned by core-development). This workflow verifies
+# build+startup only; no test is skipped, renamed, moved or deselected anywhere.
 ---
 name: Verify binaries
 
@@ -21,6 +31,7 @@ name: Verify binaries
     paths:
       - ".github/workflows/verify-binaries.yml"
       - ".github/scripts/publish_binary_verify_check.py"
+      - ".github/scripts/fetch_ci_artifact.py"
   workflow_dispatch: {}
 
 permissions:
@@ -37,12 +48,15 @@ jobs:
           - os: ubuntu-latest
             label: linux-X64
             bin: dist/redis_explorer
+            py: python3
           - os: macos-latest
             label: macos-ARM64
             bin: dist/redis_explorer
+            py: python3
           - os: windows-latest
             label: windows-X64
             bin: dist/redis_explorer.exe
+            py: python
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -51,6 +65,7 @@ jobs:
     env:
       BIN: ${{ matrix.bin }}
       LABEL: ${{ matrix.label }}
+      PY: ${{ matrix.py }}
     steps:
       - uses: actions/checkout@v4
 
@@ -58,21 +73,53 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Fetch real CI artifact (latest successful Build binaries run)
+        id: fetch
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ARTIFACT_NAME: redis_explorer-${{ matrix.label }}
+          WORKDIR: ${{ runner.temp }}/ci-artifact-fetch
+          EXE_NAME: ${{ endsWith(matrix.label, 'windows-X64') && 'redis_explorer.exe' || 'redis_explorer' }}
+        run: |
+          mkdir -p "$WORKDIR"
+          $PY .github/scripts/fetch_ci_artifact.py
+
+      - name: Point BIN at the downloaded binary
+        if: steps.fetch.outcome == 'success'
+        run: echo "BIN=${{ steps.fetch.outputs.exe_path }}" >> "$GITHUB_ENV"
+
+      # ---- fallback: build from source with the build-binaries recipe ----
       - uses: astral-sh/setup-uv@v5
+        if: steps.fetch.outcome != 'success'
 
       - name: Install dependencies (build-binaries recipe)
+        if: steps.fetch.outcome != 'success'
         run: |
           uv sync
           uv pip install "pyinstaller>=6.15"
 
       - name: Build executable with PyInstaller
+        if: steps.fetch.outcome != 'success'
         run: uv run --no-sync pyinstaller --noconfirm src/packaging/pyinstaller.spec
+
+      - name: Record provenance
+        if: always()
+        env:
+          ARTIFACT_NAME: redis_explorer-${{ matrix.label }}
+        run: |
+          if [ "${{ steps.fetch.outcome }}" = "success" ]; then
+            echo "PROVENANCE_MD=ci-artifact artifact=${ARTIFACT_NAME} artifact-id=${{ steps.fetch.outputs.artifact_id }} ci-run=${{ steps.fetch.outputs.artifact_run_id }} built-from=${{ steps.fetch.outputs.source_sha }} zip-sha256=${{ steps.fetch.outputs.zip_sha256 }} zip-size=${{ steps.fetch.outputs.zip_size }}" >> "$GITHUB_ENV"
+          else
+            echo "PROVENANCE_MD=source-build of ${GITHUB_SHA} by this workflow (no downloadable CI artifact path used)" >> "$GITHUB_ENV"
+          fi
 
       - name: Version check (--version matches pyproject)
         id: ver
         run: |
           set -u
-          EXPECTED_VERSION=$(uv run --no-sync python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          EXPECTED_VERSION=$($PY -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
           ACTUAL=$("$BIN" --version 2>&1 | tr -d '\r') || true
           echo "expected: redis_explorer ${EXPECTED_VERSION}"
           echo "actual:   ${ACTUAL}"
@@ -133,9 +180,10 @@ jobs:
           OUTCOME="${STATE}_rc${RC}"
           if [ "${STATE}" = exited_early ] && [ "${RC}" = 3 ] \
              && printf '%s' "${LOGTXT}" | grep -q 'GUI entry point not found'; then
-            # src/main.py::main absent on tip: packaging<->core GUI entry contract not yet
-            # fulfilled (filed as issue from card t_53c39a0f). Launcher diagnostic, not a
-            # binary/import defect — recorded verbatim instead of failing the step.
+            # src/main.py::main absent on tip: packaging<->core GUI entry contract not
+            # yet fulfilled — tracked as GitHub issue + kanban card t_26aa883e for
+            # core-development. Launcher diagnostic, not a binary/import defect —
+            # recorded verbatim in the check run instead of hidden.
             OUTCOME=launcher_no_gui_entry_rc3
           fi
           if [ "${STATE}" = exited_early ] && [ "${OUTCOME}" != launcher_no_gui_entry_rc3 ]; then
@@ -149,7 +197,7 @@ jobs:
             echo "log64=${TAIL64}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Upload verified binary
+      - name: Upload binary under test
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -173,5 +221,6 @@ jobs:
           GUI_OUTCOME: ${{ steps.gui.outputs.outcome }}
           GUI_RC: ${{ steps.gui.outputs.rc }}
           GUI_LOG64: ${{ steps.gui.outputs.log64 }}
+          PROVENANCE_MD: ${{ env.PROVENANCE_MD }}
           CONCLUSION: ${{ job.status }}
-        run: uv run --no-sync python .github/scripts/publish_binary_verify_check.py
+        run: $PY .github/scripts/publish_binary_verify_check.py
