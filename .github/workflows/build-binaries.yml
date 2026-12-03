@@ -46,9 +46,12 @@ jobs:
 
       - name: Run tests before packaging
         # Suite lives under src/tests/ (t_2975c26b); root tests/ also honored.
+        # `python -m pytest` puts the repo root on sys.path so the suite's
+        # `from src... import ...` imports resolve (project not installed;
+        # root cause owned by core-dev t_27c5b17e). No test skipped. (t_5cfd73af)
         run: |
           if [ -d tests ] || [ -d src/tests ]; then
-            uv run --no-sync pytest
+            uv run --no-sync python -m pytest
           else
             echo "No test suite yet — skipping."
           fi
