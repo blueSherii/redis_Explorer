@@ -186,3 +186,20 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
 - ✅ `uv run python -m pytest -q src/tests` green (see commit for output).
 - ℹ️ Left untouched (outside this card's owned paths): uncommitted MANIFEST paste
   into `docs/user_guide.md`, untracked `LICENSE`. Flagged on the kanban board.
+
+## 2026-12-03 — Homebrew formula implemented (packaging · t_34f6b451)
+
+**Task:** Implement Homebrew formula redis_explorer.rb
+
+- ✅ Added `homebrew/redis_explorer.rb` (`class RedisExplorer < Formula`) implementing
+  spec rev 2 (`src/packaging/homebrew-spec.md` §4): concrete desc/homepage/MIT license,
+  stable zip URL `.../releases/download/v0.1.0/redis_explorer-0.1.0-macos-arm64.zip`,
+  `bin.install "redis_explorer"`, headless-only test stanza (`--version`). No explicit
+  `version` stanza (redundant with URL; removed after strict audit flagged it).
+- ✅ Verified in a throwaway tap: `ruby -c` → Syntax OK; `brew style` → no offenses;
+  `brew audit --strict` → clean (exit 0); `brew info <tap>/redis_explorer` loads and
+  reports version 0.1.0 / MIT. Replaces the earlier scratch draft that pointed at the
+  unrelated third-party `cpsubrian/redis-explorer` Electron project (wrong URL/license).
+- ⚠ `sha256` is a documented all-zero placeholder: the zip Release asset does not exist
+  yet (releases API `[]`, asset URL 404, re-verified 2026-12-03). Fill in at release
+  per spec §2 once cicd lands the zip/rename step and tag `v0.1.0` is pushed (spec §3.1–§3.2).
