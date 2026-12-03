@@ -267,6 +267,9 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
   `redis_explorer.0.1.0.nupkg` — sha256 `40d5fa1f43e1d19e875c0b35dd409e9d313a19a77fcb4c7fb53492fe23678d6c`
   (timestamped zip; bytes vary per build, structure does not). Drift check
   `generate_nuspec.py --check` passes from the same checkout.
+- ✅ Final artifact: clean clone of remote tip `0c8b842` → drift check OK,
+  build + cross-validate OK — sha256
+  `00e60c26b48b0230a07077b48c594e44d2a4888a17685269afcc3d1a0688580a`.
 
 ## 2026-12-03 — CI matrix verified end-to-end; artifact ledger + tip regression (cicd · t_8d0dee84)
 
