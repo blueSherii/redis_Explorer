@@ -272,3 +272,33 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
   on every leg — `src/tests/test_export_import.py: ModuleNotFoundError: No module named 'src'`
   (collection error; test added by `645cd6c`). The matrix itself is healthy; tip builds are blocked
   upstream of packaging until the import root is fixed. Follow-up card created for @core-development.
+
+## 2026-12-03 — Linux/macOS/Windows binaries verified on real artifact bytes (testing · t_53c39a0f)
+
+**Task:** Download the three CI artifacts; per platform run `--version` vs source version and a GUI
+startup smoke (xvfb on Linux); failures filed with repro (attempts 1–4 had died on missing GH auth).
+
+- ✅ Unblock: operator-provided PAT configured via `gh auth` (credential never committed anywhere).
+  Downloaded all three REAL artifacts of latest successful build run `46887223915` (main @ `2baf58bf`):
+  `file` sanity ELF-x86_64 / Mach-O-arm64 / PE32+ x86-64, sizes match the t_8d0dee84 ledger.
+- ✅ Version check vs `pyproject.toml` version `0.1.0`: PASS on all three platforms —
+  macOS natively on this host against the real CI binary, Linux/Windows on hosted runners.
+- ✅ Binary-level sha256 cross-verified through two independent download paths (local PAT +
+  hosted runner): linux `0933fb0c0d9615d49cc9a2e99c4cf676cf71e52a296aff8d11ae40844a893367`,
+  macos `efc5aab66d61a7b8f420f665fd1c5c0c40bda76bff6639af547216b07a735440`,
+  windows `137005a1358f79b2bc44dd47134690ee5a0dba153532ef92c900d12907755783`. All byte-identical.
+- ⚠ GUI startup leg: on ALL platforms the frozen bundle boots cleanly (bootloader OK, launcher runs,
+  zero import/runtime errors) and exits rc=3 with `GUI entry point not found.` — `src/main.py::main()`
+  does not exist on main, so "launch and stay running" cannot pass yet anywhere. Filed concretely:
+  GitHub issue https://github.com/blueSherii/redis_Explorer/issues/1 (+ kanban t_26aa883e).
+- ✅ Verification loop landed: `.github/workflows/verify-binaries.yml` + `.github/scripts/fetch_ci_artifact.py`
+  (fetches the latest *successful* build-binaries artifact with runner credentials — client-side conclusion
+  filter, since GitHub ignores that query param — verifies those exact bytes, source-build fallback only
+  if no artifact exists; publishes public check-runs `binary-verify / <label>` readable unauthenticated).
+  actionlint rc=0. Verify binaries run `47143601739` on tip `9f6f373c4a`: completed/success, 3/3 jobs;
+  public evidence: linux runs/144385994960 · windows runs/144385826238 · macos runs/144405526951
+  (macos attempt 1 was a hosted-runner queue cancellation; attempt 2 green).
+- Contract notes: test-matrix red at tip (`test_export_import` ModuleNotFoundError, t_27c5b17e) left
+  untouched — no test skipped/renamed/moved/deselected. CI artifacts themselves remain built from
+  `2baf58bf` (tip rebuilds blocked by that same upstream gate); version equality re-checked against
+  current main tip pyproject at verification time.
