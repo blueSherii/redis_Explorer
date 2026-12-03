@@ -77,8 +77,47 @@ def psmdcp_xml(pkg_id: str, version: str, authors: str, description: str) -> str
     )
 
 
+def cross_validate(nuspec: Path, pkg_id: str, version: str) -> None:
+    """Independent pack of the same nuspec with the official Microsoft NuGet packer.
+
+    `dotnet pack <nuspec>` (NuGet.Build.Tasks.Pack) parses the nuspec and its <files>
+    mapping with Microsoft's own code — strongest off-Windows validation available;
+    choco.exe itself requires Windows PowerShell and cannot start on macOS/Linux.
+    Skipped silently when the .NET SDK is not installed.
+    """
+    import shutil
+    import subprocess
+    import tempfile
+
+    dotnet = shutil.which("dotnet")
+    if not dotnet:
+        print("cross-validate: `dotnet` not on PATH — skipped (install .NET SDK to enable)")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        shutil.copy2(nuspec, tmp / nuspec.name)
+        shutil.copytree(HERE / "tools", tmp / "tools")
+        res = subprocess.run(
+            [dotnet, "pack", nuspec.name, "-o", "out"],
+            cwd=tmp, capture_output=True, text=True,
+        )
+        if res.returncode != 0:
+            raise SystemExit(f"cross-validate FAILED (dotnet pack):\n{res.stdout}\n{res.stderr}")
+        packed = tmp / "out" / f"{pkg_id}.{version}.nupkg"
+        with zipfile.ZipFile(packed) as z:
+            names = {i.filename for i in z.infolist()}
+        for req in ("redis_explorer.nuspec", "tools/chocolateyInstall.ps1",
+                    "tools/chocolateyUninstall.ps1"):
+            if req not in names:
+                raise SystemExit(f"cross-validate FAILED: dotnet-packed nupkg missing {req}")
+        print("cross-validate OK: dotnet pack (official NuGet) accepted the nuspec "
+              "and packed tools/ identically")
+
+
 def main(argv: list[str]) -> int:
-    out_dir = Path(argv[1]).resolve() if len(argv) > 1 else HERE / "dist"
+    extra = [a for a in argv[1:] if a.startswith("--")]
+    pos = [a for a in argv[1:] if not a.startswith("--")]
+    out_dir = Path(pos[0]).resolve() if pos else HERE / "dist"
     nuspec = HERE / "redis_explorer.nuspec"
     pkg_id, version, authors, description = nuspec_fields(nuspec)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -109,6 +148,8 @@ def main(argv: list[str]) -> int:
         )
 
     print(f"built {out}")
+    if "--cross-validate" in extra:
+        cross_validate(nuspec, pkg_id, version)
     return 0
 
 

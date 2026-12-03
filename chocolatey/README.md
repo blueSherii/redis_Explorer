@@ -11,7 +11,12 @@ PATH via `C:\ProgramData\chocolatey\bin`. No machine-PATH edits (contract §3).
 python3 chocolatey/generate_nuspec.py          # regenerate nuspec from pyproject.toml
 python3 chocolatey/generate_nuspec.py --check  # CI drift check (version + install script)
 python3 chocolatey/build_nupkg.py [out-dir]    # .nupkg build without Windows (see below)
+python3 chocolatey/build_nupkg.py --cross-validate  # also re-pack with `dotnet pack`
 ```
+
+`--cross-validate` re-packs the same nuspec with the official Microsoft NuGet packer
+(NuGet.Build.Tasks.Pack via the .NET SDK) — strongest off-Windows validation available;
+skipped with a notice when no `dotnet` is on PATH.
 
 `redis_explorer.nuspec` is generated — never hand-bump version/description/authors;
 change `pyproject.toml` `project.version` and re-run the generator.
