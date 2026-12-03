@@ -251,3 +251,24 @@ Task: Extract macOS artifact requirements and deliver Homebrew formula spec (t_b
 - ⚠ Publishing gates open (contract §4): zip/rename CI step, `v0.1.0` tag, real
   `-Checksum64` fill-in (all-zero placeholder today, same convention as
   `homebrew/redis_explorer.rb`), final `choco install` smoke on a Windows runner.
+
+## 2026-12-03 — CI matrix verified end-to-end; artifact ledger + tip regression (cicd · t_8d0dee84)
+
+**Task:** Add CI matrix for Linux/macOS/Windows builds (`t_8d0dee84`)
+
+- ✅ Workflow `.github/workflows/build-binaries.yml` landed on `main`: push(main)+`workflow_dispatch`,
+  3-platform matrix (ubuntu/macos/windows-latest, `fail-fast:false`), deps → tests guard (`tests/`
+  or `src/tests/`) → PyInstaller via `src/packaging/pyinstaller.spec` → `--version` smoke → per-OS/arch
+  artifact upload (`redis_explorer-{linux,macos,windows}-{X64,ARM64}`).
+- ✅ Fully green hosted runs (all three jobs): run `46475666331` (#3, sha `64fc08b`) and run
+  `46887223915` (#4, sha `2baf58b`). Artifact ledger — GitHub API digests (sha256 of uploaded zip),
+  all unexpired: #3 linux-X64 62,733,572 B `4418d20d…`, macos-ARM64 30,513,670 B `d0fc7c8c…`,
+  windows-X64 41,573,562 B `6ee6fb73…`; #4 linux-X64 62,739,182 B `96196644…`,
+  macos-ARM64 30,515,186 B `627543f0…`, windows-X64 41,573,688 B `0ed8bd2d…`.
+- ✅ Independent revalidation from a clean checkout of `main` tip (`8604e38`): exact CI step sequence —
+  `uv sync` → `uv pip install "pyinstaller>=6.15"` → PyInstaller rc=0 → `./dist/redis_explorer --version`
+  → `redis_explorer 0.1.0`; binary sha256 `bb470eaeff2b6b130a8a211cde4b65ba6c33c06df7ebba6fa79f0a0f9cae183e`.
+- ⚠ Regression on tip since run #5 (`dd13353`): the `Run tests before packaging` gate fails identically
+  on every leg — `src/tests/test_export_import.py: ModuleNotFoundError: No module named 'src'`
+  (collection error; test added by `645cd6c`). The matrix itself is healthy; tip builds are blocked
+  upstream of packaging until the import root is fixed. Follow-up card created for @core-development.
