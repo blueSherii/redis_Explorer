@@ -599,9 +599,17 @@ def _default_standalone_factory(**kwargs):
 
 
 def _default_cluster_factory(startup_nodes, **kwargs):
-    from redis.cluster import RedisCluster  # noqa: PLC0415
+    from redis.cluster import ClusterNode, RedisCluster  # noqa: PLC0415
 
-    return RedisCluster(startup_nodes=startup_nodes, **kwargs)
+    # redis-py >= 8 requires ``ClusterNode`` instances for startup_nodes
+    # (plain dicts raise AttributeError inside NodesManager); converting is a
+    # no-op on redis-py 5/6/7 where dicts were accepted, so old envs keep
+    # working. Discovered by the t_2ad9ae21 live-cluster integration test.
+    nodes = [
+        ClusterNode(node["host"], node["port"]) if isinstance(node, dict) else node
+        for node in startup_nodes or []
+    ]
+    return RedisCluster(startup_nodes=nodes, **kwargs)
 
 
 def _default_sentinel_factory(sentinels, **kwargs):
