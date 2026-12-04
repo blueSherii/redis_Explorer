@@ -1013,3 +1013,25 @@ command-runner registry.
   `docs/`-only edit scope, re-flagged for a config owner.
 - ✅ Internal links: no relative markdown links exist in `docs/`, so none can
   break.
+
+## 2026-12-04 — M8 · Export/Import gate PASSED (project-lead · t_e110393e)
+
+**Task:** `Record M8 export/import gate result` (t_e110393e, attempt 2 —
+supersedes the stale 2026-12-01 gate note above, which cited outdated counts).
+
+- ✅ Gate children complete with ROOT-repo SHAs on `redis_Explorer/main`:
+  - Docs verification t_392c5af7 — Export/Import chapter grounded in the real
+    implementation (`a6fa199`), PROGRESS entry `a62b9aa`.
+  - Test-suite run t_89646dd0 — full re-run green, PROGRESS entry `471615f`.
+- ✅ Freshly re-verified from ROOT on this card (repo tip `a62b9aa`):
+  - M8 export/import suites (`test_export_import.py`, `_errors.py`,
+    `_roundtrip.py`, `_ui.py`) → **110 passed**, exit 0.
+  - Full repository suite `uv run python -m pytest src/tests -q` →
+    **160 passed**, exit 0. No tests skipped, renamed, moved or deselected.
+  - Coverage gate (≥90%) held on the M8 modules: `export_import.py` **97%**,
+    `export_import_ui.py` **98%** (module TOTAL 98%).
+  - Docs build `uv run --with mkdocs mkdocs build` → exit 0, zero errors.
+
+**Verdict: M8 Export/Import gate passed** — implementation (backend `74fd818`,
+UI + wiring `1da2e23..c620085`), tests (110 M8 / 160 total, cov 97%/98%) and
+documentation all verified green against live `main`.
