@@ -439,3 +439,28 @@ hash-reproducible). Release publication + GUI runtime acceptance gated on blocke
 - ℹ️ `Build binaries` run 47180628897: windows + linux **success**; macos job shows
   `cancelled` — the workflow run was cancelled from the dashboard during attempt-1
   triage (~19:17 UTC, right after the two builds finished); not a build failure.
+
+## 2026-12-04 — v1.0.0 release notes reviewed vs MANIFEST §§1–4 (project-lead · t_893e1311)
+
+**Task:** Review CHANGELOG v1.0.0 entry against MANIFEST contracts (t_893e1311).
+
+- ✅ Reviewed the drafted `CHANGELOG.md` `[v1.0.0] - 2026-12-02` entry against
+  MANIFEST §§1–4. Feature coverage complete for in-scope §1 areas (connection
+  manager, key browser, command runner, visualisation, monitoring,
+  export/import, testing, packaging, docs); wording user-facing; version/date
+  and Keep a Changelog format correct; out-of-scope items not claimed (web /
+  mobile / advanced analytics / migration tools: zero mentions — grep verified).
+- ✅ Known Issues verified against live `main`: no merged implementation for
+  Connection Manager UI, Key Browser, interactive Command Runner, charts,
+  Cluster/Sentinel, theme toggle (no `src/connection`/`src/key_browser` in any
+  branch); no tags pushed; `pyproject.toml` version still `0.1.0`; streams
+  metadata-only export limitation matches `docs/user_guide.md`.
+- 🧹 One stale Known Issue removed in review: "`LICENSE` text file is not yet
+  committed" — closed by commit `064cf71` (2026-12-03, t_b93eee84). Trivial
+  factual fix applied by the reviewer directly rather than another drafting
+  round; rest of the entry unchanged.
+- ✅ Suite green on tip before completion: `uv run python -m pytest -q --cov=src
+  --cov-fail-under=85` → **7 passed, coverage 89%** (exit 0).
+- **Verdict: APPROVED for merge** (after stale-issue removal), conditional on
+  the open release gates already listed in Known Issues (version bump + tag,
+  per-platform zip/rename, GUI entry point — tracked separately).
