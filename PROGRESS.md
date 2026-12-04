@@ -1299,3 +1299,33 @@ Commits: test extension + this PROGRESS entry.
   `1ec3f3a`; this gate-evidence entry lands in the immediate follow-up commit.
   M7 root `t_00d14c4b` test contract (tests green from ROOT, coverage ≥90%)
   is met by `0620220`+`1ec3f3a` as re-verified here.
+
+## 2026-12-04 — M7 · Real-time Monitoring user-guide chapter (@documentation · t_92ced145)
+
+- 📝 **Chapter drafted**: replaced the 3-line Real-time Monitoring stub
+  in `docs/user_guide.md` with a full section — dashboard access
+  (`uv run python -m src.visualization.dashboard`), window layout,
+  Pub/Sub watching, slow-log browsing with filters, shared behaviour,
+  and monitoring troubleshooting; plus two matching Known-Limitations
+  bullets. Imperative voice throughout.
+- 🔬 **Verified against implementation**, not MANIFEST prose: every
+  documented behavior traces to `src/visualization/{pubsub_widget,
+  slowlog_widget,dashboard}.py` (defaults `localhost:6379`, channel
+  list `alerts`, ~2s pub/sub reconnect delay, 2s slow-log poll,
+  server-default 10 entries/poll, id dedup, consumed-on-filter
+  semantics, 500-line live tails, status-bar error reporting) and
+  `MANIFEST_CONTRACTS_M7.md` line formats. No menu path was invented:
+  the dashboard is documented as its own window (no `src/main.py`
+  integration exists yet — flagged in Known Limitations).
+- 🖼️ **Screenshot placeholder**: `![Monitoring
+  dashboard](assets/monitoring-dashboard.png)` with an explicit
+  replace-me caption; `docs/assets/monitoring-dashboard.png` is a
+  committed 1×1 placeholder so the internal link resolves in builds.
+- ✅ **Verification from ROOT**: `npx -y markdownlint-cli2
+  docs/user_guide.md` → 0 issues, exit 0; `uv run --with mkdocs mkdocs
+  build` → "Documentation built in 0.09 seconds", exit 0 (only the
+  pre-existing `nav` docs/-prefix warnings owned by a sibling card);
+  image asset present in `site/`. TODO/FIXME grep clean.
+- 🔗 **SHA**: chapter commit on branch `docs/t_92ced145-monitoring`,
+  fast-forwarded to main; this entry lands in the immediate follow-up
+  commit of the same push.
