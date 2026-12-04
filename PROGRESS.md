@@ -1532,3 +1532,49 @@ Landed commit **70abc6b** on main (pushed to `redis_Explorer`):
 📊 Local gate check from ROOT: `317 passed`; source-only TOTAL **99.88%**
 (828 stmts / 1 miss); `--cov-fail-under=90` → exit 0; negative test at 99.95 →
 exit 1 with `ERROR: Coverage failure`. actionlint clean.
+
+## 2026-12-04 — M11 · Final coverage verification: TOTAL 99.88% ≥ 90%, suites green (project-lead)
+
+**Task:** `Verify >=90% coverage and update PROGRESS.md` (`t_84df3ed5`)
+
+M11 close-out after all children landed (audit `dcd8664` · unit tests
+`t_eb3afde7` · integration contracts `t_ab34516e` · CI coverage gate
+`t_1bddee3e`). Independent re-verification from ROOT at `main@114b119`; no
+source touched, nothing skipped or deselected.
+
+📊 Gate run (CI-equivalent command):
+`uv run python -m pytest src/tests -q --cov=src --cov=src/packaging
+--cov-report=term-missing --cov-config=.coveragerc --cov-fail-under=90` →
+**317 passed in 9.30s, exit 0**; `TOTAL 828 1 99%` —
+**`Required test coverage of 90% reached. Total coverage: 99.88%`**.
+
+Completed test areas (MANIFEST §§1–4 per `TEST_COVERAGE_GAPS.md`):
+
+| Area | Coverage |
+|---|---|
+| `src/command_runner/__init__.py` (dispatch/registry) | 100% |
+| `src/command_runner/export_import.py` (flows) | 100% |
+| `src/command_runner/ui/export_import_ui.py` | 100% |
+| `src/packaging/launcher.py` (§3.4 seam) | 98% (1 line: frozen-build branch 126) |
+| `src/visualization/dashboard.py` | 100% |
+| `src/visualization/pubsub_widget.py` | 100% |
+| `src/visualization/slowlog_widget.py` | 100% |
+
+§1–4 cross-module contracts: `test_integration_contracts.py` (13 tests —
+launcher↔pyproject version, snapshot-file contract with golden SHA-256,
+export→import journeys incl. disconnect/tamper/cancellation invariants,
+console/menu command-surface equivalence) green inside the run above; no
+regressions against the §1–4 audit contract.
+
+📊 Hosted CI at `main@114b119` (run
+[47350337567](https://github.com/blueSherii/redis_Explorer/actions/runs/47350337567)):
+lint ✓; test 3.11/3.12/3.13 all ✓ with the `--cov-fail-under=90` gate active
+(hosted TOTAL at the gate commit was 94.57% — headless Tkinter skips, still
+≥90%). Coverage artifacts `coverage-3.11/3.12/3.13` uploaded.
+
+⚠️ Known gap (pre-existing, outside §§1–4 test scope): the **Build binaries**
+workflow is red on all 3 OS on main since 10:57Z — its "Run tests before
+packaging" step hits the same runner-missing-`redis-server` root cause that
+`70abc6b` fixed only in `ci.yaml`. Environment provisioning, not a contract
+regression; ticketed for the workflow owner (cicd) as kanban card
+`t_0a23e1ff`, which promotes when this card completes.
