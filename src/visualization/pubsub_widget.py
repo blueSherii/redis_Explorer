@@ -1,6 +1,6 @@
-# """Redis Pub/Sub monitor widget.
+"""Redis Pub/Sub monitor widget.
 
-Provides a non‑blocking, reconnect‑aware interface for subscribing to one or
+Provides a non-blocking, reconnect-aware interface for subscribing to one or
 more Redis channels and retrieving messages with timestamp and channel metadata.
 
 Typical usage::
@@ -17,7 +17,7 @@ Typical usage::
 
 The implementation uses a background thread that runs the Redis ``PubSub`` client.
 It automatically reconnects on connection loss, preserving subscriptions.
-All public methods are thread‑safe.
+All public methods are thread-safe.
 """
 
 import threading
@@ -28,12 +28,12 @@ from typing import List, Dict, Iterable, Optional
 
 try:
     import redis
-except ImportError as e:  # pragma: no cover
+except ImportError:  # pragma: no cover
     raise ImportError("redis-py is required for PubSubWidget. Install with 'pip install redis'.")
 
 
 class PubSubWidget:
-    """Non‑blocking Pub/Sub listener.
+    """Non-blocking Pub/Sub listener.
 
     Parameters
     ----------
@@ -93,7 +93,7 @@ class PubSubWidget:
             return
         self._channels.update(new)
         if self._pubsub:
-            # ``subscribe`` is thread‑safe on the PubSub object.
+            # ``subscribe`` is thread-safe on the PubSub object.
             self._pubsub.subscribe(*new)
 
     def unsubscribe(self, *channels: str) -> None:
@@ -114,8 +114,8 @@ class PubSubWidget:
         Returns
         -------
         List[Dict]
-            Each dict contains ``timestamp`` (ISO‑8601 string), ``channel`` and
-            ``data`` (decoded UTF‑8 string). The queue is emptied.
+            Each dict contains ``timestamp`` (ISO-8601 string), ``channel`` and
+            ``data`` (decoded UTF-8 string). The queue is emptied.
         """
         msgs: List[Dict] = []
         while True:
@@ -130,7 +130,7 @@ class PubSubWidget:
         return msgs
 
     def format_message(self, msg: Dict) -> str:
-        """Return a human‑readable representation of a message.
+        """Return a human-readable representation of a message.
 
         Example: "[2023-01-01T12:00:00Z] news: Hello world"
         """
@@ -168,13 +168,13 @@ class PubSubWidget:
                         continue
                     self._enqueue_message(item['channel'].decode('utf-8'),
                                           item['data'])
-            except (redis.ConnectionError, redis.TimeoutError) as exc:
+            except (redis.ConnectionError, redis.TimeoutError):
                 # Connection lost – clean up and wait before retrying.
                 self._close_client()
                 time.sleep(self._reconnect_delay)
                 continue
             except Exception:  # pragma: no cover – unexpected errors
-                # Unexpected error – break the loop to avoid busy‑spinning.
+                # Unexpected error – break the loop to avoid busy-spinning.
                 self._close_client()
                 break
         # Graceful shutdown: ensure client is closed.

@@ -577,3 +577,28 @@ credentials working — earlier "no creds" blockers on this card are resolved):
   than fail-under=95`. Both gates genuinely fail.
 - ✅ Local from root at landing: `actionlint .github/workflows/ci.yaml` exit 0;
   ruff command exit 0 (`All checks!`); pytest gate exit 0 (7 passed, 89.31%).
+
+## 2026-12-04 — pubsub_widget.py SyntaxError fixed; lint exclusion ready to drop (@data-visualization)
+
+**Task:** `t_ab89e08f` — fix unimportable `src/visualization/pubsub_widget.py` (debt card from `t_45e20b39`).
+
+- 🔧 Root cause confirmed: line 1 opened the module docstring as a comment
+  (`# """Redis Pub/Sub monitor widget.`), so lines 3–20 parsed as Python and the
+  U+2011 non-breaking hyphens in the prose blew up with `SyntaxError`.
+  Fix: dropped the leading `#` (real docstring) and replaced **all** U+2011 with
+  ASCII `-` (8× pubsub_widget, 10× slowlog_widget — same copy-paste prose;
+  slowlog's docstring itself was always valid, its "21 style hits" were this
+  character class + the two F841s, not a structural bug).
+- 🔧 Also fixed the 2 lint hits the gate surfaced once the file actually parsed:
+  unused `as e` / `as exc` bindings (F841) in `pubsub_widget.py`, auto-fixed via
+  `ruff --fix`.
+- ✅ Verified from repo root: `python3 -m py_compile src/visualization/pubsub_widget.py`
+  exit 0; `uvx ruff@0.8.6 check --select E4,E7,E9,F src/visualization/` →
+  `All checks passed!`; full import of both widgets OK under `.venv` (redis-py
+  present) — docstrings intact.
+- ✅ CI-shape check: `uvx ruff@0.8.6 check --select E4,E7,E9,F . --exclude
+  chocolatey/build_nupkg.py` → exit 0, i.e. the
+  `--exclude src/visualization/pubsub_widget.py` baseline line in
+  `.github/workflows/ci.yaml` can be removed now (owned by cicd — commented on
+  the card). Only the `chocolatey/build_nupkg.py` exclusion (t_35d846fb) remains.
+

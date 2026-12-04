@@ -1,9 +1,9 @@
-"""Redis Slow‑Log viewer widget.
+"""Redis Slow-Log viewer widget.
 
-Provides a non‑blocking, reconnect‑aware interface for periodically fetching the
+Provides a non-blocking, reconnect-aware interface for periodically fetching the
 Redis *slowlog* (``SLOWLOG GET``). The widget runs a background thread that
-retrieves new entries, filters them according to user‑specified criteria and
-stores them in a thread‑safe queue. Public methods are deliberately tiny – the
+retrieves new entries, filters them according to user-specified criteria and
+stores them in a thread-safe queue. Public methods are deliberately tiny – the
 GUI layer (Tkinter) can poll ``get_new_entries`` or ``get_formatted_entries``
 without blocking the main loop.
 
@@ -20,7 +20,7 @@ Typical usage::
 
 The implementation mirrors ``src.visualization.pubsub_widget.PubSubWidget``
 in structure but uses the Redis ``slowlog_get`` API. Entries are represented
-as ``dict`` objects with the keys ``id``, ``timestamp`` (ISO‑8601 UTC),
+as ``dict`` objects with the keys ``id``, ``timestamp`` (ISO-8601 UTC),
 ``duration`` (int ms) and ``command`` (list of strings). Filtering works on
 ``duration`` and on a substring match against the rendered command string.
 """
@@ -42,7 +42,7 @@ except ImportError as e:  # pragma: no cover
 
 
 class SlowLogWidget:
-    """Non‑blocking Redis slow‑log monitor.
+    """Non-blocking Redis slow-log monitor.
 
     Parameters
     ----------
@@ -102,7 +102,7 @@ class SlowLogWidget:
         """Configure runtime filtering.
 
         ``min_duration`` – only entries with ``duration >= min_duration`` (ms).
-        ``command_contains`` – case‑insensitive substring match against the
+        ``command_contains`` – case-insensitive substring match against the
         rendered command string.
         """
         self._min_duration = min_duration
@@ -111,7 +111,7 @@ class SlowLogWidget:
     def get_new_entries(self) -> List[Dict]:
         """Return all queued entries and empty the internal buffer.
 
-        Each entry is a ``dict`` with keys ``id``, ``timestamp`` (ISO‑8601 UTC),
+        Each entry is a ``dict`` with keys ``id``, ``timestamp`` (ISO-8601 UTC),
         ``duration`` (int, milliseconds) and ``command`` (list of strings).
         """
         entries: List[Dict] = []
@@ -124,7 +124,7 @@ class SlowLogWidget:
         return entries
 
     def format_entry(self, entry: Dict) -> str:
-        """Return a human‑readable line for *entry*.
+        """Return a human-readable line for *entry*.
 
         Example::
             [2023-01-01T12:00:00Z] id=42 duration=15ms CMD: GET key
@@ -194,7 +194,7 @@ class SlowLogWidget:
                 self._client = None
 
     # ---------------------------------------------------------------------
-    # Context‑manager helpers
+    # Context-manager helpers
     # ---------------------------------------------------------------------
     def __enter__(self):
         self.start()
