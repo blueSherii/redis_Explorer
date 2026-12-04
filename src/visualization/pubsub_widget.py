@@ -23,7 +23,7 @@ All public methods are thread-safe.
 import threading
 import time
 import queue
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Iterable, Optional
 
 try:
@@ -45,15 +45,20 @@ class PubSubWidget:
         Initial list of channels to subscribe to.
     reconnect_delay: float, optional
         Seconds to wait before attempting reconnection after a failure.
+    poll_interval: float, optional
+        Seconds between polls of the underlying PubSub connection. Bounds the
+        shutdown latency of :meth:`stop` (default 0.2).
     """
 
     def __init__(self, host: str = "localhost", port: int = 6379,
                  channels: Optional[Iterable[str]] = None,
-                 reconnect_delay: float = 2.0):
+                 reconnect_delay: float = 2.0,
+                 poll_interval: float = 0.2):
         self.host = host
         self.port = port
         self._channels = set(channels or [])
         self._reconnect_delay = reconnect_delay
+        self._poll_interval = poll_interval
         self._msg_queue: queue.Queue[Dict] = queue.Queue()
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -76,7 +81,11 @@ class PubSubWidget:
         self._thread.start()
 
     def stop(self) -> None:
-        """Signal the listener to shut down and wait for the thread to exit."""
+        """Signal the listener to shut down and wait for the thread to exit.
+
+        The listener re-checks the stop event every ``poll_interval`` seconds,
+        so shutdown completes promptly (well within the 5-second join budget).
+        """
         self._stop_event.set()
         if self._thread:
             self._thread.join(timeout=5)
@@ -157,13 +166,15 @@ class PubSubWidget:
         while not self._stop_event.is_set():
             try:
                 self._ensure_connection()
-                # ``listen`` is a generator that blocks until a message arrives.
-                for item in self._pubsub.listen():
-                    if self._stop_event.is_set():
-                        break
+                # ``get_message`` with a short timeout instead of ``listen()``:
+                # a blocking ``listen()`` read parks the thread for up to
+                # ``socket_timeout`` seconds, so ``stop()`` could not join it.
+                # Bounded polling re-checks the stop event every interval.
+                while not self._stop_event.is_set():
+                    item = self._pubsub.get_message(timeout=self._poll_interval)
                     if item is None:
                         continue
-                    if item['type'] != 'message':
+                    if item.get('type') != 'message':
                         # Subscription confirmations etc. are ignored.
                         continue
                     self._enqueue_message(item['channel'].decode('utf-8'),
@@ -208,7 +219,7 @@ class PubSubWidget:
 
     def _enqueue_message(self, channel: str, data: bytes) -> None:
         msg = {
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "channel": channel,
             "data": data,
         }
