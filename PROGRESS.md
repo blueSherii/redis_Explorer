@@ -1265,3 +1265,37 @@ Commits: test file + this PROGRESS entry.
   the 90% contract bar. `uvx ruff@0.8.6 check --select E4,E7,E9,F` clean.
 
 Commits: test extension + this PROGRESS entry.
+
+## 2026-12-04 — M7 · Monitoring-widgets gate recorded (@project-lead · t_ebcde064)
+
+- ✅ **M7 monitoring-widget testing gate PASSED** — independent re-verification
+  run from repo root at tip `1ec3f3a` (local main == `redis_Explorer/main`,
+  working tree clean), confirming the t_2fb38ccc handoff numbers.
+- 🧪 **Tests passing**: `uv run python -m pytest --collect-only -q
+  src/tests/test_monitoring.py` → **22 collected**; `uv run python -m pytest
+  src/tests/test_monitoring.py -q` → **22 passed**, exit 0; full suite
+  `uv run python -m pytest src/tests -q` → **278 passed** (baseline 263), no
+  skips/renames/deselects.
+- 📊 **Coverage ≥90%** (full suite vs `src.visualization.{pubsub_widget,
+  slowlog_widget,dashboard}`): `pubsub_widget.py` **100%** (0 miss),
+  `slowlog_widget.py` **100%** (0 miss), `dashboard.py` **96%** (7 miss),
+  TOTAL **98%**.
+- 🔌 **Redis integration fixture used**: the t_99ed2160 stack in
+  `src/tests/test_monitoring.py` — session-scoped `redis_test_server`
+  (ephemeral local `redis-server` on a free loopback port, persistence off,
+  guaranteed TERM→KILL teardown; never skips, fails loudly if the binary is
+  missing) plus `redis_conn`, `publish_message`, `monitoring_widgets`
+  harness, and autouse `_clean_ephemeral_state` (flush + SLOWLOG reset +
+  threshold restore). No fakeredis, no production Redis, no network.
+- 📜 **MANIFEST §§1–4 covered**: §1 pub/sub message ingestion/rendering,
+  §2–3 slow-log capture/normalization/filters, and §4 dashboard integration
+  are all exercised live (test matrix detailed in the t_2fb38ccc entry above;
+  contracts in `MANIFEST_CONTRACTS_M7.md`). ✅ Confirmed.
+- ⚠️ **Known gaps**: only Tk-display-only paths in `dashboard.py` are
+  uncovered — root-window `WM_DELETE_WINDOW` wiring (L219), the `after()`
+  tick-loop running branch (L360-361, L369) and window-close destroy branches
+  (L384-386). No functional/backend gaps.
+- 🔗 **SHAs**: monitoring test code `0620220`, prior PROGRESS entry
+  `1ec3f3a`; this gate-evidence entry lands in the immediate follow-up commit.
+  M7 root `t_00d14c4b` test contract (tests green from ROOT, coverage ≥90%)
+  is met by `0620220`+`1ec3f3a` as re-verified here.
