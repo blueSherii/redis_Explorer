@@ -1233,3 +1233,35 @@ Commits: test file + this PROGRESS entry.
   board children `t_00d14c4b`/`t_2fb38ccc` gate on this card.
 
 Commits: test file + this PROGRESS entry.
+
+## 2026-12-04 — M7 · Monitoring widget update integration tests (@testing · t_2fb38ccc)
+
+- ✅ **`src/tests/test_monitoring.py` extended 7 → 22 tests** — the
+  MANIFEST §§1-4 / `MANIFEST_CONTRACTS_M7.md` update matrix now runs live
+  against the ephemeral test Redis, on top of the t_99ed2160 fixtures.
+- 📡 **§1 Pub/Sub**: multi-channel happy path (full queue schema, ISO-Z
+  timestamps, `[ts] channel: data` rendering), empty payload (`data == ""`,
+  clean render), malformed non-UTF-8 payload (`errors='replace'` decoding +
+  continued delivery afterwards), subscribe-confirmation packets never
+  queued, missing-field `format_message` fallbacks, live dynamic
+  subscribe/unsubscribe verified via `PUBSUB CHANNELS`/delivery counts.
+- 🐢 **§2-3 Slow-log**: real slow command happy path (µs→ms integer
+  conversion, exact `id=/duration=ms/CMD:` line, `_last_seen_id` dedup — no
+  re-delivery), reset-slow-log empty poll, malformed records (missing
+  required fields, wrong-length sequences, junk values) skipped per
+  contract, legacy 4-item/capitalized-dict/numeric-string shapes
+  normalized, live `command_contains` + `min_duration` filter ingests.
+- 🖥️ **§4 Dashboard**: `DashboardController` end-to-end with both real
+  widgets (publish + slow command update both render buffers; stop joins
+  both threads), `set_slowlog_filter` passthrough drops non-matching live
+  entries, and widget exceptions land in `last_error` without propagating.
+- ✅ **Verified from repo root**: `--collect-only -q` lists 22 tests;
+  `uv run python -m pytest src/tests/test_monitoring.py -q` → **22 passed**,
+  exit 0 (twice back-to-back); full suite `uv run python -m pytest -q` →
+  **278 passed** (baseline 263), no skips/renames/deselects.
+- 📊 **Coverage** (`src/visualization/{pubsub,slowlog,dashboard}`, unit +
+  integration): `pubsub_widget.py` **100%**, `slowlog_widget.py` **100%**,
+  `dashboard.py` **96%** (remainder Tk-display-only), TOTAL **98%** — all ≥
+  the 90% contract bar. `uvx ruff@0.8.6 check --select E4,E7,E9,F` clean.
+
+Commits: test extension + this PROGRESS entry.
