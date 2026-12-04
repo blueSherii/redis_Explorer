@@ -627,3 +627,18 @@ floor from the 85 stabilization level to 90.
   `uvx ruff@0.8.6 check --select E4,E7,E9,F` (CI excludes) → clean;
   `actionlint ci.yaml` → exit 0.
 
+## 2026-12-04 — last lint baseline violation fixed: E731 in chocolatey/build_nupkg.py (packaging · t_35d846fb)
+
+**Task:** `t_35d846fb` — the single remaining exclusion (`chocolatey/build_nupkg.py`)
+in the CI ruff gate.
+
+- 🔧 `nuspec_fields()` helper `get = lambda tag: ...` rewritten as a nested
+  `def get(tag: str) -> str:` (behavior-preserving; same closure over `meta`).
+- ✅ Verified: `uvx ruff@0.8.6 check --select E4,E7,E9,F .` → **0 errors
+  repo-wide** (no exclusions needed anymore). `nuspec_fields()` run against the
+  real `chocolatey/redis_explorer.nuspec` returns the same tuple as before, and
+  the missing-`<metadata>` error path still raises `SystemExit`.
+- ⏭️ The `--exclude chocolatey/build_nupkg.py` baseline line in
+  `.github/workflows/ci.yaml` can now be removed (owned by cicd — commented on
+  the card). This was the last entry in the lint debt baseline.
+

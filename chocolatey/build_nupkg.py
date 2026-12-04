@@ -29,7 +29,8 @@ def nuspec_fields(nuspec: Path) -> tuple[str, str, str, str]:
     meta = ET.parse(nuspec).getroot().find(f"{{{NS_PKG}}}metadata")
     if meta is None:
         raise SystemExit(f"{nuspec}: no <metadata> element (namespace {NS_PKG}?)")
-    get = lambda tag: (meta.findtext(f"{{{NS_PKG}}}{tag}") or "").strip()
+    def get(tag: str) -> str:
+        return (meta.findtext(f"{{{NS_PKG}}}{tag}") or "").strip()
     return get("id"), get("version"), get("authors"), get("description")
 
 
