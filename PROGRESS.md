@@ -1622,3 +1622,26 @@ windows `REDIS_SERVER_BIN=C:\Program Files\Memurai\memurai.exe` →
 `317 passed in 12.97s`. Artifacts: 3/3 uploaded
 (`redis_explorer-linux-X64`, `redis_explorer-macos-ARM64`,
 `redis_explorer-windows-X64`).
+
+## 2026-12-04 — M7 · Monitoring gate: full test suite re-run green from ROOT (qa)
+
+**Task:** `t_341f6586` — run the repository's full automated test suite for
+the M7 monitoring gate and capture failures.
+
+- **Root command:** `uv run python -m pytest -q` from
+  `/Users/sherif/lab/redis_Explorer` on `main` @ `d2b8298`.
+- **Full suite:** **317 passed, 0 failed, 0 skipped** in 9.26s (exit 0). No
+  test fixes were required — working tree untouched apart from this entry.
+- **M7 monitoring suites:** `src/tests/test_monitoring.py` +
+  `src/tests/test_monitoring_widgets.py` → **77 passed** in 6.95s (exit 0).
+- **Coverage** (`pytest --cov=src --cov-report=term`, matches committed
+  `coverage.xml` line-rate 0.9988): **TOTAL 828 stmts, 1 miss — 99 %**, above
+  the MANIFEST M11 90 % gate. Monitoring widgets all **100 %**:
+  `visualization/dashboard.py` 197/0, `visualization/pubsub_widget.py` 108/0,
+  `visualization/slowlog_widget.py` 136/0.
+- Live-Redis fixtures ran against local `/opt/homebrew/bin/redis-server`;
+  nothing renamed, moved or deselected.
+
+Gate evidence for aggregation (`t_1ae9202a`): test lane **PASS** @ `d2b8298`,
+317/317 green, coverage 99.88 %. Docs lane is owned by sibling card
+`t_a09f2b53`.
