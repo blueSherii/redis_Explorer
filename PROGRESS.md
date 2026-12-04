@@ -930,3 +930,20 @@ command-runner registry.
   **98.67%**; `uvx ruff@0.8.6 check --select E4,E7,E9,F .` clean. No tests
   renamed, moved, or deselected.
 
+
+## 2026-12-04 — M8 · Export/Import round-trip tests finalized (testing · t_44f25510)
+
+**Task:** Write pytest export/import round-trip tests (t_44f25510, retry after push-credential block)
+
+- ✅ Confirmed the original suite (`645cd6c`) is on `main` and pushed; push blocker
+  cleared — remote `redis_Explorer` is HTTPS and fetch/push work.
+- ✅ Closed the one card-body gap: added explicit **empty-snapshot import** coverage
+  (valid empty `data` section imports to `{}`; importing it changes nothing) alongside
+  the existing empty-export `ValueError` test — commit `d97a058`.
+- ✅ Strengthened the round-trip test with key-identity + ordering assertions
+  (`set(data) == set(keys)`, canonical sorted key order), an independently recomputed
+  SHA-256 integrity hash, and ISO-8601 `exported_at` parse.
+- ✅ Verification from ROOT: `uv run python -m pytest --collect-only -q
+  src/tests/test_export_import.py` → 6 collected; `uv run python -m pytest src/tests
+  -q` → **160 passed**, exit 0; `uvx ruff@0.8.6 check --select E4,E7,E9,F` clean.
+  No tests renamed, moved, or deselected.
