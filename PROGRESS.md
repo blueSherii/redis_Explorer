@@ -403,3 +403,39 @@ hash-reproducible). Release publication + GUI runtime acceptance gated on blocke
   legacy `sherif-test/formulae`, Cellar kegs `redis_explorer/{64,0.1.0}` from
   validation — prune via `brew untap localtest/verify sherif-test/formulae` and
   `brew uninstall redis_explorer`.
+
+## 2026-12-04 — M12 · Chocolatey CI validation live; choco pack schema bug found (cicd · t_5cfd73af)
+
+**Task:** Add CI validation for Chocolatey package
+
+- ✅ New workflow `.github/workflows/validate-chocolatey.yml` (commit `9f2c4f1`):
+  real-choco lifecycle on windows-latest — nuspec drift check, pytest gate,
+  PyInstaller build + version gate, contract §2-shaped zip staging, canonical
+  `choco pack` (+ nupkg artifact & sha256), local-feed `choco install` with a
+  CI-only fetch-block patch (the v0.1.0 release asset does not exist yet —
+  chocolatey_contract.md §4.1–§4.2; structural asserts pin the patched region to
+  the shipping script), auto-shim PATH resolution, `redis_explorer --version`
+  equality with pyproject, and clean-uninstall assertions (PATH/shim/dir/listing).
+  Second job `release-asset-watch` turns red exactly when the real §2 asset goes
+  live, telling packaging which sha256 to commit (§4.4).
+- ✅ Evidence run 47180629052: every step through canonical zip staging passed on
+  the hosted runner; `release-asset-watch` job green (404 = expected pre-release).
+- 🐛 **CI caught a real packaging defect:** choco.exe 2.7.5 rejects the committed
+  nuspec — `The element 'metadata' in namespace
+  'http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd' has invalid child
+  element 'releaseNotesUrl'` (exit=1). `releaseNotesUrl` is not a valid Chocolatey
+  nuspec element; the dotnet NuGet packer tolerates unknown elements, which is why
+  t_b8bc4a85's `build_nupkg.py --cross-validate` passed while real `choco pack`
+  fails. Fix is packaging-owned: drop the element from
+  `chocolatey/generate_nuspec.py` TEMPLATE and regenerate (the changelog URL is
+  already carried inside `<releaseNotes>`). Routed to @packaging on t_5cfd73af;
+  CI validation goes green the moment the fix lands (workflow auto-triggers on
+  `chocolatey/**`). Until then this card blocks as a dependency — per card rules,
+  `chocolatey/` files are not touched by cicd.
+- ✅ `ci.yaml` fix (commit `b5214d3`): removed `cache: "pip"` — dependencies arrive
+  via uv so `~/.cache/pip` never exists and the cache POST step failed every
+  matrix job *after* tests had passed (run 47180628979: all three
+  `Run tests with coverage` steps success; job red solely at Post step).
+- ℹ️ `Build binaries` run 47180628897: windows + linux **success**; macos job shows
+  `cancelled` — the workflow run was cancelled from the dashboard during attempt-1
+  triage (~19:17 UTC, right after the two builds finished); not a build failure.
