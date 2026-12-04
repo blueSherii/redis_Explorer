@@ -1670,3 +1670,28 @@ succeeds with zero errors.
 
 Docs lane for the M7 gate (`t_1ae9202a`): **PASS** — no source changes in this
 card beyond this PROGRESS entry.
+
+## 2026-12-04 — M7 · Monitoring gate AGGREGATED: PASSED (project-lead)
+
+**Task:** `t_1ae9202a` — confirm both M7 gate lanes passed and record the
+consolidated verdict.
+
+- **Child cards done with ROOT SHAs on remote `main`** (contract §5):
+  test lane `t_341f6586` → evidence commit `9345118`; docs lane `t_a09f2b53`
+  → evidence commit `44ccc46` (= remote `main` tip before this entry,
+  verified via `git ls-remote redis_Explorer main`).
+- **Independent re-verification from ROOT** @ `44ccc46`:
+  - `uv run python -m pytest -q` → **317 passed**, exit 0.
+  - `src/tests/test_monitoring.py` + `test_monitoring_widgets.py` →
+    **77 passed**, exit 0.
+  - `pytest --cov=src` full suite → **TOTAL 828 stmts / 1 miss (99.88 %)**;
+    `dashboard.py` 197/0, `pubsub_widget.py` 108/0, `slowlog_widget.py` 136/0
+    — **100 %** monitoring widgets, above the 90 % MANIFEST gate.
+  - `uv run --with mkdocs mkdocs build` → exit **0**; `site/user_guide/`
+    renders with the *Real-time Monitoring* chapter (Pub/Sub monitor +
+    slow-log viewer). Remaining warnings are the pre-existing root
+    `mkdocs.yml` nav `docs/`-prefix defect, unrelated to M7.
+- Nothing renamed, moved or deselected.
+
+**M7 monitoring gate: PASSED** — all tests green and docs build succeeds with
+the monitoring chapter present. No follow-ups for @testing.
