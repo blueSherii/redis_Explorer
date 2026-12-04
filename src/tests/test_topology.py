@@ -6,6 +6,10 @@ factories) with redis-py-shaped fakes, covering the config model (including
 the legacy flat profile contract from card ``t_21dc7592``), TLS/ACL kwargs
 mapping, CLUSTER NODES discovery parsing, Sentinel master resolution
 rotation, and failover/retry behaviour.
+
+The scenario matrix, fixture requirements and acceptance criteria for this
+layer and its live companion ``test_topology_integration.py`` are specified
+in ``TOPOLOGY_TEST_PLAN.md`` next to this file (card ``t_76b8a4e7``).
 """
 
 from __future__ import annotations
