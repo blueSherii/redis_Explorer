@@ -164,3 +164,117 @@ assert data == store
 Tamper detection: editing any value in `data` without recomputing the digest
 makes the next `validate_snapshot()`/`import_snapshot()` call raise
 `ValueError("Snapshot integrity check failed: hash mismatch")`.
+
+## Monitoring widgets (`src.visualization.*`)
+
+Both widgets are owned by **data-visualization** (MANIFEST section 4) and
+share a common design contract, formalised in `MANIFEST_CONTRACTS_M7.md`:
+
+- **Non-blocking for the Tkinter GUI layer.** `start()` spawns a daemon
+  background thread; the UI polls a `get_new_*()` method on its own timer
+  and calls `stop()` during shutdown. Neither operation ever blocks the
+  caller beyond a bounded join (`timeout=5` seconds in `stop()`).
+- **Thread-safe public methods.** Retrieval drains an internal unbounded
+  queue; repeated polling is safe from any thread.
+- **Errors never propagate to the UI thread.** `redis.ConnectionError` and
+  `redis.TimeoutError` trigger client teardown and automatic retry; an
+  unexpected error silently ends the background thread instead of crashing
+  the application. `ImportError` is raised at import time only if redis-py
+  is not installed.
+- Both classes support the **context-manager protocol** (`with ... as w:`
+  starts the worker; leaving the block stops it).
+
+### `PubSubWidget` — `src.visualization.pubsub_widget`
+
+Non-blocking, reconnect-aware Redis Pub/Sub listener.
+
+Constructor parameters:
+
+| Parameter         | Default       | Meaning                                                                                           |
+| ----------------- | ------------- | ------------------------------------------------------------------------------------------------- |
+| `host`            | `"localhost"` | Redis server hostname.                                                                            |
+| `port`            | `6379`        | Redis server port.                                                                                |
+| `channels`        | `None`        | Optional iterable of channel names to subscribe to initially (also subscribed on each reconnect). |
+| `reconnect_delay` | `2.0`         | Seconds to wait before reconnecting after a connection failure.                                   |
+
+Methods:
+
+| Method                     | Returns      | Behaviour                                                                                                                          |
+| -------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `start()`                  | `None`       | Start the listener thread; idempotent (no-op if already running).                                                                  |
+| `stop()`                   | `None`       | Signal shutdown, join the thread, close PubSub/client.                                                                             |
+| `subscribe(*channels)`     | `None`       | Add channels; effective immediately when running, otherwise at next `start()`. Duplicates are ignored.                             |
+| `unsubscribe(*channels)`   | `None`       | Remove channels; unknown channels are ignored.                                                                                     |
+| `get_new_messages()`       | `list[dict]` | Drain and return all messages received since the last call (see schema below). Payloads are decoded UTF-8 with `errors="replace"`. |
+| `format_message(msg)`      | `str`        | Render one message dict as `"[<timestamp>] <channel>: <data>"`.                                                                    |
+| `get_formatted_messages()` | `list[str]`  | Convenience: format every drained message.                                                                                         |
+
+Message schema (each entry of `get_new_messages()`, per the M7 contract):
+
+| Field       | Type  | Notes                                                        |
+| ----------- | ----- | ------------------------------------------------------------ |
+| `timestamp` | `str` | ISO-8601 UTC at receive time, e.g. `"2026-12-04T10:00:00Z"`. |
+| `channel`   | `str` | Channel the message arrived on (decoded).                    |
+| `data`      | `str` | Payload decoded from bytes with `errors="replace"`.          |
+
+Non-`message` Pub/Sub packets (subscribe confirmations, pings) are dropped by
+the internal loop and never reach callers.
+
+Usage example (verified):
+
+```python
+from src.visualization.pubsub_widget import PubSubWidget
+
+with PubSubWidget(host="localhost", port=6379, channels=["news"]) as widget:
+    widget.subscribe("alerts")
+    for line in widget.get_formatted_messages():
+        print(line)  # e.g. "[2026-12-04T10:00:00Z] news: hello"
+# leaving the with-block calls stop()
+```
+
+### `SlowLogWidget` — `src.visualization.slowlog_widget`
+
+Non-blocking, reconnect-aware `SLOWLOG GET` poller.
+
+Constructor parameters:
+
+| Parameter       | Default       | Meaning                                                                              |
+| --------------- | ------------- | ------------------------------------------------------------------------------------ |
+| `host`          | `"localhost"` | Redis server hostname.                                                               |
+| `port`          | `6379`        | Redis server port.                                                                   |
+| `poll_interval` | `2.0`         | Seconds between successive `SLOWLOG GET` calls (also the retry wait after failures). |
+| `max_entries`   | `0`           | Entries requested per poll; `0` uses the Redis server default.                       |
+
+Methods:
+
+| Method                                                    | Returns      | Behaviour                                                                                                                                                                                                |
+| --------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start()` / `stop()`                                      | `None`       | Same lifecycle semantics as `PubSubWidget`.                                                                                                                                                              |
+| `set_filter(*, min_duration=None, command_contains=None)` | `None`       | Runtime filtering: keep entries with `duration >= min_duration` (ms) and/or whose rendered command string contains `command_contains` (case-insensitive substring). Passing `None` disables a criterion. |
+| `get_new_entries()`                                       | `list[dict]` | Drain and return new slow-log entries since the last call.                                                                                                                                               |
+| `format_entry(entry)`                                     | `str`        | Render one entry as `"[<timestamp>] id=<id> duration=<ms>ms CMD: <command...>"`.                                                                                                                         |
+| `get_formatted_entries()`                                 | `list[str]`  | Convenience: format every drained entry.                                                                                                                                                                 |
+
+Entry schema (each element of `get_new_entries()`, per the M7 contract):
+
+| Field       | Type        | Notes                                                                                              |
+| ----------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `id`        | `int`       | Redis slow-log entry id. Entries with an id already seen are never re-queued (dedup across polls). |
+| `timestamp` | `str`       | ISO-8601 UTC derived from the entry's epoch seconds, e.g. `"2026-12-04T10:00:00Z"`.                |
+| `duration`  | `int`       | Execution time in **milliseconds** as reported by Redis.                                           |
+| `command`   | `list[str]` | Command and arguments as strings.                                                                  |
+
+Raw records that cannot be unpacked into `(id, timestamp, duration, command)`
+are skipped; filtering silently drops non-matching entries. No exception ever
+propagates to the polling UI code.
+
+Usage example (verified):
+
+```python
+from src.visualization.slowlog_widget import SlowLogWidget
+
+with SlowLogWidget(poll_interval=1.0) as widget:
+    widget.set_filter(min_duration=5, command_contains="GET")
+    for line in widget.get_formatted_entries():
+        print(line)  # e.g. "[2026-12-04T10:00:00Z] id=42 duration=15ms CMD: GET k"
+```
