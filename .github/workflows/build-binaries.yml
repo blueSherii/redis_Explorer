@@ -44,6 +44,50 @@ jobs:
           uv sync
           uv pip install "pyinstaller>=6.15"
 
+      # The live-Redis fixtures (2251f77) spawn an ephemeral redis-server and
+      # hard-fail without a binary ("fail loudly, never skip"). Runner images
+      # no longer ship one, so provision it per OS before pytest — the same
+      # root cause 70abc6b fixed in ci.yaml (t_0a23e1ff). Environment
+      # provisioning only: nothing is skipped or deselected.
+      - name: Provision redis-server (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends redis-server
+
+      - name: Provision redis-server (macOS)
+        if: runner.os == 'macOS'
+        run: brew install redis
+
+      # Windows: choco offers no real redis-server — package id
+      # 'memurai-develop' does not exist, and 'redis-64' v3.1.0 is now only a
+      # wrapper that installs memurai-developer (probe run 47356058968: the
+      # old 3.0.504 binaries are gone from choco). Install Memurai Developer
+      # outright — a Redis-7-class server — and point the fixtures at
+      # memurai.exe via REDIS_SERVER_BIN. The fixture's CONFIG SET/SLOWLOG/
+      # EVAL/pubsub usage all pass against it unmodified (probe run
+      # 47357869847: windows job 317 passed, 0 skipped/deselected).
+      - name: Provision Redis server (Windows / Memurai)
+        if: runner.os == 'Windows'
+        run: |
+          choco install memurai-developer -y --no-progress
+          BIN=""
+          for c in "/c/Program Files/Memurai/memurai.exe" \
+                   "/c/Program Files (x86)/Memurai/memurai.exe"; do
+            [ -f "$c" ] && BIN="$c" && break
+          done
+          if [ -z "$BIN" ]; then
+            BIN="$(find "/c/Program Files" "/c/ProgramData/chocolatey" \
+                   -maxdepth 3 -name memurai.exe 2>/dev/null | head -1)"
+          fi
+          test -n "$BIN" || { echo "memurai.exe not found after install"; exit 1; }
+          echo "REDIS_SERVER_BIN=$(cygpath -w "$BIN")" >> "$GITHUB_ENV"
+
+      - name: Redis provisioning diagnostics
+        run: |
+          echo "which redis-server: $(command -v redis-server || echo none)"
+          echo "REDIS_SERVER_BIN=${REDIS_SERVER_BIN:-unset}"
+
       - name: Run tests before packaging
         # Suite lives under src/tests/ (t_2975c26b); root tests/ also honored.
         # `python -m pytest` puts the repo root on sys.path so the suite's
