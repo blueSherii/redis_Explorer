@@ -19,7 +19,9 @@ tests are isolated and have no side effects on the repository.
 
 from __future__ import annotations
 
+import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict
 
@@ -64,6 +66,14 @@ def test_export_import_round_trip(tmp_path: Path) -> None:
     assert raw["version"] == 1
     assert isinstance(raw["metadata"], dict)
     assert isinstance(raw["data"], dict)
+    # Key identity: snapshot carries exactly the exported keys, canonically ordered.
+    assert set(raw["data"]) == set(keys)
+    assert list(raw["data"]) == sorted(keys)
+    # Value integrity: metadata hash is a SHA-256 of the canonical data section,
+    # independently recomputed here; exported_at is ISO-8601 parseable.
+    canonical = json.dumps(raw["data"], sort_keys=True, separators=(",", ":")).encode("utf-8")
+    assert raw["metadata"]["hash"] == hashlib.sha256(canonical).hexdigest()
+    datetime.fromisoformat(raw["metadata"]["exported_at"])
     for k in keys:
         store.pop(k, None)
     assert not any(k in store for k in keys)
@@ -76,6 +86,41 @@ def test_export_no_keys_raises() -> None:
     store = _make_store({"only": "value"})
     with pytest.raises(ValueError, match="No keys provided"):
         export_import.export_selected_keys([], "dummy.json", get_value_callable=_getter(store))
+
+def _write_empty_snapshot(path: Path) -> str:
+    """Write a valid snapshot with an empty ``data`` section and correct hash."""
+    data: Dict[str, Any] = {}
+    digest = hashlib.sha256(
+        json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "metadata": {"exported_at": "2026-12-01T00:00:00+00:00", "hash": digest},
+                "data": data,
+            }
+        )
+    )
+    return str(path)
+
+def test_import_empty_snapshot(tmp_path: Path) -> None:
+    """A valid snapshot with an empty ``data`` section imports cleanly.
+
+    ``export_selected_keys`` forbids exporting zero keys, so a legitimate empty
+    snapshot is hand-built here (with the correct integrity hash) to cover the
+    import half of the empty export/import requirement.
+    """
+    assert export_import.import_snapshot(_write_empty_snapshot(tmp_path / "empty.json")) == {}
+
+def test_empty_snapshot_import_changes_nothing(tmp_path: Path) -> None:
+    """Importing an empty snapshot leaves an untouched store identical."""
+    store = _make_store({"keep": "me"})
+    before = dict(store)
+    data = export_import.import_snapshot(_write_empty_snapshot(tmp_path / "e.json"))
+    assert data == {}
+    _apply_snapshot(store, data)
+    assert store == before
 
 def test_special_characters(tmp_path: Path) -> None:
     """Keys/values containing spaces, Unicode and control characters are handled."""
