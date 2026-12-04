@@ -67,7 +67,8 @@ the completion result.
 
 ### P0 — actionable now
 
-- [ ] **P0-A `src/packaging/launcher.py` (0 %)** → `src/tests/test_packaging_launcher.py`
+- [x] **P0-A `src/packaging/launcher.py` (0 %)** → `src/tests/test_packaging_launcher.py`
+      *(done 2026-12-04, `t_eb3afde7`: 98 %, only the `__main__` guard line missing)*
       - `--version` / `-V` prints `redis_explorer <version>` with version read
         from root `pyproject.toml` (single source of truth, §3.4).
       - Frozen path: inject a fake `_redis_explorer_version` module → launcher
@@ -88,13 +89,16 @@ the completion result.
 
 ### P1 — polish residuals on implemented modules (small, parallel-safe)
 
-- [ ] **P1-A** `src/visualization/dashboard.py` 96 % → hit lines 219,
+- [x] **P1-A** `src/visualization/dashboard.py` 96 % → hit lines 219,
       360–361, 369, 384–386 in existing `test_dashboard.py`. Gate: dashboard ≥98 %.
-- [ ] **P1-B** `src/command_runner/__init__.py` 97 % → hit lines 65, 211 in
+      *(done 2026-12-04, `t_eb3afde7`: 100 %)*
+- [x] **P1-B** `src/command_runner/__init__.py` 97 % → hit lines 65, 211 in
       `test_command_runner.py`; `export_import.py` 116–117 in
       `test_export_import_errors.py`. Gate: both ≥98 %.
-- [ ] **P1-C** `src/command_runner/ui/export_import_ui.py` 98 % → hit lines
+      *(done 2026-12-04, `t_eb3afde7`: both 100 %)*
+- [x] **P1-C** `src/command_runner/ui/export_import_ui.py` 98 % → hit lines
       181, 214, 372–373 in `test_export_import_ui.py`. Gate: ≥99 %.
+      *(done 2026-12-04, `t_eb3afde7`: 100 %)*
 
 ### P2 — blocked on implementation (pre-authorized specs; author the day M2/M3 land)
 

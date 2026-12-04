@@ -1428,3 +1428,39 @@ build and links green from ROOT.
   target test file and exact pytest-cov gate — ready for parallel authoring.
 - ℹ️ No source changes (audit card): this commit adds only
   `TEST_COVERAGE_GAPS.md` + this PROGRESS entry.
+
+## 2026-12-04 — Testing · MANIFEST §§1–4 unit tests: launcher + residual lines (testing)
+
+**Task:** `Add unit tests for MANIFEST modules` (`t_eb3afde7`)
+
+Executes the actionable items of `TEST_COVERAGE_GAPS.md` (audit `t_a8869de0`);
+no source touched outside `src/tests/`.
+
+- ➕ **P0-A** — new `src/tests/test_packaging_launcher.py` (17 tests): the
+  previously 0 %-covered, `--cov=src`-invisible PyInstaller entry point is now
+  unit-tested for `--version`/`-V` output sourced from root `pyproject.toml`
+  (§3.4), frozen-build embedded-version resolution + fallbacks, ordered
+  `_GUI_ENTRY_CANDIDATES` probing with first-wins and int-return-as-exit-code
+  semantics (hermetic `sys.path`/`sys.modules` fixtures), exit-3 diagnostic
+  when no GUI entry exists, and argparse misuse → non-zero exit with usage.
+- ➕ **P1-A** — `test_dashboard.py`: owned-root `WM_DELETE_WINDOW` binding +
+  destroy-on-close (real Tk), running-tick paint-and-reschedule branch, and
+  module-level `main()` entry via stubbed view.
+- ➕ **P1-B** — `test_command_runner.py`: `get_command` registry lookup
+  (hit/miss) and successful `_build_default_host` construction;
+  `test_export_import_errors.py`: per-value serialisability guard behind the
+  integrity check via pinned `_compute_hash` (header honesty note updated to
+  document why pinning is the only reachable route).
+- ➕ **P1-C** — `test_export_import_ui.py`: backend `ValueError` re-raised
+  verbatim by `export`/`apply`, and post-confirm apply failure mapped to the
+  "Import failed" dialog + ERROR `FlowResult`.
+- 📊 Verification from ROOT (double-scoped per audit gate):
+  `uv run python -m pytest src/tests -q --cov=src --cov=src/packaging
+  --cov-report=term-missing` → **304 passed, exit 0**;
+  `command_runner/__init__.py` **100 %**, `export_import.py` **100 %**,
+  `ui/export_import_ui.py` **100 %**, `visualization/dashboard.py` **100 %**,
+  `packaging/launcher.py` **98 %** (only the `if __name__ == "__main__"` exit
+  call remains), `TOTAL 3691 stmts / 37 miss / 99 %`. Every module this card
+  tests is ≥90 %; P0-A/P1-A/P1-B/P1-C gates all met.
+- ℹ️ Remaining audit items unchanged in status: P0-B is a cicd-owned CI job,
+  P2 items stay blocked on M2/M3/M6 implementation.
