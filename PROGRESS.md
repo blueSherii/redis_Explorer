@@ -1464,3 +1464,34 @@ no source touched outside `src/tests/`.
   tests is ≥90 %; P0-A/P1-A/P1-B/P1-C gates all met.
 - ℹ️ Remaining audit items unchanged in status: P0-B is a cicd-owned CI job,
   P2 items stay blocked on M2/M3/M6 implementation.
+
+## 2026-12-04 — Testing · MANIFEST §§1–4 cross-module integration tests (testing)
+
+**Task:** `Add integration and headless contract tests` (`t_ab34516e`)
+
+➕ New `src/tests/test_integration_contracts.py` (13 tests, deterministic,
+headless — no Tk root, no network, no Redis server). Card wording's "engine/
+physics/stage-YAML" vocabulary has no counterpart in this repo; the contract
+implemented is MANIFEST §§1–4 as mapped by `TEST_COVERAGE_GAPS.md`:
+
+- **Packaging seam (§2/§3.4/§4)** — launcher invoked as a real subprocess:
+  `--version` / `-V` stdout equals `redis_explorer <pyproject version>`, and
+  version resolution is CWD-independent (frozen-build invocation shape).
+- **Snapshot file as inter-module contract (§1 Export/Import, §3.1)** — the
+  file written through the flows stack passes the raw backend's validator and
+  pinned golden SHA-256 of the canonical data section; a backend-written
+  snapshot imports back through full registry dispatch with values verbatim.
+- **End-to-end journeys (§1)** — source store → export → target store via
+  `dispatch()`; provider disconnect/reconnect observed per call (bridge
+  contract); tampered snapshot rejected with error `FlowResult` and an
+  untouched target store; cancelled export/declined-confirm import leave no
+  file and no side effects.
+- **Command surface seam (§1 entry points)** — console `run_command` and
+  registry `dispatch` hit the same flow; unknown ids raise actionable
+  `KeyError` through both surfaces; a `force=True` re-install retargets an
+  already-built menu to the new provider without rebuilding (lazy-dispatch
+  contract).
+
+📊 Verification from ROOT: `uv run python -m pytest src/tests/ -q` →
+**317 passed, exit 0** (13 new; stable across repeated runs); no source
+touched outside `src/tests/`.
