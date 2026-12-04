@@ -1198,3 +1198,38 @@ Commits: `f5e6ce5` (dashboard + tests), this PROGRESS entry.
   (live-Redis integration, planned as `src/tests/test_monitoring.py`).
 
 Commits: test file + this PROGRESS entry.
+
+
+## 2026-12-04 — M7 · Live-Redis pytest fixtures for monitoring tests (@testing · t_99ed2160)
+
+- ✅ **`src/tests/test_monitoring.py` (new, 7 tests)** — reusable integration
+  fixtures driving the real `PubSubWidget`/`SlowLogWidget` against an
+  *ephemeral local* `redis-server` (the isolation option the card sanctions;
+  fakeredis is not a project dep and none was added). No production Redis, no
+  network at test time.
+- 🧱 **Fixture catalogue**: session-scoped `redis_test_server` (spawns
+  `redis-server --port <free>` on loopback with persistence off, PING-gated
+  readiness, TERM→KILL teardown — verified no stray processes after the run);
+  function-scoped `redis_conn`; `publish_message` publisher helper returning
+  real `PUBLISH` delivery counts; `monitoring_widgets` widget harness/factory
+  (pre-wired host/port, tight poll intervals, `wait_until_subscribed`
+  ack-gating to kill publish-before-subscribe races).
+- 🧹 **Deterministic cleanup**: autouse `_clean_ephemeral_state` flushes the
+  keyspace, resets `SLOWLOG`, and restores `slowlog-log-slower-than` after
+  *every* test on the shared session server; harness teardown stops every
+  created widget and asserts its worker thread actually died. A deliberately
+  dirtying test followed by a clean-state test proves the inter-test flush.
+- 🚀 **Smoke contract met**: connect (PING) → publish one minimal valid JSON
+  monitoring message → received through the live widget with intact UTF-8
+  round-trip and ISO-Z timestamp → explicit `stop()` (idempotent, thread dead,
+  server healthy). Bonus: a genuine slow command (CPU-bound Lua EVAL — this
+  Redis build has no `SLEEP`/`DEBUG`) is captured by the real slow-log widget.
+- ✅ **Verified from repo root**: `--collect-only -q` lists 7 tests;
+  `uv run python -m pytest src/tests/test_monitoring.py -q` → **7 passed**,
+  exit 0 (run twice back-to-back); full suite `uv run python -m pytest -q` →
+  **263 passed** (baseline 256), no skips/renames/deselects.
+  `uvx ruff@0.8.6 check --select E4,E7,E9,F` clean.
+- ℹ️ Fulfils the file reserved by `t_19338d35` for live-Redis integration;
+  board children `t_00d14c4b`/`t_2fb38ccc` gate on this card.
+
+Commits: test file + this PROGRESS entry.
