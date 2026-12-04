@@ -805,3 +805,26 @@ notes placeholders, and the test suite.
   strings hit a *second* module copy (no `__init__.py` under `src/tests`, dual import
   names) — patch `sys.modules[__name__]` instead. Both encoded in the new tests.
 - 🔗 Commits: `3e3c37d` (tests) + this PROGRESS entry; no product-code changes needed.
+
+## 2026-12-04 — M9 · Theme switching test-suite run: GREEN (testing · t_e4dac37f)
+
+**Task:** `Run M9 theme switching test suite` (`t_e4dac37f`, retry 3)
+
+Ran the full M9-relevant suite from ROOT (`/Users/sherif/lab/redis_Explorer`)
+against `main` @ `f755619`; no code changes needed, no tests skipped or deselected.
+
+- ✅ Full repository suite: `uv sync && uv run python -m pytest src/tests -q` →
+  **56 passed, exit 0**.
+- ✅ M9 theme/scene suites (unit + fixture/headless-contract + GUI toggle):
+  `uv run --no-sync python -m pytest src/tests/test_theme.py src/tests/test_theme_toggle_ui.py -v`
+  → **34 passed, exit 0** — 16 fixture/contract tests in `test_theme.py`
+  (palette/role agreement, `registered_roles` ordering, headless fallbacks for
+  `_build_tk_app`/`tk_root`/`app`, product-API probe) + 18 toggle-UI colour tests
+  in `test_theme_toggle_ui.py` on real offscreen Tkinter widgets (initial
+  light/dark state, per-role repaint root/panel/button/menu/label, foreground
+  swap, restore round trip, 2/3/6-toggle no-drift, stale-widget detection).
+- ✅ Collection verified: `uv run --no-sync python -m pytest --collect-only -q
+  src/tests/test_theme.py src/tests/test_theme_toggle_ui.py` → **34 tests collected**.
+- 🧾 Failures: **0** — nothing to escalate to @testing.
+- 🔧 Note: the blocked push from attempt 2 is resolved — remote `redis_Explorer`
+  now uses HTTPS and pushes authenticate fine.
