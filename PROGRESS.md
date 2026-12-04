@@ -1035,3 +1035,46 @@ supersedes the stale 2026-12-01 gate note above, which cited outdated counts).
 **Verdict: M8 Export/Import gate passed** — implementation (backend `74fd818`,
 UI + wiring `1da2e23..c620085`), tests (110 M8 / 160 total, cov 97%/98%) and
 documentation all verified green against live `main`.
+
+## 2026-12-04 — Pub/Sub monitor widget verified end-to-end + shutdown defects fixed (@data-visualization)
+
+**Task:** `t_0d80ce1e` — implement `src/visualization/pubsub_widget.py` (MANIFEST §§1–4, M7).
+
+The implementation was already on `main` (`cf81ac5` + importability fix `d65bba3`,
+`t_ab89e08f`); the previous run of this card blocked on an SSH push failure that is
+moot — the remote now serves HTTPS and pushes work. This run verified the widget
+against a **live Redis** end-to-end and fixed the two real defects it exposed:
+
+- 🔧 `stop()` could not reliably join its listener: the loop blocked in
+  `pubsub.listen()`, parked for up to `socket_timeout` (5s), so the 5s join
+  expired with the thread still alive (measured ~7s worst case vs. documented
+  "wait for the thread to exit"). Fix: bounded `get_message(timeout=poll_interval)`
+  polling + new `poll_interval` ctor arg (default 0.2s). Healthy-path stop: **0.16s**.
+- 🔧 Against an unreachable port, `stop()` still took ~4.6s: redis-py 8's built-in
+  connection retries (~3 attempts, ~6s) block inside `subscribe()` — the one loop
+  position stop() cannot preempt. Fix: interruptible backoff
+  (`_stop_event.wait(reconnect_delay)`), `socket_connect_timeout=2`, and
+  `retry=Retry(NoBackoff(), 0)` (the widget owns its reconnect loop). Dead-port stop: **0.00s**.
+- 🔧 Deprecated `datetime.utcnow()` (DeprecationWarning per message on Python 3.14)
+  → `datetime.now(timezone.utc)`; ISO-Z output format unchanged and now matches the
+  slowlog pattern fixed in `MANIFEST_CONTRACTS_M7.md`.
+
+Live end-to-end evidence (scratch harness, localhost:6379, repeated runs):
+message delivery with `{timestamp, channel, data}` schema incl. UTF-8 payload +
+`format_message` pattern; queue drain; dynamic subscribe/unsubscribe; **reconnect
+after server-side `CLIENT KILL ID`** — subscriptions preserved, post-reconnect
+publish delivered; dead-port: no crash, retry loop live, clean stop; start() <0.2s
+(non-blocking). All PASS on repeated runs.
+
+Commits: `0c08b19` (bounded-poll shutdown + tz timestamps), `66fb052`
+(dead-port stop + interruptible backoff), this PROGRESS entry.
+
+- ✅ Verified from repo root at landing: `uv run python -m pytest src/tests -q` →
+  **160 passed**, exit 0 (no skips/renames/deselects); headless import with
+  `-W error::DeprecationWarning` clean; CI-shape lint
+  `uvx ruff@0.8.6 check --select E4,E7,E9,F src/visualization/` → `All checks passed!`.
+- ℹ️ Coverage ≥90% for the widget inside `src/tests/` stays with the testing-owned
+  card `t_00d14c4b` (`test_monitoring.py`) per MANIFEST §6 directory ownership;
+  this harness lives in the card workspace, not `src/tests/`.
+
+Next up: `t_2bb998b1` (dashboard integration) — promoted by this card's completion.
