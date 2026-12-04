@@ -1,23 +1,45 @@
-# Release workflow for tag pushes (semantic version tags like v1.2.3)
-# Owner: cicd (t_8d0dee84)
-# Builds artifacts via PyInstaller, generates SHA256 checksums, and creates a GitHub Release.
+# Release pipeline for semantic-version tag pushes (v*).
+# Owner: cicd (t_dedc00b4). Build recipe proven green on hosted runners by
+# build-binaries.yml (t_8d0dee84): uv sync + PyInstaller on the packaging
+# team's spec, then a --version smoke check.
+#
+# Flow: 3-platform matrix builds -> per-asset SHA256 checksums -> ONE GitHub
+# Release per tag (publish job) carrying all binaries, per-file .sha256 files
+# and a consolidated SHA256SUMS.txt. Tags containing '-' (semver prereleases,
+# e.g. v1.1.0-rc1) are published as GitHub prereleases.
+# Release notes come from the merged CHANGELOG.md via
+# scripts/make_release_notes.py (t_43a92e79); tags without a CHANGELOG
+# section fall back to GitHub-generated notes instead of failing the release.
+#
+# Auth: uses only the built-in GITHUB_TOKEN (contents: write on the publish
+# job). No personal tokens are referenced or hardcoded.
 
 name: Release
 
 on:
   push:
     tags:
-      - 'v*'  # semantic version tags like v1.2.3
+      - "v*"
 
 permissions:
-  contents: write  # needed for creating releases and uploading assets
+  contents: read
 
 jobs:
-  release:
-    runs-on: ${{ matrix.os }}
+  build:
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: macos-latest
+            platform: macos
+          - os: windows-latest
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -26,41 +48,96 @@ jobs:
           python-version: "3.12"
 
       - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
 
       - name: Install dependencies
+        # pyinstaller is installed into the synced env (not pyproject/lock)
+        # per packaging handoff 9a0c4ba; `--no-sync` below keeps it from being
+        # pruned. Never cache: pip (no pip deps — breaks the cache POST).
         run: |
-          uv sync
+          uv sync --frozen
           uv pip install "pyinstaller>=6.15"
 
+      - name: Run tests before packaging
+        # Same gate as build-binaries.yml — never publish an untested build.
+        # `python -m pytest` keeps the repo root on sys.path for the suite's
+        # `from src... import` imports (project is not installed).
+        run: uv run --no-sync python -m pytest
+
       - name: Build executable with PyInstaller
-        run: |
-          uv run --no-sync pyinstaller --noconfirm src/packaging/pyinstaller.spec
+        run: uv run --no-sync pyinstaller --noconfirm src/packaging/pyinstaller.spec
 
-      - name: Compute SHA256 checksums (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          mkdir -p checksums
-          for f in dist/*; do sha256sum "$f" > "checksums/$(basename "$f").sha256"; done
+      - name: Smoke check --version
+        run: ./dist/redis_explorer${{ runner.os == 'Windows' && '.exe' || '' }} --version
 
-      - name: Compute SHA256 checksums (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
+      - name: Name artifact and checksum it
+        # git-bash on Windows runners provides sha256sum, so one shell here.
         run: |
-          New-Item -ItemType Directory -Force -Path checksums
-          Get-ChildItem -Path dist -File | ForEach-Object {
-            $hash = Get-FileHash -Algorithm SHA256 -Path $_.FullName
-            $out = "checksums/$($_.Name).sha256"
-            $hash.Hash > $out
-          }
+          set -euo pipefail
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          arch=$(printf '%s' "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+          name="redis_explorer-${GITHUB_REF_NAME}-${{ matrix.platform }}-${arch}${ext}"
+          cp "dist/redis_explorer${ext}" "$name"
+          sha256sum "$name" > "${name}.sha256"
+          cat "${name}.sha256"
 
-      - name: Create GitHub Release and upload assets
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-${{ matrix.platform }}
+          path: |
+            redis_explorer-${{ github.ref_name }}-${{ matrix.platform }}-*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all platform assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-assets-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Consolidated SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          cd release-assets
+          : > ../SHA256SUMS.txt
+          for f in redis_explorer-*; do
+            case "$f" in *.sha256) continue ;; esac
+            sha256sum "$f" >> ../SHA256SUMS.txt
+          done
+          cat ../SHA256SUMS.txt
+
+      - name: Release notes from CHANGELOG with generated-notes fallback
+        id: notes
+        run: |
+          if python3 scripts/make_release_notes.py --version "${GITHUB_REF_NAME}" -o NOTES.md; then
+            echo 'kind=changelog' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No CHANGELOG section for ${GITHUB_REF_NAME}; using GitHub-generated notes."
+            echo 'kind=fallback' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }} (${{ matrix.os }})
-          generate_release_notes: true
+          name: Redis Explorer ${{ github.ref_name }}
+          body_path: ${{ steps.notes.outputs.kind == 'changelog' && 'NOTES.md' || '' }}
+          generate_release_notes: ${{ steps.notes.outputs.kind != 'changelog' }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
           files: |
-            dist/*
-            checksums/*
+            release-assets/*
+            SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
