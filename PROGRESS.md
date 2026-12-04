@@ -543,3 +543,37 @@ credentials working — earlier "no creds" blockers on this card are resolved):
 - 🚫 **Card verdict: NOT green end-to-end** → t_5697d296 stays blocked
   (dependency) on t_c7433ef1; per card rules it completes only when the
   Chocolatey gate goes green and this pipeline table is re-confirmed.
+
+## 2026-12-04 — M11 · CI lint/test/coverage workflow made honest (cicd)
+
+**Task:** `Create GitHub Actions lint/test/coverage workflow` (`t_45e20b39`)
+
+- 🔎 Audit: prior `ci.yaml` was **fake-green** on two contract points —
+  `ruff check . || true` swallowed `Failed to spawn: ruff` (lint never ran),
+  and with no `--cov-report=xml` the coverage upload warned
+  "No files were found" every run (0 artifacts, jobs still green). Run
+  47245817848 log is the evidence.
+- ✅ Rewrote `.github/workflows/ci.yaml` (commit `bdf01ae`): separate **lint**
+  job running pinned `ruff@0.8.6 --select E4,E7,E9,F` as a hard gate (no
+  `|| true`); test matrix 3.11/3.12/3.13 now emits `--cov-report=xml` with
+  `if-no-files-found: error`, so artifacts are a hard requirement; deps cached
+  via `astral-sh/setup-uv@v4 enable-cache`; dropped no-op final step. Kept the
+  proven t_5cfd73af fixes (`uv sync --frozen`, `python -m pytest`).
+- 🧾 Baseline exclusions = owned debt, tracked on board:
+  `src/visualization/pubsub_widget.py` has a real **SyntaxError** (docstring
+  opened as `# """`; U+2011 in body → file cannot be imported) → t_ab89e08f
+  (@data-visualization); `chocolatey/build_nupkg.py:32` E731 → t_35d846fb
+  (@packaging). Coverage floor stays **85** during stabilization (measured
+  **89.31%**); MANIFEST M11's 90% restore is t_ab4b5ee4 (@testing) — misses
+  are only `src/command_runner/export_import.py` lines 62–131.
+- ▶️ Green hosted proof on main push: run **47248810574**
+  (https://github.com/blueSherii/redis_Explorer/actions/runs/47248810574) —
+  lint `All checks passed!`, 3× `Coverage XML written` + `Required test
+  coverage of 85% reached. Total coverage: 89.31%`, and 3 artifacts listed on
+  the run: `coverage-3.11`, `coverage-3.12`, `coverage-3.13`.
+- 🚨 Failure propagation proven by negative probe PR #2 (run 47249110912,
+  closed unmerged): injected F401 → lint job red (`ci_gate_probe.py:1:8:
+  F401`); raised floor to 95 → `ERROR: Coverage failure: total of 89 is less
+  than fail-under=95`. Both gates genuinely fail.
+- ✅ Local from root at landing: `actionlint .github/workflows/ci.yaml` exit 0;
+  ruff command exit 0 (`All checks!`); pytest gate exit 0 (7 passed, 89.31%).
