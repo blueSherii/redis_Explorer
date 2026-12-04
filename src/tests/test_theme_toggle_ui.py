@@ -34,16 +34,9 @@ _ROOT = pathlib.Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from src.tests.test_theme import (  # noqa: E402  (fixtures re-exported on purpose)
-    THEMES,
-    THEME_CYCLE,
-    FakeWidget,
-    app,  # noqa: F401  (pytest fixture)
-    theme_manager,  # noqa: F401  (pytest fixture)
-    tk_root,  # noqa: F401  (session-scoped fixture required by ``app``)
-    toggle_theme,  # noqa: F401  (pytest fixture)
-    widget_colors,  # noqa: F401  (pytest fixture)
-)
+# Shared fixtures (tk_root, app, theme_manager, toggle_theme, widget_colors)
+# are registered suite-wide by the top-level conftest via pytest_plugins.
+from src.tests.test_theme import THEMES, THEME_CYCLE, FakeWidget  # noqa: E402
 
 #: Representative widget roles from the fixture app's widget tree.
 ROLES = ("panel", "button", "menu", "label")
