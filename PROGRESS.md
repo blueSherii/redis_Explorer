@@ -1495,3 +1495,40 @@ implemented is MANIFEST §§1–4 as mapped by `TEST_COVERAGE_GAPS.md`:
 📊 Verification from ROOT: `uv run python -m pytest src/tests/ -q` →
 **317 passed, exit 0** (13 new; stable across repeated runs); no source
 touched outside `src/tests/`.
+
+## 2026-12-04 — CI · pytest-cov reporting & 90% gate finalized (cicd)
+
+**Task:** `Configure pytest-cov reporting and CI gate` (`t_1bddee3e`)
+
+Landed commit **70abc6b** on main (pushed to `redis_Explorer`):
+
+- **`.coveragerc` (new)** — `[run] omit = src/tests/*` so the coverage TOTAL
+  measures shipped source only (P0-B of `TEST_COVERAGE_GAPS.md`). Deviation
+  from the audit's literal spec: `fail_under` does NOT live in `.coveragerc` —
+  pytest-cov 7.1 reads `--cov-config` through its own option whitelist, warns
+  `Unrecognized option '[run] fail_under='` and silently ignores it (verified:
+  `fail_under=100` still exited 0). Threshold enforced by `--cov-fail-under=90`
+  on the CI command instead.
+- **`ci.yaml` test job** — gate command is now
+  `uv run python -m pytest src/tests -q --cov=src --cov=src/packaging
+  --cov-report=term-missing --cov-report=xml --cov-config=.coveragerc
+  --cov-fail-under=90` (explicit `--cov=src/packaging` scoping for
+  `launcher.py`, which has no `__init__.py`; audit P0-B).
+- **`ci.yaml` test job installs `redis-server`** — the live-Redis fixtures
+  (`2251f77`, t_99ed2160) spawn an ephemeral server and hard-fail without a
+  binary; GitHub ubuntu runner images no longer ship one. Hosted main had been
+  **red since 10:57Z** (runs 47320710624…47347172331: 13 fixture setup errors,
+  coverage dragged to 86% < gate — which incidentally proved the gate fails CI
+  for real). Fix is environment provisioning; no test skipped or deselected.
+
+📊 Hosted verification (run
+[47349630233](https://github.com/blueSherii/redis_Explorer/actions/runs/47349630233),
+`main@70abc6b`): lint ✓; test 3.11/3.12/3.13 all ✓ (`Setting up redis-server
+(5:8.0.5-1ubuntu0.1)`); coverage summary displayed — `TOTAL 828 45 95%`,
+`Required test coverage of 90% reached. Total coverage: 94.57%`, `306 passed,
+11 skipped` (headless Tkinter skips, pre-existing pattern); artifacts
+`coverage-3.11`, `coverage-3.12`, `coverage-3.13` uploaded.
+
+📊 Local gate check from ROOT: `317 passed`; source-only TOTAL **99.88%**
+(828 stmts / 1 miss); `--cov-fail-under=90` → exit 0; negative test at 99.95 →
+exit 1 with `ERROR: Coverage failure`. actionlint clean.

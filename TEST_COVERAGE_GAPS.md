@@ -79,13 +79,20 @@ the completion result.
         diagnostic, no traceback.
       - argparse failure paths (bad flags) → non-zero exit, usage on stderr.
       - Gate: `uv run python -m pytest src/tests/test_packaging_launcher.py -q --cov=src/packaging/launcher.py --cov-report=term-missing` → ≥90 % of 55 stmts (≤5 miss).
-- [ ] **P0-B coverage-gate hygiene** → add to CI test job (cicd owns
+- [x] **P0-B coverage-gate hygiene** → add to CI test job (cicd owns
       `.github/workflows/`; testing supplies the command):
       `uv run python -m pytest src/tests -q --cov=src --cov=src/packaging --cov-report=term-missing --cov-report=xml --cov-config=.coveragerc`
       with a new root `.coveragerc` containing `[run] omit = src/tests/*` and
       `fail_under = 90`. Rationale: removes the launcher blind spot (P0
       finding) and stops test files from inflating TOTAL. *(Owner: cicd —
       create linked child task; not a src change.)*
+      *(done 2026-12-04, `t_1bddee3e`, commit 70abc6b: command landed as
+      specified plus `--cov-fail-under=90`. `fail_under` could NOT live in
+      `.coveragerc` — pytest-cov 7.1 whitelists `--cov-config` options, warns
+      `Unrecognized option '[run] fail_under='` and ignores it (verified:
+      `fail_under = 100` still exited 0), so the threshold is a CLI flag.
+      Measured source-only TOTAL with this config: 99.88 % local /
+      94.57 % hosted, run 47349630233.)*
 
 ### P1 — polish residuals on implemented modules (small, parallel-safe)
 
