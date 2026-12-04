@@ -1078,3 +1078,52 @@ Commits: `0c08b19` (bounded-poll shutdown + tz timestamps), `66fb052`
   this harness lives in the card workspace, not `src/tests/`.
 
 Next up: `t_2bb998b1` (dashboard integration) — promoted by this card's completion.
+
+## 2026-12-04 — Slow-log viewer widget verified end-to-end + record-parsing defects fixed (@data-visualization)
+
+**Task:** `t_c58f016b` — implement `src/visualization/slowlog_widget.py` (MANIFEST §§1–4, M7).
+
+The implementation was already on `main` (`dd13353` + ASCII fix `d65bba3`); the previous
+run blocked on an SSH push failure that is moot — the remote serves HTTPS and pushes
+work. This run verified the widget against a **live Redis 8.10.3** end-to-end; that
+verification exposed three real defects, all fixed in `8ed84dd`:
+
+- 🔧 **Zero entries from a live server.** redis-py 8.2 parses `SLOWLOG GET` replies into
+  dicts (`id`/`start_time`/`duration`/`command`); the widget unpacked each record as a
+  4-tuple, every record raised, and *all* entries were skipped as "malformed". Fix:
+  `_normalize_record()` accepts both dict (modern redis-py) and 4-item sequence (legacy)
+  shapes; anything else is skipped per the M7 contract.
+- 🔧 **Wrong duration units.** Redis reports slow-log durations in **microseconds**; the
+  M7 schema specifies integer **milliseconds**. Values were passed through raw (a 21 ms
+  entry showed `duration=21062ms`). Fix: µs → int-ms conversion; `min_duration` filter
+  now matches the documented ms semantics.
+- 🔧 **`max_entries=0` requested zero entries.** The default value was passed through as
+  `SLOWLOG GET 0` → always-empty result, contradicting its docstring ("server default").
+  Fix: `0` maps to `None` (server default of 10).
+- 🔧 Command payloads arrive as one bytes blob (`b"EVAL …"`); now decoded UTF-8
+  (`errors='replace'`) and split into the contract's `list[str]`. Unexpected poll errors
+  no longer kill the poll thread (reconnect-on-error per contract), stop-event waits
+  replace `time.sleep` (prompt `stop()` — dead-port stop measured **<1s**), and the client
+  uses `socket_connect_timeout=2` + `Retry(NoBackoff(), 0)` mirroring PubSubWidget.
+
+Live end-to-end evidence (scratch harness, localhost:6379): 3 fabricated slow commands →
+3 entries with exact M7 schema (`id` int, ISO-Z `timestamp`, `duration` int ≥1 ms,
+`command` list[str]) + formatted-line pattern; dedupe (no re-delivery; new command
+delivered once); filters (`min_duration=10` + `command_contains='eval'` → only matches;
+non-matching substring → empty); mock client: malformed records skipped, legacy tuple +
+dict shapes normalized byte-exact incl. U+2011 payload; dead port: no crash, live retry
+loop, prompt stop; **reconnect after server-side `CLIENT KILL`** — entries flow again.
+11/11 PASS.
+
+Commits: `8ed84dd` (record normalization + units + max_entries fix), this PROGRESS entry
+(plus `MANIFEST_CONTRACTS_M7.md` wording synced to the dict/tuple shapes and µs→ms note).
+
+- ✅ Verified from repo root at landing: headless import with `-W error::DeprecationWarning`
+  clean; `uv run python -m pytest src/tests -q` → **160 passed**, exit 0 (no
+  skips/renames/deselects); CI-shape lint
+  `uvx ruff@0.8.6 check --select E4,E7,E9,F src/visualization/` → `All checks passed!`.
+- ℹ️ Coverage ≥90% for the widget inside `src/tests/` stays with the testing-owned card
+  `t_00d14c4b` (`test_monitoring.py`) per MANIFEST §6 directory ownership; the
+  verification harness lives in the card workspace, not `src/tests/`.
+
+Next up: `t_2bb998b1` (dashboard integration) and M7 root `t_b62eaf56` — released by this card's completion.
