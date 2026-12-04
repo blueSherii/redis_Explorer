@@ -1,0 +1,79 @@
+# Redis Cluster fixture (card t_512c9e98): 6 nodes = 3 masters + 3 replicas.
+#
+# Topology trick: all six redis-server processes share node0's network
+# namespace, so gossip between cluster buses runs over 127.0.0.1 while the
+# only published ports are node0's. Host clients (the pytest suite) reach
+# every node at 127.0.0.1:<NODEn_PORT>, and CLUSTER redirects (MOVED/ASK)
+# name exactly those host-reachable addresses — which is what makes live
+# redirect handling testable from the host without host networking.
+#
+# Ports come from the environment; the pytest fixture in
+# src/tests/test_topology.py injects probed-free ports per stack and may run
+# several stacks (per project name) concurrently. DOWN_AFTER_MS is lowered so
+# failover tests settle quickly. Image overridable via REDIS_CLUSTER_IMAGE.
+services:
+  node0:
+    image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
+    command: ["redis-server", "--port", "${NODE0_PORT}", "--cluster-enabled", "yes",
+              "--cluster-config-file", "nodes-0.conf", "--cluster-announce-ip", "127.0.0.1",
+              "--cluster-announce-port", "${NODE0_PORT}", "--cluster-announce-bus-port", "${NODE0_BUS_PORT}",
+              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
+    ports:
+      - "127.0.0.1:${NODE0_PORT}:${NODE0_PORT}"
+      - "127.0.0.1:${NODE1_PORT}:${NODE1_PORT}"
+      - "127.0.0.1:${NODE2_PORT}:${NODE2_PORT}"
+      - "127.0.0.1:${NODE3_PORT}:${NODE3_PORT}"
+      - "127.0.0.1:${NODE4_PORT}:${NODE4_PORT}"
+      - "127.0.0.1:${NODE5_PORT}:${NODE5_PORT}"
+      - "127.0.0.1:${NODE0_BUS_PORT}:${NODE0_BUS_PORT}"
+      - "127.0.0.1:${NODE1_BUS_PORT}:${NODE1_BUS_PORT}"
+      - "127.0.0.1:${NODE2_BUS_PORT}:${NODE2_BUS_PORT}"
+      - "127.0.0.1:${NODE3_BUS_PORT}:${NODE3_BUS_PORT}"
+      - "127.0.0.1:${NODE4_BUS_PORT}:${NODE4_BUS_PORT}"
+      - "127.0.0.1:${NODE5_BUS_PORT}:${NODE5_BUS_PORT}"
+  node1:
+    image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
+    network_mode: service:node0
+    depends_on: [node0]
+    command: ["redis-server", "--port", "${NODE1_PORT}", "--cluster-enabled", "yes",
+              "--cluster-config-file", "nodes-1.conf", "--cluster-announce-ip", "127.0.0.1",
+              "--cluster-announce-port", "${NODE1_PORT}", "--cluster-announce-bus-port", "${NODE1_BUS_PORT}",
+              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
+  node2:
+    image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
+    network_mode: service:node0
+    depends_on: [node0]
+    command: ["redis-server", "--port", "${NODE2_PORT}", "--cluster-enabled", "yes",
+              "--cluster-config-file", "nodes-2.conf", "--cluster-announce-ip", "127.0.0.1",
+              "--cluster-announce-port", "${NODE2_PORT}", "--cluster-announce-bus-port", "${NODE2_BUS_PORT}",
+              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
+  node3:
+    image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
+    network_mode: service:node0
+    depends_on: [node0]
+    command: ["redis-server", "--port", "${NODE3_PORT}", "--cluster-enabled", "yes",
+              "--cluster-config-file", "nodes-3.conf", "--cluster-announce-ip", "127.0.0.1",
+              "--cluster-announce-port", "${NODE3_PORT}", "--cluster-announce-bus-port", "${NODE3_BUS_PORT}",
+              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
+  node4:
+    image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
+    network_mode: service:node0
+    depends_on: [node0]
+    command: ["redis-server", "--port", "${NODE4_PORT}", "--cluster-enabled", "yes",
+              "--cluster-config-file", "nodes-4.conf", "--cluster-announce-ip", "127.0.0.1",
+              "--cluster-announce-port", "${NODE4_PORT}", "--cluster-announce-bus-port", "${NODE4_BUS_PORT}",
+              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
+  node5:
+    image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
+    network_mode: service:node0
+    depends_on: [node0]
+    command: ["redis-server", "--port", "${NODE5_PORT}", "--cluster-enabled", "yes",
+              "--cluster-config-file", "nodes-5.conf", "--cluster-announce-ip", "127.0.0.1",
+              "--cluster-announce-port", "${NODE5_PORT}", "--cluster-announce-bus-port", "${NODE5_BUS_PORT}",
+              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
