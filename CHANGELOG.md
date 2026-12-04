@@ -58,9 +58,6 @@ scoped by MANIFEST §§1–4 (goal & scope, architecture, agent interfaces, team
 - The release workflow uploads raw `dist/*` outputs whose asset names collide
   across the 3-OS matrix; a per-platform zip/rename step is required before
   checksum-pinned download URLs work.
-- `pyproject.toml` declares `license-files = ["LICENSE"]`, but the `LICENSE`
-  text file is not yet committed, so packaging builds from a clean checkout
-  will fail to resolve licence metadata.
 - Package version in `pyproject.toml` is still `0.1.0`; it must be bumped and
   tagged before release artifacts match this v1.0.0 entry.
 - Export/Import limitation: streams export metadata only (length, last-id);
