@@ -947,3 +947,23 @@ command-runner registry.
   src/tests/test_export_import.py` → 6 collected; `uv run python -m pytest src/tests
   -q` → **160 passed**, exit 0; `uvx ruff@0.8.6 check --select E4,E7,E9,F` clean.
   No tests renamed, moved, or deselected.
+
+
+## 2026-12-04 — M8 · Export/Import test run + coverage gate (testing · t_089270d0)
+
+**Task:** Run export/import tests and enforce coverage (t_089270d0, re-verification pass on current tip)
+
+- ✅ Full suite green from ROOT: `uv run python -m pytest src/tests -q` →
+  **160 passed**, exit 0. No tests renamed, moved, or deselected.
+- ✅ Deliverable confirmed collected: `uv run python -m pytest --collect-only -q
+  src/tests/test_export_import.py` → **6 tests collected**.
+- ✅ Coverage gate (≥90%) on the modules this card tests:
+  `uv run python -m pytest src/tests -q --cov=src.command_runner.export_import
+  --cov=src.command_runner.ui.export_import_ui --cov-report=term` →
+  `src/command_runner/export_import.py  65 stmts  2 miss  **97%**`;
+  `src/command_runner/ui/export_import_ui.py  197 stmts  4 miss  **98%**`.
+- ℹ️ Pitfall: with `tool.uv.package = false` and tests importing via the top-level
+  `src.` namespace (root `conftest.py` prepends ROOT to `sys.path`), coverage must be
+  scoped as `--cov=src.command_runner.export_import`; file-path or bare
+  `command_runner.…` forms yield "module was never imported".
+- No failures and no coverage gaps found — no src/ changes required by this card.
