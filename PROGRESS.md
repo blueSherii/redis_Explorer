@@ -498,3 +498,48 @@ hash-reproducible). Release publication + GUI runtime acceptance gated on blocke
   footer).
 - ✅ Suite green at landing: `uv run python -m pytest -q --cov=src
   --cov-fail-under=85` → 7 passed, coverage 89.31% (exit 0).
+
+## 2026-12-04 — M12 RC full-pipeline run: 4/5 gates green, Chocolatey gate still red on nuspec defect (cicd · t_5697d296)
+
+**Task:** Run the full CI pipeline for the M12 release candidate
+(`v1.0.0` → `03599ac`; `main` tip `ad23278`) and record results.
+
+Fresh evidence (all dispatched/observed 2026-12-04 ~01:30–02:45 CET, GitHub
+credentials working — earlier "no creds" blockers on this card are resolved):
+
+| Gate | Run | Ref | Result |
+|---|---|---|---|
+| CI (lint + pytest 3.11/3.12/3.13, coverage ≥85) | [47243496874](https://github.com/blueSherii/redis_Explorer/actions/runs/47243496874) | `main@ad23278` push | ✅ success (all 3 matrix jobs) |
+| Build binaries (linux/macos/windows) | [47244468015](https://github.com/blueSherii/redis_Explorer/actions/runs/47244468015) | `v1.0.0` tag (workflow_dispatch) | ✅ success |
+| Verify binaries | [47244476169](https://github.com/blueSherii/redis_Explorer/actions/runs/47244476169) | `main` (workflow_dispatch) | ✅ success |
+| Validate Chocolatey package | [47244472382](https://github.com/blueSherii/redis_Explorer/actions/runs/47244472382) | `main` (workflow_dispatch) | ❌ failure — see below |
+| Release (tag-triggered) | [47242212968](https://github.com/blueSherii/redis_Explorer/actions/runs/47242212968) | `v1.0.0` | ⚠️ cancelled by design (delayed tag-push race; release published & verified untouched — t_43a92e79) |
+
+- 🐛 **Only real failure — Chocolatey gate:** canonical `choco pack`
+  (Chocolatey v2.7.5, windows-x64 job of run 47244472382) exits 1:
+  `The element 'metadata' in namespace 'http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd' has invalid child element 'releaseNotesUrl' … This validation error occurred in a 'releaseNotesUrl' element.`
+  This is the **known, already-routed** nuspec defect (root cause + fix in
+  t_5cfd73af comments); fix card **t_c7433ef1** (@packaging) is on the board
+  (`ready`) — drop `releaseNotesUrl` from `chocolatey/generate_nuspec.py`
+  TEMPLATE and regenerate. `chocolatey/**` is packaging-owned; per MANIFEST §6
+  cicd did not touch it. Fresh re-dispatch on current `main` confirms the fix
+  has **not landed yet**; the workflow auto-triggers on `chocolatey/**`, so a
+  green run will appear the moment it does.
+- 🧾 Deliverable artifacts — built by hosted runners from clean checkouts of
+  tag `v1.0.0` (run 47244468015), sha256 computed after downloading the CI
+  artifacts (`gh run download 47244468015`):
+  - `redis_explorer-macos-ARM64/redis_explorer` — `3a911c155017816b2b8f3bad937d0f4b49485ebc0eeb6e07ff1d9a2b47f67c3f`
+  - `redis_explorer-linux-X64/redis_explorer` — `8db0128c46130394e00bf64d3049e86b4e421383fc02c5c9d21c1358d101a9f3`
+  - `redis_explorer-windows-X64/redis_explorer.exe` — `8b4269c04d53d50acaecf3d88b05dae9448a295355d6e5a7e60d6ec345d0e602`
+- ▶️ Run proof (this host, macOS arm64, against the downloaded CI artifact):
+  `./redis_explorer --version` → `redis_explorer 0.1.0` (exit 0; matches
+  `pyproject.toml project.version=0.1.0`).
+- ✅ Local suite re-run from root at landing: `uv run python -m pytest -q
+  --cov=src --cov-fail-under=85` → 7 passed, coverage 89.31% (exit 0).
+- ℹ️ Test-suite note for the M12 "unit/integration/GUI" wording: the pipeline's
+  test gate is the unified pytest suite (`src/tests`: placeholder +
+  export/import + theme; no marker-split integration/GUI suites exist to wire
+  dedicated jobs against — re-flagged @testing on the card).
+- 🚫 **Card verdict: NOT green end-to-end** → t_5697d296 stays blocked
+  (dependency) on t_c7433ef1; per card rules it completes only when the
+  Chocolatey gate goes green and this pipeline table is re-confirmed.
