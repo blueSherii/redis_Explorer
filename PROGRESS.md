@@ -1404,3 +1404,27 @@ draft + `t_0201bdb8` screenshots).
 
 M7 documentation integration complete: chapter + screenshots landed,
 build and links green from ROOT.
+
+## 2026-12-04 — Testing · MANIFEST §§1–4 coverage gap audit (testing)
+
+**Task:** `Audit MANIFEST Sections 1-4 test gaps` (`t_a8869de0`)
+
+- ✅ Full contract→test map produced in **`TEST_COVERAGE_GAPS.md`** (root):
+  every §1 in-scope item mapped to owning dir, implementation status, and
+  existing tests; audit run from ROOT at `main`.
+- 📊 Measured baseline: `uv run python -m pytest src/tests -q --cov=src
+  --cov-report=term-missing` → **278 passed, TOTAL 99 %**, exit 0. All
+  implemented non-test modules ≥96 %; monitoring widgets 100 %.
+- ⚠️ Key findings: (1) `--cov=src` silently omits `src/packaging/launcher.py`
+  (no `__init__.py`) — it is at **0 %** and invisible to the default report;
+  gate command in the audit double-scopes coverage. (2) `src/connection/` and
+  `src/key_browser/` (§2 layout, M2/M3) have **no implementation**, so their
+  test gaps are specs blocked on core-development, not writable now — pre-
+  authorized specs included for day-one authoring. (3) M9 theme tests pass
+  against a simulated API; must re-anchor when the product theme API lands.
+- 📋 Deliverable: prioritized checklist P0 (launcher tests + CI coverage-gate
+  hygiene), P1 (residual-line polish on dashboard/command_runner/export UI),
+  P2 (blocked specs for connection/key_browser/theme/Cluster), each with
+  target test file and exact pytest-cov gate — ready for parallel authoring.
+- ℹ️ No source changes (audit card): this commit adds only
+  `TEST_COVERAGE_GAPS.md` + this PROGRESS entry.
