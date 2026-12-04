@@ -828,3 +828,27 @@ against `main` @ `f755619`; no code changes needed, no tests skipped or deselect
 - 🧾 Failures: **0** — nothing to escalate to @testing.
 - 🔧 Note: the blocked push from attempt 2 is resolved — remote `redis_Explorer`
   now uses HTTPS and pushes authenticate fine.
+
+## 2026-12-04 — M8 · JSON export/import backend (`t_b237036e`, retry 3)
+
+**Task:** `Implement JSON export/import backend for keys/values` (t_b237036e)
+
+Backend landed on `main` as `74fd818 Add JSON export/import backend`
+(`src/command_runner/export_import.py`); the two earlier blocked attempts
+(scratch-only work, then an SSH push failure) are superseded — remote is now
+HTTPS and this retry's verification runs from ROOT.
+
+- ✅ Public API present and headless-safe: `export_selected_keys(keys, path,
+  get_value_callable=...)`, `import_snapshot(path)`, `validate_snapshot(data)`;
+  probe asserts `tkinter` never enters `sys.modules` on import.
+- ✅ Snapshot format: `version` + `metadata` (`exported_at`, SHA‑256 `hash`
+  over canonical sorted-key JSON of `data`) + `data`; deterministic output
+  (`sort_keys=True`).
+- ✅ Functional acceptance probe from ROOT against the committed module:
+  export 4 mixed-type keys → file written; import → identical data restored;
+  tampered payload → `ValueError: … integrity check failed`; missing file and
+  malformed JSON → distinct actionable `ValueError`s, no state touched.
+- ✅ Error paths covered by `src/tests/test_export_import_errors.py` (156 lines)
+  and round-trip suite in `src/tests/test_export_import.py`.
+- ✅ `uv run python -m pytest src/tests -q` → **56 passed, exit 0**. No tests
+  skipped, renamed, or deselected.
