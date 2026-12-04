@@ -1695,3 +1695,34 @@ consolidated verdict.
 
 **M7 monitoring gate: PASSED** — all tests green and docs build succeeds with
 the monitoring chapter present. No follow-ups for @testing.
+
+## 2026-12-04 — M6 · Topology support landed (core-development, `t_da2c18d6`)
+
+**Task:** extend the connection layer with Standalone / Redis Cluster /
+Sentinel topologies — node discovery, master resolution, fail-over handling,
+TLS and ACL auth — behind a typed, UI- and test-friendly config model.
+
+- **New:** `src/connection/topology.py` (+ package `__init__.py`, 17 public
+  exports). `ConnectionConfig` loads the audited M2 flat profile contract
+  (`t_21dc7592`) unchanged — `topology` defaults to `standalone`; optional
+  nested `cluster` / `sentinel` sections extend it. TLS maps to redis-py
+  `ssl*` kwargs, ACL username/password forwarded only when set.
+- **Discovery:** `parse_cluster_nodes()` (tolerant `CLUSTER NODES` parser,
+  master/replica/fail flags, slots, handshake lines skipped) +
+  `ClusterTopology` views; manager caches the node table (`refresh=True`
+  refetches).
+- **Sentinel:** per-Sentinel rotation until one answers
+  (`MasterResolutionError` when the quorum is dark), pinned view reused for
+  `master_for()`, master endpoint cached.
+- **Fail-over:** `handle_failure()` / `execute_with_failover(op, retries=2)` —
+  re-resolves via Sentinel, rebuilds sockets, emits typed `FailoverEvent`s to
+  an optional callback; non-connection errors propagate untouched.
+- **Headless by construction:** redis imported lazily; all three client kinds
+  injectable (unit tests run with fakes — no server, no Tk).
+- **Tests:** `src/tests/test_topology.py` — 49 cases (config/legacy contract,
+  TLS/ACL mapping, discovery parsing incl. bytes + junk lines, Sentinel
+  rotation, failover follow/rebuild/exhaust). Full suite from ROOT:
+  `uv run python -m pytest src/tests -q` → **366 passed**, exit **0**
+  (baseline 317). Headless import check exit **0**.
+- No new dependencies (`redis>=5.0` already declared); nothing renamed,
+  moved or deselected.
