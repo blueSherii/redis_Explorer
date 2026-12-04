@@ -11,7 +11,7 @@ Typical usage::
 
     from src.visualization.slowlog_widget import SlowLogWidget
     widget = SlowLogWidget(host="localhost", port=6379, poll_interval=2.0)
-    widget.set_filter(min_duration=5_000)   # only entries >5 ms
+    widget.set_filter(min_duration=5_000)   # only entries >= 5 ms
     widget.start()
     # In the UI loop …
     for line in widget.get_formatted_entries():
@@ -21,24 +21,37 @@ Typical usage::
 The implementation mirrors ``src.visualization.pubsub_widget.PubSubWidget``
 in structure but uses the Redis ``slowlog_get`` API. Entries are represented
 as ``dict`` objects with the keys ``id``, ``timestamp`` (ISO-8601 UTC),
-``duration`` (int ms) and ``command`` (list of strings). Filtering works on
-``duration`` and on a substring match against the rendered command string.
+``duration`` (int milliseconds) and ``command`` (list of strings).
+
+Record shapes: redis-py's response type for ``SLOWLOG GET`` has varied across
+releases. Modern redis-py (>= 8) returns dicts whose ``command`` field is a
+single bytes/str blob and whose ``duration`` is reported in **microseconds**;
+older releases returned ``(id, timestamp, duration, cmd_parts)`` sequences. The
+widget normalizes both shapes into the schema above (duration converted to
+milliseconds, command arguments decoded to UTF-8 strings). Records that cannot
+be normalized are skipped; connection errors trigger reconnect logic and never
+propagate to the UI thread.
 """
 
 from __future__ import annotations
 
 import threading
-import time
 import queue
 from datetime import datetime, timezone
-from typing import List, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 try:
     import redis  # type: ignore
+    from redis.backoff import NoBackoff
+    from redis.retry import Retry
 except ImportError as e:  # pragma: no cover
     raise ImportError(
         "redis-py is required for SlowLogWidget. Install with 'pip install redis'."
     ) from e
+
+#: Redis reports slow-log durations in microseconds; the M7 contract exposes
+#: integer milliseconds.
+_US_PER_MS = 1000
 
 
 class SlowLogWidget:
@@ -51,10 +64,11 @@ class SlowLogWidget:
     port: int, optional
         Redis server port (default 6379).
     poll_interval: float, optional
-        Seconds between successive ``SLOWLOG GET`` calls (default 2.0).
+        Seconds between successive ``SLOWLOG GET`` calls (default 2.0). Also
+        bounds the shutdown latency of :meth:`stop` (waits are interruptible).
     max_entries: int, optional
-        Maximum number of entries to request per poll – Redis defaults to 10.
-        ``0`` means use the server default.
+        Maximum number of entries to request per poll. ``0`` (the default)
+        uses the server default (10 most recent entries).
     """
 
     def __init__(
@@ -90,7 +104,12 @@ class SlowLogWidget:
         self._thread.start()
 
     def stop(self) -> None:
-        """Signal the thread to stop and wait for cleanup."""
+        """Signal the thread to stop and wait for cleanup.
+
+        The polling loop re-checks the stop event through interruptible
+        waits, so shutdown completes promptly regardless of
+        ``poll_interval``.
+        """
         self._stop_event.set()
         if self._thread:
             self._thread.join(timeout=5)
@@ -143,53 +162,133 @@ class SlowLogWidget:
     # Internal helpers
     # ---------------------------------------------------------------------
     def _run(self) -> None:
-        """Background loop – fetch, filter, enqueue, sleep."""
+        """Background loop – fetch, normalize, filter, enqueue, sleep."""
         while not self._stop_event.is_set():
             try:
                 self._ensure_connection()
-                raw = self._client.slowlog_get(self.max_entries)  # type: ignore[attr-defined]
-                for rec in raw:
-                    try:
-                        eid, ts_sec, dur, cmd = rec
-                    except Exception:
-                        continue
+                count = self.max_entries if self.max_entries > 0 else None
+                raw = self._client.slowlog_get(count)  # type: ignore[union-attr]
+                poll_max: Optional[int] = None
+                for rec in raw or []:
+                    entry = self._normalize_record(rec)
+                    if entry is None:
+                        continue  # malformed record – skipped per M7 contract
+                    eid = entry["id"]
+                    if poll_max is None or eid > poll_max:
+                        poll_max = eid
                     if self._last_seen_id is not None and eid <= self._last_seen_id:
-                        break
-                    if self._min_duration is not None and dur < self._min_duration:
+                        continue  # already delivered by an earlier poll
+                    if self._min_duration is not None and entry["duration"] < self._min_duration:
                         continue
-                    cmd_str = " ".join(map(str, cmd))
+                    cmd_str = " ".join(entry["command"])
                     if self._command_substr and self._command_substr not in cmd_str.lower():
                         continue
-                    entry = {
-                        "id": eid,
-                        "timestamp": datetime.fromtimestamp(ts_sec, tz=timezone.utc)
-                            .isoformat()
-                            .replace("+00:00", "Z"),
-                        "duration": dur,
-                        "command": list(map(str, cmd)),
-                    }
                     self._msg_queue.put(entry)
-                if raw:
-                    self._last_seen_id = max(eid for eid, *_ in raw)
-            except (redis.ConnectionError, redis.TimeoutError):  # pragma: no cover
+                if poll_max is not None:
+                    # Advance past every well-formed id seen – filtered-out
+                    # entries are dropped, never re-considered later.
+                    if self._last_seen_id is None or poll_max > self._last_seen_id:
+                        self._last_seen_id = poll_max
+            except (redis.ConnectionError, redis.TimeoutError):
                 self._close_client()
-                time.sleep(self.poll_interval)
+                self._stop_event.wait(self.poll_interval)
                 continue
-            except Exception:  # pragma: no cover
+            except Exception:
+                # Never propagate to the UI thread; the M7 contract requires
+                # reconnect-on-error, so keep polling after backing off.
                 self._close_client()
-                break
-            time.sleep(self.poll_interval)
+                self._stop_event.wait(self.poll_interval)
+                continue
+            self._stop_event.wait(self.poll_interval)
         self._close_client()
+
+    def _normalize_record(self, rec: Any) -> Optional[Dict]:
+        """Coerce one raw ``SLOWLOG GET`` record into the M7 entry schema.
+
+        Handles both shapes produced by redis-py in the wild: dicts (modern
+        redis-py parses the reply; keys ``id``/``start_time``/``duration``/
+        ``command``, or capitalized legacy variants) and 4-item sequences
+        ``(id, timestamp, duration_us, cmd_parts)``. Duration is converted
+        from microseconds to integer milliseconds; command payloads are
+        decoded to a list of UTF-8 strings.
+
+        Returns ``None`` if the record cannot be unpacked (malformed – the
+        caller skips it).
+        """
+        try:
+            if isinstance(rec, dict):
+                eid = rec.get("id", rec.get("Id"))
+                ts_sec = rec.get("start_time", rec.get("Timestamp"))
+                duration_us = rec.get("duration", rec.get("Duration"))
+                cmd = rec.get("command", rec.get("Command"))
+            elif isinstance(rec, (list, tuple)) and len(rec) == 4:
+                eid, ts_sec, duration_us, cmd = rec
+            else:
+                return None
+            entry = {
+                "id": self._to_int(eid),
+                "timestamp": datetime.fromtimestamp(
+                    self._to_int(ts_sec), tz=timezone.utc
+                )
+                .isoformat()
+                .replace("+00:00", "Z"),
+                "duration": int(round(self._to_int(duration_us) / _US_PER_MS)),
+                "command": self._decode_command(cmd),
+            }
+        except Exception:
+            return None
+        return entry
+
+    @staticmethod
+    def _to_int(value: Any) -> int:
+        """Int-coerce ints, numeric strings, or bytes-encoded numbers."""
+        if isinstance(value, (bytes, bytearray)):
+            value = bytes(value).decode("utf-8", errors="replace")
+        return int(value)
+
+    @staticmethod
+    def _decode_command(cmd: Any) -> List[str]:
+        """Normalize the command payload to a list of decoded strings.
+
+        Modern redis-py returns the rendered command as one bytes/str blob;
+        older shapes pass a list of argument parts. Blob payloads are split
+        on whitespace.
+        """
+        if cmd is None:
+            return []
+        if isinstance(cmd, (bytes, bytearray)):
+            return bytes(cmd).decode("utf-8", errors="replace").split()
+        if isinstance(cmd, str):
+            return cmd.split()
+        if isinstance(cmd, (list, tuple)):
+            return [
+                bytes(part).decode("utf-8", errors="replace")
+                if isinstance(part, (bytes, bytearray))
+                else str(part)
+                for part in cmd
+            ]
+        return [str(cmd)]
 
     def _ensure_connection(self) -> None:
         if self._client:
             return
-        self._client = redis.Redis(host=self.host, port=self.port, socket_timeout=5)
+        # Short connect timeout + no built-in retry: this widget owns its own
+        # reconnect/backoff loop, so redis-py's internal retries (which stop()
+        # cannot preempt) stay disabled. Mirrors PubSubWidget.
+        self._client = redis.Redis(
+            host=self.host,
+            port=self.port,
+            socket_timeout=5,
+            socket_connect_timeout=2,
+            retry=Retry(NoBackoff(), 0),
+        )
 
     def _close_client(self) -> None:
         if self._client:
             try:
                 self._client.close()
+            except Exception:
+                pass
             finally:
                 self._client = None
 
