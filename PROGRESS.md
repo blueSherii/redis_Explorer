@@ -1578,3 +1578,47 @@ packaging" step hits the same runner-missing-`redis-server` root cause that
 `70abc6b` fixed only in `ci.yaml`. Environment provisioning, not a contract
 regression; ticketed for the workflow owner (cicd) as kanban card
 `t_0a23e1ff`, which promotes when this card completes.
+
+## 2026-12-04 — CI · build-binaries: per-OS redis-server provisioning, all 3 OS green (cicd)
+
+**Task:** `ci(build-binaries): provision redis-server on all 3 OS for pre-packaging test run` (`t_0a23e1ff`)
+
+**Fix commit:** `adf8143` on main. `Build binaries` was red on ubuntu/macos/
+windows since 10:57Z (e.g. run 47350337642 at `main@114b119`): the live-Redis
+fixtures (`2251f77`) hard-fail without a `redis-server` binary and runner
+images no longer ship one — `70abc6b` fixed only `ci.yaml`. Provisioning added
+before the pytest step; environment-only, zero tests skipped or deselected.
+
+- **ubuntu-latest** — same `apt-get install redis-server` line as ci.yaml.
+- **macos-latest** — `brew install redis`; binary resolves to
+  `/opt/homebrew/bin/redis-server` (PATH), confirmed in probe log.
+- **windows-latest** — `choco install memurai-developer` (Memurai Developer
+  4.1.8, Redis-7-class) with the fixtures pointed at
+  `C:\Program Files\Memurai\memurai.exe` via `REDIS_SERVER_BIN`. Two pitfalls
+  established empirically on hosted runners (probe run
+  [47356058968](https://github.com/blueSherii/redis_Explorer/actions/runs/47356058968)),
+  recorded in the workflow comments so nobody re-litigates them: the choco id
+  `memurai-develop` does not exist, and choco `redis-64` v3.1.0 is now *just a
+  wrapper that installs memurai-developer* — the old 3.0.504 binaries are gone
+  from community feed, so verifying against redis-3.x is moot; no choco path
+  to such a server remains.
+
+📊 Decision probe (run
+[47357869847](https://github.com/blueSherii/redis_Explorer/actions/runs/47357869847),
+throwaway branch, identical provisioning): linux ✓; macos ✓
+(`which redis-server: /opt/homebrew/bin/redis-server`, `317 passed in 10.64s`);
+windows ✓ (`REDIS_SERVER_BIN=C:\Program Files\Memurai\memurai.exe`,
+**317 passed in 14.42s**) — the fixture's CONFIG SET/SLOWLOG/EVAL/pubsub usage
+passes unmodified against Memurai with redis-py 8.2.0.
+
+📊 Verification on main (run
+[47359972867](https://github.com/blueSherii/redis_Explorer/actions/runs/47359972867)):
+all 3 matrix jobs ✓ — evidence lines + artifact count recorded below.
+
+Verified log lines: ubuntu `which redis-server: /usr/bin/redis-server` →
+`306 passed, 11 skipped` (pre-existing headless-Tkinter skip pattern, same as
+ci.yaml); macos `/opt/homebrew/bin/redis-server` → `317 passed in 11.70s`;
+windows `REDIS_SERVER_BIN=C:\Program Files\Memurai\memurai.exe` →
+`317 passed in 12.97s`. Artifacts: 3/3 uploaded
+(`redis_explorer-linux-X64`, `redis_explorer-macos-ARM64`,
+`redis_explorer-windows-X64`).
