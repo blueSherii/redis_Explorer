@@ -53,15 +53,14 @@ jobs:
       # `python -m pytest` (not bare pytest): the suite imports via
       # `from src... import ...`, which needs the repo root on sys.path —
       # the project itself is not installed ([tool.uv] package = false).
-      # Gate floor 85 during stabilization: measured coverage is 89.31%;
-      # MANIFEST §5 M11 target is 90 — restore via t_ab4b5ee4 (tests for
-      # src/command_runner/export_import.py misses). No test skipped or
-      # deselected to reach this number.
+      # Gate floor 90 per MANIFEST §5 M11 (raised from the 85 stabilization
+      # floor via t_ab4b5ee4: error-path tests for export_import.py brought
+      # measured coverage to 98.7%). No test skipped or deselected.
       - name: Run tests with coverage gate
         run: >
           uv run python -m pytest -q
           --cov=src --cov-report=term-missing --cov-report=xml
-          --cov-fail-under=85
+          --cov-fail-under=90
 
       # if-no-files-found:error makes the artifact a hard requirement —
       # "uploads visible in the run summary" is part of this workflow's contract.

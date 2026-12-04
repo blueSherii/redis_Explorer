@@ -602,3 +602,28 @@ credentials working — earlier "no creds" blockers on this card are resolved):
   `.github/workflows/ci.yaml` can be removed now (owned by cicd — commented on
   the card). Only the `chocolatey/build_nupkg.py` exclusion (t_35d846fb) remains.
 
+## 2026-12-04 — coverage gate raised to 90%: export_import.py error paths covered (testing · t_ab4b5ee4)
+
+**Task:** `t_ab4b5ee4` — close the MANIFEST §5 M11 gap (89.31% measured vs 90%
+target, all of it in `src/command_runner/export_import.py`) and raise the CI
+floor from the 85 stabilization level to 90.
+
+- 🧪 New suite `src/tests/test_export_import_errors.py` (16 tests) covering the
+  failure branches of the export/import API: missing `get_value_callable`,
+  getter exception wrapping, non-serialisable value rejection (export); all six
+  structural checks of `validate_snapshot` (non-dict, wrong version, bad
+  metadata / exported_at / hash, non-dict data) plus a clean-snapshot control;
+  `import_snapshot` missing-file and malformed-JSON paths.
+- 📈 Measured coverage after the change: **98.70%** (227/230 stmts), 23 passed.
+  `export_import.py` itself: 65 stmts, 2 miss → 97%. The remaining two lines
+  (116–117) are a defensive loop branch that is unreachable in practice — the
+  hash computation on line 110 serialises the same `data` first and would raise
+  before the loop can. Documented in the test module docstring; **not**
+  suppressed via pragma, and nothing skipped/deselected anywhere.
+- 🔧 `.github/workflows/ci.yaml`: `--cov-fail-under=85` → `90` (+ comment).
+- ✅ Verified locally with CI-exact commands: `uv run python -m pytest -q
+  --cov=src --cov-report=term-missing --cov-report=xml --cov-fail-under=90` →
+  `Required test coverage of 90% reached. Total coverage: 98.70%`;
+  `uvx ruff@0.8.6 check --select E4,E7,E9,F` (CI excludes) → clean;
+  `actionlint ci.yaml` → exit 0.
+
