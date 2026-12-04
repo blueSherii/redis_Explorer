@@ -642,3 +642,32 @@ in the CI ruff gate.
   `.github/workflows/ci.yaml` can now be removed (owned by cicd — commented on
   the card). This was the last entry in the lint debt baseline.
 
+
+## 2026-12-04 — tag-push release workflow proven end-to-end (cicd · t_dedc00b4)
+
+**Task:** `t_dedc00b4` — `.github/workflows/release.yaml` for tag pushes (`v*`).
+Previous attempts were blocked on a nonexistent SSH-credential problem (pushes
+work over the gh HTTPS token); no hosted Release run had ever succeeded.
+
+- 🔧 Rewrote `release.yaml`: 3-platform matrix (Linux/macOS/Windows) reusing the
+  proven `build-binaries.yml` recipe (`uv sync --frozen` + PyInstaller on
+  `src/packaging/pyinstaller.spec` + pytest gate + `--version` smoke check), then a
+  single `publish` job merges platform assets into **one GitHub Release per tag**
+  (the old matrix-published version raced and renamed the release per OS).
+- 🧾 Checksums: per-asset `<file>.sha256` plus consolidated `SHA256SUMS.txt`.
+  Assets named `redis_explorer-<tag>-<platform>-<arch>[.exe]`.
+- 📝 Release body from merged `CHANGELOG.md` via `scripts/make_release_notes.py`;
+  tags without a CHANGELOG section (e.g. RCs) fall back to GitHub-generated notes
+  instead of failing. Tags containing `-` publish as prereleases (`make_latest` off).
+- 🔐 Auth: built-in `GITHUB_TOKEN` only (`contents: write` scoped to the publish
+  job); no personal tokens referenced or hardcoded.
+- ✅ Hosted proof (test tag `v1.0.1-rc.test`, since deleted): run
+  [47256013853](https://github.com/blueSherii/redis_Explorer/actions/runs/47256013853)
+  → all 4 jobs success (macOS build was cancelled in a runner-queue hiccup;
+  `gh run rerun --failed` cleared it). Release published prerelease=true with 7
+  assets; downloaded all and `sha256sum -c SHA256SUMS.txt` → OK ×3, matching the
+  GitHub-served asset digests; ran the downloaded macos-arm64 binary:
+  `redis_explorer 0.1.0` exit=0. `actionlint release.yaml` → exit 0.
+- ⚠️ Known gap (not cicd-owned): tag version vs `pyproject.toml` `version = "0.1.0"`
+  are not reconciled — the frozen binary reports 0.1.0 under a v1.x tag. Needs a
+  version-bump convention before the next real release (project-lead/core-dev).
