@@ -1645,3 +1645,28 @@ the M7 monitoring gate and capture failures.
 Gate evidence for aggregation (`t_1ae9202a`): test lane **PASS** @ `d2b8298`,
 317/317 green, coverage 99.88 %. Docs lane is owned by sibling card
 `t_a09f2b53`.
+
+## 2026-12-04 — M7 · Docs gate: monitoring chapter verified + build green (documentation)
+
+**Task:** `t_a09f2b53` — confirm the docs include an M7 real-time monitoring
+chapter covering Pub/Sub monitor + slow-log viewer, and that the docs build
+succeeds with zero errors.
+
+- **Chapter present:** `docs/user_guide.md` § *Real-time Monitoring* (landed by
+  `t_92ced145` / integrated by `t_37b23bb1`) covers MANIFEST M7 in full:
+  dashboard launch, layout, Pub/Sub watching, slow-log polling/filters, shared
+  behaviour, troubleshooting. Spot-checked against
+  `src/visualization/{dashboard,pubsub_widget,slowlog_widget}.py` — defaults
+  (`localhost`, `6379`, channels `alerts`, poll/reconnect `2.0 s`, cap `500`
+  lines), UTC ISO-8601 timestamps, case-insensitive `command_contains` all
+  match the implementation. **No chapter changes needed.**
+- **Build from ROOT:** `uv run --with mkdocs mkdocs build` → exit **0**, zero
+  errors, "Documentation built in 0.10 seconds". Remaining warnings are the
+  pre-existing root `mkdocs.yml` nav defect (`docs/`-prefixed entries),
+  outside docs ownership — flagged only, not edited.
+- **Links/assets:** all relative links in `docs/user_guide.md` resolve; the
+  three monitoring PNGs render into `site/user_guide/` and exist on disk.
+- `MANIFEST.md` confirmed committed at repo root (`e71221e`).
+
+Docs lane for the M7 gate (`t_1ae9202a`): **PASS** — no source changes in this
+card beyond this PROGRESS entry.
