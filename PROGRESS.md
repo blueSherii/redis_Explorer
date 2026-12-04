@@ -464,3 +464,32 @@ hash-reproducible). Release publication + GUI runtime acceptance gated on blocke
 - **Verdict: APPROVED for merge** (after stale-issue removal), conditional on
   the open release gates already listed in Known Issues (version bump + tag,
   per-platform zip/rename, GUI entry point — tracked separately).
+
+## 2026-12-04 — GitHub Release v1.0.0 published from merged CHANGELOG (cicd · t_43a92e79)
+
+**Task:** Make the reviewed CHANGELOG entry available in the GitHub Release for v1.0.0.
+
+- ✨ **GitHub Release v1.0.0 is live**:
+  <https://github.com/blueSherii/redis_Explorer/releases/tag/v1.0.0>
+  (tag `v1.0.0` → `03599ac` on `main`, published, not draft/prerelease).
+- 📝 Release body is the merged `CHANGELOG.md` `[v1.0.0] - 2026-12-02` section
+  **verbatim**, wrapped by `scripts/make_release_notes.py` (new, landed this card)
+  with a header and a footer linking
+  [`CHANGELOG.md`](https://github.com/blueSherii/redis_Explorer/blob/main/CHANGELOG.md)
+  as source of truth — verified HTTP 200. Verified body == generator output ==
+  CHANGELOG section by diff (programmatic, from root).
+- 🧾 Deliverable: `v1.0.0-release-notes.md` generated from a clean clone of
+  `main`; sha256 `dd7dfd738ef5b7b530e2cd013b4859d24989e2d9191524581e4736f853745ba9`
+  (reproducible byte-for-byte from any clean checkout via
+  `python3 scripts/make_release_notes.py`).
+- ⚙️ Tag window handled without the broken release path: `release.yaml` was
+  disabled only while the tag+release were created and re-enabled immediately
+  after (all 5 workflows confirmed `active`). Rationale: its
+  `generate_release_notes: true` would overwrite curated notes, its matrix
+  assets collide by name (Known Issue), and binaries build from version
+  `0.1.0` / exit rc=3 (t_26aa883e) — publishing them would contradict the
+  reviewer-approved Known Issues. Confirmed no Release-workflow run fired for
+  `v1.0.0`; the release intentionally carries **0 assets** until the zip/rename,
+  version-bump and GUI-entry gates land (stated in the release footer).
+- ✅ Suite green at landing: `uv run python -m pytest -q --cov=src
+  --cov-fail-under=85` → 7 passed, coverage 89.31% (exit 0).
