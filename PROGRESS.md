@@ -1127,3 +1127,37 @@ Commits: `8ed84dd` (record normalization + units + max_entries fix), this PROGRE
   verification harness lives in the card workspace, not `src/tests/`.
 
 Next up: `t_2bb998b1` (dashboard integration) and M7 root `t_b62eaf56` — released by this card's completion.
+
+## 2026-12-04 — M7 · Server dashboard integrates monitoring widgets (@data-visualization · t_2bb998b1)
+
+- ✅ **`src/visualization/dashboard.py` (new)** lands the "Server Dashboard Elements"
+  integration from `MANIFEST_CONTRACTS_M7.md`: `ServerDashboard` composes
+  `PubSubWidget.render_into` + `SlowLogWidget.render_into` in one windowed view;
+  `DashboardController` (pure Python, importable headless) owns the shared state.
+- ✅ **Lifecycle**: Start/Stop button drives both widgets over one host/port —
+  `start()` is idempotent, partial-start failures roll back (no orphan threads),
+  `stop()` joins both workers; changing host/port while running rebuilds the widget
+  pair before starting. Widgets accept injection (`pubsub=`/`slowlog=`) for tests.
+- ✅ **Live updates without threading violations**: per M7's "update Tk widgets from
+  callbacks on background threads is not safe", worker queues are drained only by
+  `refresh()` — the view polls it via `master.after` every `refresh_ms` (default 50 ms),
+  appends formatted lines, and trims each pane to `max_lines`. A single widget error
+  sets `last_error`/status and never propagates to the UI thread or kills the other feed.
+- ✅ **Shared state + filters**: dynamic `subscribe`/`unsubscribe` reach a *live* Pub/Sub
+  feed; min-duration and command-substring filters apply live to the running slow-log
+  widget (case-insensitive) and to replayed entries. Close (`WM_DELETE`) stops widgets,
+  unschedules the poll, destroys panes.
+- 🛡️ **Headless-safe**: tkinter import guarded exactly like
+  `command_runner/ui/export_import_ui.py` (`TK_AVAILABLE`); importing the module needs no
+  display. Layout uses classic `tk.PanedWindow` — Tk 9 removed `ttk.Panedwindow
+  .paneconfigure`/`-weights` (attempt-2 review item re-checked here on Tk 9.0).
+- ✅ **Tests**: +41 in `src/tests/test_dashboard.py` → **201 passed** from repo root
+  (baseline 160; no skips, renames, or deselects). Coverage `--cov-fail-under=90`:
+  **TOTAL 97.83%** — dashboard **95%**, pubsub_widget **93%**, slowlog_widget **93%**
+  (scripted-fake loop tests now cover both widgets' normalize/reconnect/error paths;
+  live-Redis integration stays with testing-owned `t_00d14c4b`/`t_19338d35`).
+  Simulated display-less CI (`tkinter.Tk` raising): gate still passes at **91.87%**.
+  Lint `uvx ruff@0.8.6 check --select E4,E7,E9,F` clean.
+
+Commits: `f5e6ce5` (dashboard + tests), this PROGRESS entry.
+
