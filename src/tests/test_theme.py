@@ -30,6 +30,9 @@ reference implementation.
 
 from __future__ import annotations
 
+import sys
+import types
+
 import pytest
 
 # --------------------------------------------------------------------------
@@ -381,3 +384,95 @@ def test_fake_widget_mimics_tk_configure_cget():
     widget.configure(bg="#654321", fg="#abcdef")
     assert (widget.cget("bg"), widget.cget("fg")) == ("#654321", "#abcdef")
     assert widget.cget("nope") == ""
+
+
+# --------------------------------------------------------------------------
+# Targeted coverage: registry edge cases, headless fallback, product binding
+# --------------------------------------------------------------------------
+
+def test_registered_roles_lists_roles_in_registration_order():
+    """``registered_roles`` reflects exactly the roles registered, in order."""
+    manager = ThemeManager()
+    assert manager.registered_roles == ()
+    manager.register(FakeWidget("panel"), "panel")
+    manager.register(FakeWidget("label"), "label")
+    manager.register(FakeWidget("button"), "button")
+    assert manager.registered_roles == ("panel", "label", "button")
+
+
+def test_apply_skips_roles_without_a_palette_colour():
+    """``apply()`` leaves widgets of unknown roles untouched, ignores their colour."""
+    manager = ThemeManager()
+    known = FakeWidget("panel")
+    unknown = FakeWidget("toolbar", bg="#010101")
+    manager.register(known, "panel")
+    manager.register(unknown, "toolbar")  # role absent from every palette
+    manager.set_theme("dark")
+    manager.apply()
+    assert known.cget("bg").lower() == THEMES["dark"]["panel"]
+    assert unknown.cget("bg") == "#010101", "role without palette colour must not repaint"
+
+
+def test_fake_app_provides_root_and_role_widgets():
+    """The headless ``FakeApp`` stand-in mirrors the real fixture's shape."""
+    fake = FakeApp()
+    assert isinstance(fake.root, FakeWidget)
+    assert set(fake.widgets) == {"panel", "button", "menu", "label"}
+    for widget in fake.widgets.values():
+        assert widget.cget("bg"), "stand-in widgets expose readable colours"
+
+
+def test_build_tk_app_returns_none_when_display_is_unavailable(monkeypatch):
+    """``_build_tk_app`` swallows any Tk failure and signals headless via ``None``."""
+
+    class _Boom:
+        def __getattr__(self, name):  # any attribute access blows up
+            raise RuntimeError("no display")
+
+    monkeypatch.setitem(sys.modules, "tkinter", _Boom())
+    assert _build_tk_app() is None
+
+
+def test_tk_root_fixture_falls_back_headless(monkeypatch):
+    """With no buildable Tk app the session fixture yields ``None`` (fallback mode)."""
+    # Patch this module's own namespace: depending on import style pytest may
+    # hold a second copy of the module under ``src.tests.test_theme``.
+    monkeypatch.setattr(sys.modules[__name__], "_build_tk_app", lambda: None)
+    results = list(tk_root.__wrapped__())
+    assert results == [None]
+
+
+def test_app_fixture_uses_fake_app_without_display():
+    """The ``app`` fixture degrades to ``FakeApp`` when ``tk_root`` is ``None``."""
+
+    class _Request:
+        def __init__(self):
+            self.finalizers = []
+
+        def addfinalizer(self, fn):  # pragma: no cover - not exercised headless
+            self.finalizers.append(fn)
+
+    request = _Request()
+    handle = app.__wrapped__(None, request)
+    assert isinstance(handle.root, FakeWidget)
+    assert set(handle.widgets) == {"panel", "button", "menu", "label"}
+    assert request.finalizers == [], "no Tk teardown needed in headless mode"
+
+
+def test_product_theme_api_prefers_injected_product_module(monkeypatch):
+    """If the product tree ships a ``ThemeManager``, the fixture binds to it."""
+
+    class ProductThemeManager(ThemeManager):
+        pass
+
+    package = types.ModuleType("src.key_browser")
+    module = types.ModuleType("src.key_browser.theme")
+    module.ThemeManager = ProductThemeManager
+    monkeypatch.setitem(sys.modules, "src.key_browser", package)
+    monkeypatch.setitem(sys.modules, "src.key_browser.theme", module)
+    assert _product_theme_api() is ProductThemeManager
+
+
+def test_product_theme_api_returns_none_by_default():
+    """With no product theme modules present the probe returns ``None``."""
+    assert _product_theme_api() is None
