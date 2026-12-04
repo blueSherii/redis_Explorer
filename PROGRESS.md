@@ -1329,3 +1329,41 @@ Commits: test extension + this PROGRESS entry.
 - 🔗 **SHA**: chapter commit on branch `docs/t_92ced145-monitoring`,
   fast-forwarded to main; this entry lands in the immediate follow-up
   commit of the same push.
+
+## 2026-12-04 — M7 · Monitoring widget screenshots captured (@data-visualization · t_0201bdb8)
+
+- 🖼️ **Three real screenshots landed** under `docs/assets/`, replacing
+  the 1×1 placeholder with a live capture: `monitoring-dashboard.png`
+  (full window, running state), `monitoring-pubsub.png` (Pub/Sub pane
+  close-up), `monitoring-slow-log.png` (slow-log pane close-up).
+  Captions in `docs/user_guide.md` updated; the replace-me note is
+  gone.
+- 🎬 **Capture method**: ran the actual `ServerDashboard` Tk UI
+  (tkinter 9.0) against a dedicated `redis-server` on :6399
+  (`slowlog-log-slower-than 1` ms, `--enable-debug-command local`;
+  user's :6379 untouched). Monitoring started through the real
+  **Start** button handler; content is genuine live data — Pub/Sub
+  traffic on `alerts`/`audit` and server-recorded slow-log entries
+  (`DEBUG SLEEP`, `EVAL` busy loops); a `min duration (ms)` filter was
+  applied mid-session for the slow-log crop. Screen regions grabbed
+  with PIL `ImageGrab` (same-process window-server connection;
+  `screencapture(1)` was unavailable in this session context).
+- 🧹 **Post-processing** (dashboard shot only): trimmed a ~3 px dark
+  wallpaper/shadow fringe and rounded the corners onto a white mat.
+  Pixel content of the window itself untouched.
+- ✅ **QA**: vision inspection confirmed title bar intact, both panes
+  populated, status bar `running`, text crisp at documentation width
+  (1000×808 / 994×190 / 994×533 px), zero desktop bleed at edges
+  (edge-pixel variance check: pane crops uniform). No secrets — only
+  `localhost:6399` and synthetic alert/audit payloads.
+- ℹ️ **No charts screenshot**: MANIFEST §1 also scopes Matplotlib data
+  visualisation, but no chart widget exists in `src/` (repo-wide grep
+  finds `matplotlib` only in the packaging spec) — nothing to capture;
+  `monitoring-charts.png` deliberately not produced.
+- ✅ **Verification from ROOT**: `uv run --with mkdocs mkdocs build` →
+  "Documentation built in 0.10 seconds", exit 0 (only the pre-existing
+  `nav` docs/-prefix warnings owned by a sibling card); all three image
+  links resolve to files under `site/assets/`; `npx -y
+  markdownlint-cli2 docs/user_guide.md` → 0 issues; full suite
+  `uv run python -m pytest src/tests -q` → **278 passed**, exit 0, no
+  skips.

@@ -165,8 +165,8 @@ uv run python -m src.visualization.dashboard
 ```
 
 ![Monitoring dashboard](assets/monitoring-dashboard.png)
-*Placeholder image — replace with a screenshot of the dashboard
-window.*
+*The server dashboard running against a live Redis instance: the
+Pub/Sub monitor above, the slow-log viewer below.*
 
 The window is arranged as follows:
 
@@ -206,6 +206,10 @@ Each published message appears as one line in the Pub/Sub pane:
   about two seconds and keeps your subscriptions. Messages published
   while disconnected are not replayed.
 
+![Pub/Sub messages pane](assets/monitoring-pubsub.png)
+*The Pub/Sub pane watching the `alerts` and `audit` channels on a
+live instance.*
+
 #### Browsing the slow log
 
 The slow-log pane polls `SLOWLOG GET` on the connected instance every
@@ -217,6 +221,10 @@ appears exactly once:
 ```text
 [2026-12-04T09:30:02Z] id=42 duration=15ms CMD: GET key
 ```
+
+![Slow log pane](assets/monitoring-slow-log.png)
+*The slow-log viewer mid-session: initial server entries plus newly
+recorded ones, each appearing exactly once.*
 
 To narrow the view, fill in the filter fields and click
 **Apply filters**:
