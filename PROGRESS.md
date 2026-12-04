@@ -894,3 +894,39 @@ command-runner registry.
   --cov=src --cov-fail-under=90` → **104 passed**, coverage **98.78%**; same
   suite under simulated Tk-less interpreter → 103 passed + 1 capability-skip,
   95.78%. ruff gate clean. No tests renamed, moved, or deselected.
+
+## 2026-12-04 — M8 · Export/import round-trip & integrity test suite (testing · t_d684d363)
+
+**Task:** `Add export/import round-trip and integrity tests` (t_d684d363)
+
+- ➕ `src/tests/test_export_import_roundtrip.py` (54 tests): contract-grade
+  verification of the M8 snapshot format that recomputes the SHA-256 digest
+  **independently** in-test (canonical JSON = sorted keys, no whitespace,
+  over `data` only), so a weakened or replaced integrity computation cannot
+  agree with itself and turns the suite red.
+- ✅ Round-trip fidelity: per-value + full mixed-type battery (nested
+  containers, bool/int/None/unicode/empty values) asserting exact *type*
+  preservation (`True` must not drift to `1`); selection-order independence;
+  duplicate entries harmless; 500-key set round-trips.
+- ✅ Empty-selection contract pinned at both ends: export refuses `[]` with
+  no file written; a well-formed empty-`data` snapshot imports to `{}`.
+- ✅ Rejection battery: 10 malformed-JSON payloads (garbage, truncated,
+  non-object JSON), 12 missing/mistyped version/metadata/data field
+  mutations, and tampering on values/keys/digest — every one raises a
+  specific `ValueError` before any data is returned; rejected files are left
+  byte-identical and the module stays stateless for the next import.
+- ✅ UI smoke: named `export_keys`/`import_keys` commands reach their
+  dialogs in order through the registry (live keys shown, cancel = no side
+  effects); where Tk can open a window, `TkDialogHost.select_keys` pops the
+  real ☐/☑ checklist and cancellation returns `None`; headless runs assert
+  the documented clean-`TclError` fallback (same convention as M9 suite).
+- 🧪 Mutation-tested (acceptance criterion "tests fail if integrity checks
+  are removed or weakened"): three mutants of `export_import.py` — hash
+  comparison removed, SHA-256 downgraded to MD5, canonical form unsorted —
+  all produced RED suites (7/4/1 failures respectively); source restored
+  byte-identically after the probe.
+- ✅ Verification from ROOT: `uv run python -m pytest -q --cov=src
+  --cov-report=term-missing --cov-fail-under=90` → **158 passed**, coverage
+  **98.67%**; `uvx ruff@0.8.6 check --select E4,E7,E9,F .` clean. No tests
+  renamed, moved, or deselected.
+
