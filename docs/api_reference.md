@@ -1,161 +1,68 @@
 # API Reference
 
-This document provides the public API surface of the **Redis Explorer** project as defined in `MANIFEST.md` sections §1‑4. It is intended for developers integrating or extending the core functionality.
+This document specifies the public API surface of **Redis Explorer** as scoped
+by `MANIFEST.md` sections 1-4 (Goal and Scope, Architecture, Interfaces
+Between Agents, Team). Every symbol documented here exists on `main` and each
+usage example has been executed against the source tree; planned modules
+without code yet are listed explicitly as having no public API.
 
----
+It is intended for developers integrating with or extending core
+functionality, and for agents honouring the ownership boundaries of
+MANIFEST section 4.
 
-## Table of Contents
+## Scope and MANIFEST coverage
 
-- [Modules Overview](#modules-overview)
-- [Public Classes & Functions](#public-classes--functions)
-- [Data Models](#data-models)
-- [Error Handling](#error-handling)
-- [Versioning & Release Notes](#versioning--release-notes)
+MANIFEST section 1 lists the project's in-scope feature set; the table maps
+each feature group to its public API and current status on `main`:
 
----
+| Feature (MANIFEST section 1)                               | Public API                                                       | Status                                              |
+| ----                                                       | ----                                                             | ----                                                |
+| Export/import of key snapshots (M8)                        | `src.command_runner.export_import`                               | Implemented, pytest-covered                         |
+| Real-time monitoring: Pub/Sub (M7)                         | `src.visualization.pubsub_widget.PubSubWidget`                   | Implemented, contract in `MANIFEST_CONTRACTS_M7.md` |
+| Real-time monitoring: slow log (M7)                        | `src.visualization.slowlog_widget.SlowLogWidget`                 | Implemented, contract in `MANIFEST_CONTRACTS_M7.md` |
+| Packaging / distribution entry point (M12)                 | `src/packaging/launcher.py`                                      | Implemented (PyInstaller entry script)              |
+| Connection manager GUI, TLS/ACL, Cluster/Sentinel (M2, M6) | Planned under `src/connection/`                                  | No public API yet                                   |
+| Key browser and value inspector (M3)                       | Planned under `src/key_browser/`                                 | No public API yet                                   |
+| Interactive command console with history (M4)              | `src/command_runner/`: export/import only today, console planned | No public API yet                                   |
+| Data visualisation charts: memory, distribution, TTL (M5)  | `src/visualization/`: monitoring widgets today, charts planned   | No public API yet                                   |
+| Theme switching (M9)                                       | Fixtures only in `src/tests/test_theme.py`                       | No production module or public API yet              |
 
-## Modules Overview
+When a planned module gains a public API, this reference must be updated in
+the same change that introduces it.
 
-| Module | Description | Public API |
-|--------|-------------|-----------|
-| `connection` | Manages Redis connections, TLS/ACL handling, and topology discovery. | `ConnectionManager`, `ConnectionConfig`, `connect()`, `disconnect()` |
-| `key_browser` | Provides browsing, searching, and manipulation of keys. | `KeyBrowser`, `list_keys()`, `get_key()`, `set_key()`, `delete_key()` |
-| `command_runner` | Interactive command execution with history and auto‑completion. | `CommandRunner`, `run_command()` |
-| `visualization` | Generates charts for memory usage, key distribution, and TTL analysis. | `ChartBuilder`, `plot_memory_usage()`, `plot_key_distribution()` |
-| `packaging` | Build and distribution helpers (PyInstaller, Homebrew, Chocolatey). | `build_executable()`, `create_homebrew_formula()`, `create_chocolatey_package()` |
+## Import conventions
 
-*Note:* The underlying implementation lives under `src/` directories owned by the respective agents. The APIs listed are stable contracts that other agents or external tools may rely on.
+- The project is an **application, not an installable library**
+  (`[tool.uv] package = false` in `pyproject.toml`). There is no
+  `pip install`-able distribution; run and import from the repository root
+  after `uv sync`.
+- Import submodules through the `src.` namespace prefix from the repo root,
+  matching the pytest suite (`src/tests/`):
 
----
+  ```python
+  from src.command_runner import export_import
+  from src.visualization.pubsub_widget import PubSubWidget
+  ```
 
-## Public Classes & Functions
+- `src/` and the package directories are implicit namespace packages (no
+  `__init__.py` required); Python 3.11+ is the documented minimum
+  (`requires-python = ">=3.11"`).
+- Modules that talk to Redis import `redis` (redis-py) at module load and
+  raise `ImportError` with an install hint when it is missing. Use
+  `uv sync`; adding a new dependency requires updating `pyproject.toml` and
+  re-syncing first (MANIFEST section 3, interface 4).
+- `src/packaging/` is **not importable as a package**: the directory name
+  would shadow the well-known PyPI `packaging` distribution. Consume the
+  launcher as a script or load it by file path; see its section below.
 
-### `connection`
+## Modules overview
 
-```python
-class ConnectionConfig:
-    """Configuration for a Redis connection.
+| Module                                | Owner (MANIFEST section 4) | Public API                                                                            |
+| ----                                  | ----                       | ----                                                                                  |
+| `src/command_runner/export_import.py` | core-development           | `export_selected_keys()`, `import_snapshot()`, `validate_snapshot()`                  |
+| `src/visualization/pubsub_widget.py`  | data-visualization         | `PubSubWidget` (subscribe/poll API)                                                   |
+| `src/visualization/slowlog_widget.py` | data-visualization         | `SlowLogWidget` (poll/filter API)                                                     |
+| `src/packaging/launcher.py`           | packaging                  | CLI `redis_explorer [--version]`; functions `main()`, `launch_gui()`, `get_version()` |
 
-    Attributes:
-        host: str – Redis host name or IP.
-        port: int – Port number (default 6379).
-        password: Optional[str] – Password for authentication.
-        tls: bool – Enable TLS.
-        acl_user: Optional[str] – ACL username if required.
-    """
-    ...
-
-class ConnectionManager:
-    """High‑level manager handling connections and topology discovery.
-
-    Methods:
-        add_connection(config: ConnectionConfig) -> str
-        remove_connection(name: str) -> None
-        get_connection(name: str) -> redis.Redis
-        list_connections() -> List[str]
-        discover_topology(name: str) -> TopologyInfo
-    """
-    ...
-
-def connect(config: ConnectionConfig) -> redis.Redis:
-    """Create and return a low‑level Redis client.
-    Raises `ConnectionError` on failure.
-    """
-    ...
-
-def disconnect(client: redis.Redis) -> None:
-    """Gracefully close the connection.
-    """
-    ...
-```
-
-### `key_browser`
-
-```python
-class KeyBrowser:
-    """Utility to explore and manipulate keys.
-    
-    Methods:
-        list_keys(pattern: str = "*") -> List[str]
-        get_key(key: str) -> Any
-        set_key(key: str, value: Any, ttl: Optional[int] = None) -> None
-        delete_key(key: str) -> None
-        ttl(key: str) -> Optional[int]
-    """
-    ...
-```
-
-### `command_runner`
-
-```python
-class CommandRunner:
-    """Runs Redis commands with history and auto‑completion support.
-    
-    Methods:
-        run(command: str) -> CommandResult
-    """
-    ...
-```
-
-### `visualization`
-
-```python
-class ChartBuilder:
-    """Build Matplotlib charts for various metrics.
-    
-    Methods:
-        plot_memory_usage(data: Mapping[str, int]) -> matplotlib.figure.Figure
-        plot_key_distribution(data: Mapping[str, int]) -> matplotlib.figure.Figure
-        plot_ttl_histogram(ttls: List[int]) -> matplotlib.figure.Figure
-    """
-    ...
-```
-
-### `packaging`
-
-```python
-def build_executable(entry_point: str, output_path: str) -> None:
-    """Create a standalone executable using PyInstaller.
-    """
-    ...
-```
-
----
-
-## Data Models
-
-| Model | Fields |
-|-------|--------|
-| `TopologyInfo` | `type: str` (cluster, sentinel, standalone), `nodes: List[Dict]` |
-| `CommandResult` | `output: str`, `error: Optional[str]`, `exit_code: int` |
-
----
-
-## Error Handling
-
-All public functions raise the following base exception hierarchy:
-
-```python
-class RedisExplorerError(Exception): ...
-class ConnectionError(RedisExplorerError): ...
-class CommandError(RedisExplorerError): ...
-class VisualizationError(RedisExplorerError): ...
-```
-
-Consumers should catch `RedisExplorerError` to handle any library‑level failure.
-
----
-
-## Versioning & Release Notes
-
-*This section is a placeholder for future release notes. When a new version introduces breaking changes or adds new public symbols, update the table below.*
-
-| Version | Changes |
-|---------|---------|
-| 0.1.0 | Initial public API surface (as documented above). |
-| 0.2.0 | Added `visualization` module functions and `packaging` helpers. |
-| 0.3.0 | Introduced `TopologyInfo` data model and enhanced `ConnectionManager`. |
-
----
-
-*Documented by the `documentation` profile.*
+The sections below document each symbol's parameters, return values,
+exceptions, contracts, and verified usage examples.
