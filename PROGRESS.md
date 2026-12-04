@@ -1726,3 +1726,36 @@ TLS and ACL auth — behind a typed, UI- and test-friendly config model.
   (baseline 317). Headless import check exit **0**.
 - No new dependencies (`redis>=5.0` already declared); nothing renamed,
   moved or deselected.
+
+## 2026-12-04 — UI · Topology selector landed (core-development, `t_6f1160b5`)
+
+**Task:** add a Redis topology selector to the connection UI — choose
+Standalone / Cluster / Sentinel with the relevant fields (nodes, Sentinel
+service name, TLS, ACL username, password), wired to the M6 connection
+manager API, with the selection visibly made before connecting.
+
+- **New:** `src/ui/` package + `src/ui/topology_selector.py`.
+  `TopologySelectorController` (pure Python) owns the form state and
+  assembles the exact flat profile dict `ConnectionConfig.from_dict` consumes
+  — single source of truth for validation, no second rulebook; empty optional
+  fields collapse to `None`, TLS file paths drop when TLS is off (audited M2
+  contract), endpoint text (`"a:1, b:2"`, newlines) parsed leniently.
+- **Wiring:** `controller.create_manager(...)` returns a live
+  `TopologyConnectionManager` for the selected topology with all three client
+  factories injectable; Sentinel master resolution, cluster seeding and TLS/ACL
+  kwargs flow through unchanged.
+- **View:** `TopologySelectorFrame` (Tk) puts the Standalone/Cluster/Sentinel
+  radio group in row 0 — above every field and the Connect button — so the
+  chosen topology is always explicit *before* connecting; switching radios
+  swaps only the topology panel while name/credentials/TLS persist. Invalid
+  forms show the validation message inline and never connect.
+  `ConnectionDialog` modal wrapper + `python -m src.ui.topology_selector`.
+- **Headless by construction:** guarded `tkinter` import (`TK_AVAILABLE`), no
+  mainloop at import; module + controller usable on Tk-less interpreters.
+- **Tests:** `src/tests/test_topology_selector.py` — 38 cases (controller
+  everywhere: profile/validation/factory wiring with fakes; Tk view on the
+  shared offscreen root: selector visible pre-connect, panel switching,
+  persistence, inline errors, TLS gating). Full suite from ROOT:
+  `uv run python -m pytest src/tests -q` → **404 passed**, exit **0**
+  (baseline 366). Headless import check exit **0**.
+- No new dependencies; nothing renamed, moved or deselected.
