@@ -1805,3 +1805,26 @@ connectable, failover exercised, TLS/ACL options accepted.
   **422 passed**, exit **0** (baseline 404). Target file 18/18 green twice in
   a row; failover pair 5× consecutive green.
 - No new dependencies; nothing renamed, moved or deselected.
+
+## 2026-12-04 — M6 · Topology integration test plan landed (testing, t_76b8a4e7)
+
+**Task:** `Define topology integration test plan` (`t_76b8a4e7`, MANIFEST §§1–4).
+
+- ➕ **`src/tests/TOPOLOGY_TEST_PLAN.md`** — the deliverable: 11-scenario matrix
+  (cluster discovery, slot mapping, MOVED/ASK, reconnect, Sentinel master
+  discovery, failover auto+planned, TLS/ACL auth, timeouts, graceful
+  shutdown, GUI e2e) mapped 1:1 onto the two test layers — hermetic unit
+  `test_topology.py` (49 tests, factory-seam fakes) + live
+  `test_topology_integration.py` (18 tests, ephemeral loopback Redis 8.12 /
+  Sentinel / openssl processes). Supersedes the Docker-compose-only draft
+  from attempt 1: process fixtures are primary here (no Docker daemon; see
+  the blocked attempt on t_512c9e98), containers documented as an additive
+  CI fallback only. One open gap recorded honestly: the ASK/reshard live
+  case stays tracked on child card t_512c9e98.
+- ➕ Docstring pointer in `test_topology.py` → plan file (owned dir only;
+  no production code touched).
+- ✅ **Verified from ROOT:** `uv run python -m pytest src/tests -q` →
+  **422 passed**, exit **0** (43 s). Coverage on the module this card tests:
+  `src/connection/topology.py` **95%** (450 stmts, 23 miss) across the two
+  topology files — above the ≥90% bar.
+- No new dependencies; nothing renamed, moved or deselected.
