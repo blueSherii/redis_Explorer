@@ -864,3 +864,65 @@ def test_slowlog_context_manager_runs_one_poll(monkeypatch):
     assert widget._thread is None or not widget._thread.is_alive()
     assert widget._client is None  # closed by stop()
     assert clients[0].calls == [None]  # max_entries=0 -> server default
+
+
+# ---------------------------------------------------------------------------
+# Residual coverage (t_eb3afde7, audit item P1-A): owned-root window wiring,
+# the running-tick reschedule branch, and the module-level ``main()`` entry.
+# ---------------------------------------------------------------------------
+
+
+def test_headless_running_tick_paints_and_reschedules():
+    view, ctrl, ps, sl = make_headless_view()
+    view._on_start_stop()  # start: one after() scheduled
+    assert view.root.after_calls == 1
+
+    ps.pending = ["tick-msg"]
+    view._tick()  # running branch: tick_once() then _schedule()
+    assert view.pubsub_text.lines == ["tick-msg"]  # tick_once() executed
+    assert view._after_id is not None  # rescheduled for the next tick
+    assert view.root.after_calls == 2
+
+
+def test_owned_root_binds_close_protocol_and_destroys(tk_root):
+    if tk_root is None:  # pragma: no cover - headless CI
+        pytest.skip("no display available for Tk widgets")
+    import tkinter as tk
+
+    ctrl, ps, sl = make_controller()
+    view = dashboard.ServerDashboard(controller=ctrl, refresh_ms=50)
+    try:
+        assert view._owns_root is True  # master defaulted to tk.Tk()
+        # WM_DELETE_WINDOW handler is bound to the owned root (init tail).
+        # Tcl reports the registered command; its name embeds on_close across
+        # Tk builds ("onevent..." or "<id>on_close" observed).
+        assert "on_close" in view.root.protocol("WM_DELETE_WINDOW")
+
+        view.on_close()
+        with pytest.raises(tk.TclError):  # owned root destroyed by on_close
+            view.root.winfo_exists()
+    finally:
+        try:
+            view.root.destroy()
+        except Exception:
+            pass
+
+
+@pytest.mark.skipif(
+    not getattr(dashboard, "TK_AVAILABLE", False),
+    reason="module main() requires the tkinter toolkit",
+)
+def test_module_main_opens_dashboard_and_returns_zero(monkeypatch):
+    events = []
+
+    class FakeRoot:
+        def mainloop(self):
+            events.append("mainloop")
+
+    class FakeView:
+        def __init__(self):  # no args: main() constructs with defaults
+            self.root = FakeRoot()
+
+    monkeypatch.setattr(dashboard, "ServerDashboard", FakeView)
+    assert dashboard.main() == 0
+    assert events == ["mainloop"]
