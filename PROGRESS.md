@@ -758,3 +758,26 @@ notes placeholders, and the test suite.
 - ✅ `uv run python -m pytest --collect-only -q src/tests/test_theme.py` → 8 tests collected.
 - ✅ Theme coverage: `pytest src/tests/test_theme.py --cov=test_theme` → **92%** (≥90 gate for child M9 card).
 - ✅ Full suite: `uv run python -m pytest src/tests -q` → **30 passed, exit 0**. No skips/deselects.
+
+## 2026-12-04 — M9 · Theme-toggle UI colour tests (testing · t_34099b6c)
+
+**Task:** `Test theme toggle changes widget colours` (`t_34099b6c`)
+
+- ➕ Added `src/tests/test_theme_toggle_ui.py` (18 tests) built on the
+  `t_69274e45` fixtures in `src/tests/test_theme.py` (`app`,
+  `theme_manager`, `toggle_theme`, `widget_colors`), asserting MANIFEST §5 M9
+  dark/light colours per role from `THEMES`:
+  - initial colour state on light **and** dark (root window + panel/button/
+    menu/label + label foreground, exact hex via live `cget("bg")` reads);
+  - toggle light→dark repaints **each** widget (per-role parametrised, so a
+    failure names the stale widget and its expected colour);
+  - toggle back restores original colours (per-role + full-snapshot round trip);
+  - repeated toggles (2/3/6) alternate palettes with no drift;
+  - explicit failure-mode test: a widget ignoring `configure(bg=...)` keeps a
+    stale colour and is caught by the palette assertions (healthy sibling
+    repaint proves the toggle ran).
+- 🧪 Mutation-verified: injecting "skip widget repaints on dark" into
+  `ThemeManager.apply` made **10 of the 18 tests fail** with explicit stale-
+  colour messages; mutation reverted, tree clean.
+- ✅ `uv run python -m pytest --collect-only -q src/tests/test_theme.py` → 8 tests collected.
+- ✅ Full suite: `uv run python -m pytest src/tests -q` → **48 passed, exit 0**. No skips/deselects.
