@@ -601,3 +601,52 @@ def test_key_selection_dialog_cancel_returns_none(tk_root):
     else:
         with pytest.raises(tk.TclError):
             tk.Toplevel()
+
+
+# ---------------------------------------------------------------------------
+# Backend ValueError propagation (t_eb3afde7, audit item P1-C)
+# ---------------------------------------------------------------------------
+
+
+def test_export_rejects_backend_valueerror_verbatim(tmp_path):
+    """Backend ``ValueError``s propagate through ``SnapshotService.export``
+    unchanged — only ``OSError`` gets reworded into a write-failure message."""
+    service, _, _ = make_service(store={"a": object()})
+    with pytest.raises(ValueError, match="not JSON serialisable"):
+        service.export(["a"], str(tmp_path / "out.json"))
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_apply_reexports_writer_valueerror(tmp_path):
+    """A writer's own ``ValueError`` is surfaced as-is (already a UI-facing
+    error); only unexpected exceptions get the generic wrapping message."""
+
+    def reject(values):
+        raise ValueError("WRITE DENIED by ACL")
+
+    service, _, _ = make_service(apply_values=reject)
+    path = tmp_path / "snap.json"
+    ui.SnapshotService(list_keys=lambda: ["a"], get_value=lambda k: 1).export(
+        ["a"], str(path)
+    )
+    with pytest.raises(ValueError, match="WRITE DENIED"):
+        service.apply(str(path))
+
+
+def test_import_apply_valueerror_surfaces_as_ui_error(tmp_path, monkeypatch):
+    """``run_import`` maps a ``ValueError`` from ``service.apply`` (post-confirm)
+    to the Import failed dialog and an ERROR FlowResult carrying its message."""
+    service, _, _ = make_service()
+    path = tmp_path / "snap.json"
+    service.export(["user:1"], str(path))
+
+    def boom(p):
+        raise ValueError("READONLY replica")
+
+    monkeypatch.setattr(service, "preview", lambda p: ui.ImportPreview(p, 1, "now"))
+    monkeypatch.setattr(service, "apply", boom)
+    host = FakeHost(import_path=str(path), confirm_answer=True)
+    result = ui.ExportImportFlows(host, service).run_import()
+    assert result.status == ui.STATUS_ERROR
+    assert result.message == "READONLY replica"
+    assert host.errors[-1] == ("Import failed", "READONLY replica")
