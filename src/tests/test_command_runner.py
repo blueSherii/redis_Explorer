@@ -254,3 +254,32 @@ def test_default_host_requires_gui_toolkit(monkeypatch):
 def test_default_host_requires_root_window():
     with pytest.raises(ValueError, match="No dialog backend"):
         command_runner.install_export_import_commands()  # toolkit ok, no root/host
+
+
+# ---------------------------------------------------------------------------
+# Registry lookup + successful default-host construction (t_eb3afde7, P1-B)
+# ---------------------------------------------------------------------------
+
+
+def test_get_command_returns_registered_spec_or_none():
+    assert command_runner.get_command("export_keys") is None  # fresh registry
+
+    command_runner.install_export_import_commands(host=FakeHost())
+    spec = command_runner.get_command("export_keys")
+    assert spec is not None and spec.id == "export_keys"
+    assert spec is command_runner.get_command(command_runner.COMMAND_EXPORT)
+    assert command_runner.get_command("no_such_command") is None
+
+
+def test_default_host_builds_tk_dialog_host_with_given_root(monkeypatch):
+    seen = {}
+
+    class Recorder:  # stands in for ui.TkDialogHost (a thin Tk adapter)
+        def __init__(self, root):
+            seen["root"] = root
+
+    monkeypatch.setattr(ui, "TK_AVAILABLE", True)
+    monkeypatch.setattr(ui, "TkDialogHost", Recorder)
+    host = command_runner._build_default_host("SENTINEL-ROOT")
+    assert isinstance(host, Recorder)
+    assert seen == {"root": "SENTINEL-ROOT"}  # root window passed through

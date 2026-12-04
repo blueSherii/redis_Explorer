@@ -7,11 +7,14 @@ exercising every failure branch of the public API:
 * ``validate_snapshot`` – each structural/integrity check it performs
 * ``import_snapshot` – missing file and malformed JSON
 
-Note on coverage honesty: ``validate_snapshot`` lines raising ``TypeError`` from
-the *per-value* ``json.dumps`` loop (116-117) are unreachable in practice,
-because the hash computation on line 110 already serialises the entire ``data``
-dict with equivalent settings and would raise first. They are deliberately
-left uncovered rather than suppressed with pragmas or contrived state mutation.
+Note on coverage honesty: the per-value ``json.dumps`` guard in
+``validate_snapshot`` (the loop after the integrity check) is shadowed by
+design — the hash computation serialises the whole ``data`` dict first and
+would raise ``TypeError`` before the loop is reached. The only way to exercise
+that safety net is a snapshot whose hash was produced without serialisation
+(i.e. an adversarial/corrupt producer), modelled here by pinning
+``_compute_hash`` in :func:`test_validate_reports_non_serialisable_value_with_pinned_hash`;
+the loop itself and its error message are the real product code under test.
 """
 
 from __future__ import annotations
@@ -154,3 +157,29 @@ def test_round_trip_still_holds_after_errors(tmp_path: Path) -> None:
     # File is valid JSON with the documented top-level shape.
     raw = json.loads(path.read_text(encoding="utf-8"))
     assert set(raw) == {"version", "metadata", "data"}
+
+
+# ---------------------------------------------------------------------------
+# Per-value serialisability net behind the integrity check (P1-B)
+# ---------------------------------------------------------------------------
+
+
+def test_validate_reports_non_serialisable_value_with_pinned_hash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With a pinned hash function (standing in for a producer that computed
+    the digest without serialising), the per-value guard must reject exotic
+    values with a key-naming ``ValueError``."""
+    monkeypatch.setattr(export_import, "_compute_hash", lambda data: "deadbeef")
+    snapshot = {
+        "version": 1,
+        "metadata": {
+            "exported_at": "2026-12-04T00:00:00+00:00",
+            "hash": "deadbeef",
+        },
+        "data": {"alpha": 1, "weird": object()},
+    }
+    with pytest.raises(
+        ValueError, match=r"Value for key 'weird' is not JSON serialisable"
+    ):
+        export_import.validate_snapshot(snapshot)
