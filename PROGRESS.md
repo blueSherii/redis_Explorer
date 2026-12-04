@@ -984,3 +984,32 @@ command-runner registry.
 - ✅ Coverage gate (≥90%) held: `export_import.py` **97%**,
   `export_import_ui.py` **98%** (TOTAL 98%).
 - No failures found — no src/ changes required by this card; docs-only update.
+
+## 2026-12-04 — M8/M10 · Export/Import docs verified against implementation (documentation · t_392c5af7)
+
+**Task:** `Verify export/import docs and build` (t_392c5af7)
+
+- ✅ Export/Import chapter present in `docs/user_guide.md`; API notes in
+  `docs/api_reference.md` verified accurate against
+  `src/command_runner/export_import.py` (envelope, digest, error messages).
+- 🔧 Chapter rewritten (`a6fa199`): earlier text described an invented format
+  (array of `{key,type,ttl,value}`, base64 blobs, `export_<timestamp>.json`)
+  and nonexistent behaviors (per-entry import deselection, per-key partial
+  success, "streams metadata only" export). Replaced with implemented
+  behavior from `export_import_ui.py` + command-runner wiring: **Export
+  Keys…/Import Snapshot…** menu commands, `redis-snapshot-<UTC>.json` default
+  name, SCAN-discovered key picker, SHA-256 integrity check before apply,
+  whole-snapshot overwrite apply; Known Limitations now states the
+  string-values-only constraint.
+- ✅ Doc claims exercised against real code: default filename from
+  `default_export_name()`, round-trip via `export_selected_keys`/
+  `import_snapshot`, tamper rejected with "Snapshot integrity check failed".
+- ✅ `markdownlint-cli2` (defaults, MD013 off per repo convention) on
+  `docs/user_guide.md` → **Summary: 0 issues**, exit 0.
+- ✅ Docs build from ROOT: `uv run --with mkdocs mkdocs build` → exit **0**,
+  zero errors; all three pages render (`site/*/index.html`). Only warnings
+  are the pre-existing root `mkdocs.yml` nav defect (entries prefixed
+  `docs/` while paths resolve under `docs_dir`) — outside this card's
+  `docs/`-only edit scope, re-flagged for a config owner.
+- ✅ Internal links: no relative markdown links exist in `docs/`, so none can
+  break.
