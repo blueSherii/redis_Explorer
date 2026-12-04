@@ -671,3 +671,42 @@ work over the gh HTTPS token); no hosted Release run had ever succeeded.
 - ⚠️ Known gap (not cicd-owned): tag version vs `pyproject.toml` `version = "0.1.0"`
   are not reconciled — the frozen binary reports 0.1.0 under a v1.x tag. Needs a
   version-bump convention before the next real release (project-lead/core-dev).
+
+
+
+## 2026-12-04 — CI/CD pipeline validated end-to-end; lint gate fully un-excluded (cicd · t_0421f557)
+
+**Task:** `t_0421f557` — validate `.github/workflows/*` against the MANIFEST §1–§4
+contract, confirm push-CI and tag-release paths on hosted runners, fix what the
+validation finds, and record gate evidence.
+
+- ✅ Local checks (from ROOT): all 5 workflow files parse as YAML; `actionlint`
+  (all workflows) → exit 0, no findings.
+- 🧹 Gate tightening: retired both lint baseline exclusions in `ci.yaml` — the
+  underlying defects are fixed on main (`pubsub_widget.py` t_ab89e08f/d65bba3,
+  `build_nupkg.py` E731 t_35d846fb/93cab73), and `uvx ruff@0.8.6 check
+  --select E4,E7,E9,F .` is clean repo-wide with no excludes. Commit `f0d4707`.
+- ✅ Push-event proof on the final pipeline commit: run
+  [47260637205](https://github.com/blueSherii/redis_Explorer/actions/runs/47260637205)
+  (push → main @ `f0d4707`): `lint` + `test (3.11/3.12/3.13)` all success;
+  artifacts `coverage-3.11`, `coverage-3.12`, `coverage-3.13` uploaded
+  (`if-no-files-found: error` makes uploads a hard requirement).
+- 📊 Coverage: gate `--cov-fail-under=90` (MANIFEST M11); measured **98.7%**
+  (`line-rate="0.987"` read back from the `coverage-3.11` artifact of hosted run
+  47258689170 @ `f39343e`). Gates proven to actually fail: negative-probe PR #2
+  (run 47249110912 — F401 turned lint red; floor 95 turned coverage red). PR #2
+  closed after the probe. No test skipped, renamed, or deselected anywhere.
+- 🚀 Release path: `release.yaml` at HEAD is byte-identical to `95618fe`, the
+  commit proven end-to-end by test tag `v1.0.1-rc.test` → run
+  [47256013853](https://github.com/blueSherii/redis_Explorer/actions/runs/47256013853):
+  all 4 jobs success (linux/macos/windows matrix + single publish), one GitHub
+  Release with 7 assets (per-file `.sha256` + consolidated `SHA256SUMS.txt`),
+  assets downloaded and `sha256sum -c` OK ×3, macos-arm64 binary executed locally
+  (`redis_explorer 0.1.0`). Test tag deleted after proof; the real `v1.0.0`
+  release is untouched.
+- ⚠️ Known-red sibling gate (not cicd-owned, does not gate this card):
+  `validate-chocolatey.yml` fails `choco pack` on windows — XSD-invalid
+  `<releaseNotesUrl>` in the generated nuspec. Owned by packaging via t_c7433ef1;
+  the CI workflow itself is healthy (it is the package defect firing, as designed).
+- 🔎 Nothing else to fix: no syntax, dependency-install, caching, permissions,
+  artifact-path, or token issues found during validation.
