@@ -967,3 +967,20 @@ command-runner registry.
   scoped as `--cov=src.command_runner.export_import`; file-path or bare
   `command_runner.…` forms yield "module was never imported".
 - No failures and no coverage gaps found — no src/ changes required by this card.
+
+## 2026-12-05 — M8 · Full export/import test suite run (testing · t_89646dd0)
+
+**Task:** `Run full test suite for export/import` (t_89646dd0, re-run on tip `ec4ab45`; prior attempt had been blocked on SSH push — remote is HTTPS and pushes now)
+
+- ✅ M8 export/import suites green from ROOT: `uv run python -m pytest
+  src/tests/test_export_import.py src/tests/test_export_import_errors.py
+  src/tests/test_export_import_roundtrip.py src/tests/test_export_import_ui.py`
+  → **110 passed**, exit 0 (unit/API, error branches, round-trip integrity,
+  headless Tkinter UI/dialog tests — all headless, no display required).
+- ✅ Full repository suite green: `uv run python -m pytest src/tests -q` →
+  **160 passed**, exit 0. No tests renamed, moved, or deselected.
+- ✅ Deliverables collected: `--collect-only -q` on the four export/import test
+  files → **110 tests collected**; `MANIFEST.md` present at ROOT.
+- ✅ Coverage gate (≥90%) held: `export_import.py` **97%**,
+  `export_import_ui.py` **98%** (TOTAL 98%).
+- No failures found — no src/ changes required by this card; docs-only update.
