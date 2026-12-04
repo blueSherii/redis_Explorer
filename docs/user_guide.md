@@ -150,8 +150,124 @@ Selecting a key in the Key Browser opens its value in the inspector:
 
 ### Real-time Monitoring
 
-- Pub/Sub viewer displays live messages on channels you subscribe to.
-- Slow-log viewer lists recent slow commands.
+The server dashboard watches a running Redis instance through two
+live panes: a **Pub/Sub monitor** and a **slow-log viewer**. Each
+monitor runs on its own background thread with automatic reconnect, so
+the window stays responsive and connection errors never crash the GUI.
+One **Start** action drives both monitors at once.
+
+#### Opening the dashboard
+
+Run the dashboard from a source checkout, in the repository root:
+
+```bash
+uv run python -m src.visualization.dashboard
+```
+
+![Monitoring dashboard](assets/monitoring-dashboard.png)
+*Placeholder image — replace with a screenshot of the dashboard
+window.*
+
+The window is arranged as follows:
+
+- A top bar with `host:` (default `localhost`), `port:` (default
+  `6379`), and `channels:` (comma-separated list, default `alerts`)
+  fields, and a **Start**/**Stop** toggle button.
+- Slow-log filter fields, `min duration (ms):` and
+  `command contains:`, applied with the **Apply filters** button.
+- Two resizable panes stacked vertically: **Pub/Sub messages** on top
+  and **Slow log (filtered)** below.
+- A status bar at the bottom reporting `running` or `stopped`, how
+  many lines each pane holds, and the most recent error, if any.
+
+#### Watching Pub/Sub channels
+
+1. Enter the host and port of the Redis instance to monitor.
+2. List the channels to watch in the `channels:` field, separated by
+   commas (for example `alerts,audit`).
+3. Click **Start**. The button changes to **Stop** and the status bar
+   shows `running`.
+
+Each published message appears as one line in the Pub/Sub pane:
+
+```text
+[2026-12-04T09:30:00Z] alerts: disk usage above 90%
+```
+
+- Timestamps are UTC (ISO-8601); payloads are decoded as UTF-8, with
+  invalid bytes shown as replacement characters.
+- Channel names are exact and case-sensitive; the monitor does not
+  support wildcard or pattern subscriptions.
+- The channel box adds subscriptions when you click **Start**.
+  Removing a name from the box (including the default `alerts`) does
+  not unsubscribe a running dashboard; restart it to reset
+  subscriptions.
+- If the connection drops, the monitor reconnects automatically after
+  about two seconds and keeps your subscriptions. Messages published
+  while disconnected are not replayed.
+
+#### Browsing the slow log
+
+The slow-log pane polls `SLOWLOG GET` on the connected instance every
+two seconds and appends newly recorded entries, oldest first. When you
+start monitoring, the pane fills with the most recent entries the
+server already holds (up to its reply default of ten); each entry then
+appears exactly once:
+
+```text
+[2026-12-04T09:30:02Z] id=42 duration=15ms CMD: GET key
+```
+
+To narrow the view, fill in the filter fields and click
+**Apply filters**:
+
+- `min duration (ms):` hides entries faster than the given number of
+  milliseconds.
+- `command contains:` keeps only entries whose rendered command
+  contains the text, case-insensitively.
+
+Filters affect entries fetched after you apply them; entries already
+skipped by a stricter filter are not replayed when you loosen it.
+Whether an entry exists at all is decided by the server: only commands
+slower than its `slowlog-log-slower-than` threshold are recorded, and
+the ring buffer is capped at `slowlog-max-len`.
+
+#### Shared behaviour
+
+- Both panes are read-only live tails capped at 500 lines each; older
+  lines drop off as new ones arrive, and the view follows the newest
+  line.
+- Errors never interrupt the panes: a failed fetch or an invalid field
+  value is reported in the status bar (for example `invalid port
+  '6379a'`) while the other monitor keeps running.
+- Click **Stop** to shut both monitors down; click **Start** again to
+  resume against any edited host, port, or channel settings.
+
+#### Monitoring troubleshooting
+
+- **No messages in the Pub/Sub pane**: confirm monitoring is `running`
+  in the status bar, that publishers publish after you clicked
+  **Start** (nothing is replayed from before), and that the channel
+  name matches exactly, including case. Verify with
+  `redis-cli publish alerts test`.
+- **Slow-log pane stays empty**: this is normal on a quiet or freshly
+  restarted server — only commands slower than
+  `slowlog-log-slower-than` are recorded. Check what the server holds
+  with `redis-cli SLOWLOG GET`, and confirm your ACL user may run
+  `SLOWLOG`; a refused command surfaces as an error in the status bar.
+- **Slow-log entries missing after changing filters**: a poll's
+  filtered-out entries are consumed and never re-delivered. Set
+  filters before clicking **Start** when you want a complete view.
+- **`invalid port` or `invalid min duration` in the status bar**: fix
+  the field, then click **Start** (or **Apply filters**) again; the
+  bad value does not affect the running monitor.
+- **Gaps after a network blip**: monitors reconnect automatically,
+  but anything published or recorded while disconnected is missing
+  from the panes.
+- **Dashboard window will not open**: the dashboard GUI requires
+  Tkinter; install it for your interpreter (on Debian/Ubuntu, the
+  `python3-tk` package). The headless controller remains usable for
+  scripting.
 
 ### Export and Import
 
@@ -271,6 +387,12 @@ partial import. Existing keys with the same names are overwritten.
 - Export/import handles string values only; keys holding other Redis
   types (lists, sets, sorted sets, hashes, streams) cannot be included
   in a snapshot yet.
+- The real-time monitoring dashboard opens as its own window (via
+  `python -m src.visualization.dashboard`) and is not yet integrated
+  into the main application menu.
+- Monitoring panes are live tails capped at 500 lines with no save or
+  export of the captured history, and Pub/Sub subscriptions do not
+  support channel-name patterns.
 
 ---
 
