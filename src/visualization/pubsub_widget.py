@@ -21,13 +21,14 @@ All public methods are thread-safe.
 """
 
 import threading
-import time
 import queue
 from datetime import datetime, timezone
 from typing import List, Dict, Iterable, Optional
 
 try:
     import redis
+    from redis.backoff import NoBackoff
+    from redis.retry import Retry
 except ImportError:  # pragma: no cover
     raise ImportError("redis-py is required for PubSubWidget. Install with 'pip install redis'.")
 
@@ -180,9 +181,11 @@ class PubSubWidget:
                     self._enqueue_message(item['channel'].decode('utf-8'),
                                           item['data'])
             except (redis.ConnectionError, redis.TimeoutError):
-                # Connection lost – clean up and wait before retrying.
+                # Connection lost – clean up and wait before retrying. The
+                # stop event makes the backoff sleep interruptible, so stop()
+                # is never delayed by reconnect handling.
                 self._close_client()
-                time.sleep(self._reconnect_delay)
+                self._stop_event.wait(self._reconnect_delay)
                 continue
             except Exception:  # pragma: no cover – unexpected errors
                 # Unexpected error – break the loop to avoid busy-spinning.
@@ -198,7 +201,13 @@ class PubSubWidget:
         """
         if self._client and self._pubsub:
             return
-        self._client = redis.Redis(host=self.host, port=self.port, socket_timeout=5)
+        # Short connect timeout + no built-in retry: this widget owns its own
+        # reconnect/backoff loop, and redis-py's internal connection retries
+        # (default ~3 attempts, ~6s here) are the one thing stop() cannot
+        # preempt from inside subscribe().
+        self._client = redis.Redis(host=self.host, port=self.port,
+                                   socket_timeout=5, socket_connect_timeout=2,
+                                   retry=Retry(NoBackoff(), 0))
         self._pubsub = self._client.pubsub()
         if self._channels:
             self._pubsub.subscribe(*self._channels)
