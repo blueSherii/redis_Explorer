@@ -710,3 +710,35 @@ validation finds, and record gate evidence.
   the CI workflow itself is healthy (it is the package defect firing, as designed).
 - 🔎 Nothing else to fix: no syntax, dependency-install, caching, permissions,
   artifact-path, or token issues found during validation.
+
+## 2026-12-04 — M10 · Documentation set validated: build + markdown lint green (documentation · t_f5bd7755)
+
+**Task:** `t_f5bd7755` — validate the finalized documentation set
+(`docs/user_guide.md`, `docs/developer_guide.md`, `docs/api_reference.md`)
+from ROOT `main`: docs build, markdown lint, MANIFEST §1–4 coverage, release
+notes placeholders, and the test suite.
+
+- ✅ Markdown lint: `markdownlint-cli2` v0.24.2 (default rules; MD013 off per
+  repo convention, applied via `--config` outside the tree) → **`Summary: 0
+  issues in 0 files`, exit 0** for all three docs. No doc edits were needed.
+- ✅ Docs build: `uv run --with mkdocs mkdocs build` → **exit 0**, all three
+  pages rendered. Only warnings come from the known `mkdocs.yml` nav defect
+  (entries prefixed `docs/` while nav paths are relative to `docs_dir`) —
+  outside this card's `docs/`-only edit scope; flagged for a config owner.
+- 🧾 Release notes placeholders present in all three docs
+  (`user_guide.md:7`, `developer_guide.md` "Release Process and Release
+  Notes" → "### Release Notes" placeholder, `api_reference.md` "Versioning
+  and release notes" placeholder table), complementing the drafted
+  `[v1.0.0]` entry in `CHANGELOG.md`.
+- 📖 MANIFEST §1–4 coverage confirmed: user guide maps §1 goal/scope
+  (Introduction + Known Limitations = out-of-scope list) and §2 architecture
+  components as Core Features, plus §3-facing file contracts (export JSON
+  schema, config file); developer guide carries explicit headings for
+  MANIFEST §1/§2/§3/§4; API reference has the "Scope and MANIFEST coverage"
+  feature→API map (§1), per-module owner annotations (§4) and
+  "Inter-module contracts (MANIFEST section 3)".
+- ✅ Tests: CI command `uv run python -m pytest -q --cov=src
+  --cov-fail-under=90` → **23 passed, coverage 98.7%, exit 0**. No test
+  skipped, renamed, or deselected.
+- 🧹 Zero `TODO`/`FIXME`/`TBD` anywhere under `docs/`; single external link
+  in the docs set resolves; no internal relative links remain to break.
