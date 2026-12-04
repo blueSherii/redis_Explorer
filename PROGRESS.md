@@ -488,8 +488,13 @@ hash-reproducible). Release publication + GUI runtime acceptance gated on blocke
   `generate_release_notes: true` would overwrite curated notes, its matrix
   assets collide by name (Known Issue), and binaries build from version
   `0.1.0` / exit rc=3 (t_26aa883e) — publishing them would contradict the
-  reviewer-approved Known Issues. Confirmed no Release-workflow run fired for
-  `v1.0.0`; the release intentionally carries **0 assets** until the zip/rename,
-  version-bump and GUI-entry gates land (stated in the release footer).
+  reviewer-approved Known Issues. ⚠️ Actions event delivery on this repo lags
+  ~10 min: a delayed tag-push event queued a Release run *after* re-enable;
+  run 47242212968 was cancelled before any job reached upload — release
+  verified untouched (0 assets, body byte-identical). Lesson for future cuts:
+  keep the disable window longer than delivery lag or cancel queued runs
+  after re-enabling. The release intentionally carries **0 assets** until the
+  zip/rename, version-bump and GUI-entry gates land (stated in the release
+  footer).
 - ✅ Suite green at landing: `uv run python -m pytest -q --cov=src
   --cov-fail-under=85` → 7 passed, coverage 89.31% (exit 0).
