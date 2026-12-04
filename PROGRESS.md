@@ -781,3 +781,27 @@ notes placeholders, and the test suite.
   colour messages; mutation reverted, tree clean.
 - ✅ `uv run python -m pytest --collect-only -q src/tests/test_theme.py` → 8 tests collected.
 - ✅ Full suite: `uv run python -m pytest src/tests -q` → **48 passed, exit 0**. No skips/deselects.
+
+## 2026-12-04 — M9 · Theme tests with coverage verified + gaps closed (testing · t_d8e1f408)
+
+**Task:** `Run theme tests with coverage and update progress` (`t_d8e1f408`, retry)
+
+- ✅ Theme suites green from ROOT: `uv run python -m pytest src/tests/test_theme.py
+  src/tests/test_theme_toggle_ui.py -q` → **34 passed, exit 0** (16 fixture/contract
+  tests + 18 toggle-UI colour tests). No skips, renames or deselects.
+- 📊 Theme-switching coverage (`--cov=src`, project CI invocation):
+  `src/tests/test_theme.py` initially **92%** (157 stmts, 12 miss — registry edge
+  cases, headless fallback branches, product-API probe), `test_theme_toggle_ui.py` 99%.
+- ➕ Added 8 targeted tests in `src/tests/test_theme.py`: `registered_roles` ordering,
+  `apply()` skipping roles without a palette colour, `FakeApp` widget-tree shape,
+  `_build_tk_app` returning `None` when Tk blows up, `tk_root`/`app` fixture headless
+  fallbacks (via fixture `__wrapped__`, deterministic), and `_product_theme_api`
+  probe — `None` by default, product `ThemeManager` preferred when injected into
+  `sys.modules`. Coverage → **100%** (212 stmts, 0 miss).
+- ✅ Full suite at landing: `uv run python -m pytest src/tests -q --cov=src` →
+  **56 passed, total coverage 99%, exit 0** (gate `--cov-fail-under=90`, MANIFEST M11).
+- 🐛 Pitfall found: `--cov=src.tests.test_theme` yields no data ("module not
+  measured") — use the CI invocation `--cov=src`; and `monkeypatch.setattr("src.tests.…")`
+  strings hit a *second* module copy (no `__init__.py` under `src/tests`, dual import
+  names) — patch `sys.modules[__name__]` instead. Both encoded in the new tests.
+- 🔗 Commits: `3e3c37d` (tests) + this PROGRESS entry; no product-code changes needed.
