@@ -155,61 +155,77 @@ Selecting a key in the Key Browser opens its value in the inspector:
 
 ### Export and Import
 
+Export saves the values of selected keys to a JSON snapshot file; Import
+loads such a snapshot back into the connected Redis instance. Both
+commands are available from the application menu as **Export Keys…** and
+**Import Snapshot…**, and require an active connection (you get a
+"connect first" error while disconnected).
+
 #### Exporting keys
 
-1. Open **File → Export** or click the **Export** button in the toolbar.
-2. In the dialog, select the keys or key patterns you wish to export.
-3. Choose a destination folder and a file name (default
-   `export_<timestamp>.json`).
-4. Click **Save**.
+1. Connect to the Redis instance whose keys you want to save.
+2. Choose **Export Keys…**. A dialog lists every key in the connected
+   database (discovered with `SCAN`); type in the filter box to narrow
+   the list and click rows to check them. **Select all** and
+   **Select none** act on the keys currently matching the filter.
+3. Click **Export**, then choose a destination folder and file name. The
+   suggested name is `redis-snapshot-<timestamp>.json`, where the
+   timestamp is the current UTC time, for example
+   `redis-snapshot-20261204T093000Z.json`.
+4. A confirmation dialog reports how many keys were exported and to
+   which path.
 
-The application writes a JSON file containing an array of objects:
+Cancelling the key selection or the file chooser aborts the export with
+no side effects. Selecting no keys shows a "Nothing to export" notice
+and writes no file.
+
+The snapshot is a versioned JSON document:
 
 ```json
-[
-  {
-    "key": "user:123",
-    "type": "hash",
-    "ttl": 3600,
-    "value": {}
+{
+  "version": 1,
+  "metadata": {
+    "exported_at": "2026-12-04T09:30:00+00:00",
+    "hash": "<sha256 digest of the data section>"
   },
-  {
-    "key": "session:abc",
-    "type": "string",
-    "ttl": -1,
-    "value": "xyz"
+  "data": {
+    "user:123": "some value",
+    "session:abc": "xyz"
   }
-]
+}
 ```
 
-- A `ttl` of `-1` indicates the key has no expiration.
-- Supported Redis types: string, list, set, sorted set, hash, and
-  stream (metadata only).
-- Binary values are base64-encoded in the JSON to keep the file
-  text-based.
+- `data` maps each exported key name directly to its value.
+- `hash` is the SHA-256 digest of the canonical JSON form of `data`
+  (sorted keys, no whitespace). Import verifies this digest before
+  applying anything, so a corrupted or hand-edited snapshot is rejected
+  rather than partially applied.
 
 #### Importing keys
 
-1. Choose **File → Import** or the **Import** toolbar button.
-2. Select a JSON file produced by the Export feature (or compatible
-   format).
-3. Review the preview table; you can deselect individual entries.
-4. Click **Import**. The application writes each key to the connected
-   Redis instance.
-5. Errors (for example, type mismatches or permission denied) are
-   reported per key; successful keys remain imported.
+1. Connect to the target Redis instance.
+2. Choose **Import Snapshot…** and select a JSON file produced by the
+   Export feature. The application first validates the file's structure
+   and integrity hash; an invalid or tampered snapshot is rejected with
+   an explanatory error dialog and nothing is written.
+3. A preview dialog shows the file path, the export timestamp, and the
+   key count, together with the warning: "Keys that already exist will
+   be overwritten." Click Yes to apply or No to abort cleanly.
+4. All snapshot keys are then written in one batched pipeline operation
+   (Redis `PIPELINE` of `SET` commands). A confirmation reports how many
+   keys were imported.
 
-#### How export and import work
+Import applies the snapshot as a whole: if the write step fails, the
+whole import is reported as failed via an error dialog, so fix the cause
+(for example the connection) and run it again rather than expecting a
+partial import. Existing keys with the same names are overwritten.
 
-- Export uses the `SCAN` command internally to iterate over selected
-  keys without blocking the server.
-- Import performs batched `PIPELINE` writes (default batch size 100) to
-  improve throughput.
-- Both operations respect the current connection's TLS and ACL settings.
-- Large exports (more than 10,000 keys) may produce files up to several
-  hundred MB; ensure sufficient disk space.
-- Import stops at the first fatal error for a key but continues with
-  the other keys; failed keys are listed when the run finishes.
+#### Notes and limitations
+
+- Snapshots are plain text files and safe to archive or inspect; do not
+  edit them, because any change breaks the integrity check on import.
+- Both operations use the current connection, including its TLS and ACL
+  settings.
 
 ### Theme Switching
 
@@ -237,10 +253,14 @@ The application writes a JSON file containing an array of objects:
 - **GUI freezes**: ensure a long-running command has not blocked the
   application; restart it if it stays unresponsive.
 - **Missing charts**: install `matplotlib` (`pip install matplotlib`).
-- **Export fails**: check write permissions of the destination directory
-  and available disk space.
-- **Import errors**: fix mismatched entries in the JSON file or deselect
-  them in the preview table, then run the import again.
+- **Export fails**: make sure you are connected to the Redis instance,
+  then check write permissions of the destination directory and
+  available disk space. An export failure dialog naming a key usually
+  means that key holds a non-string value (see Known Limitations).
+- **Import rejected**: fix the cause named in the error dialog. "No
+  such file" points to a moved snapshot; an integrity/hash mismatch
+  means the file was modified after it was exported — export the keys
+  again.
 
 ## Known Limitations
 
@@ -248,8 +268,9 @@ The application writes a JSON file containing an array of objects:
   mobile interface.
 - Visualisation is limited to the built-in charts; advanced analytics
   and database migration tools are out of scope.
-- Streams are exported with their metadata only (length, last id);
-  message bodies are not included in snapshots.
+- Export/import handles string values only; keys holding other Redis
+  types (lists, sets, sorted sets, hashes, streams) cannot be included
+  in a snapshot yet.
 
 ---
 
