@@ -852,3 +852,45 @@ HTTPS and this retry's verification runs from ROOT.
   and round-trip suite in `src/tests/test_export_import.py`.
 - ✅ `uv run python -m pytest src/tests -q` → **56 passed, exit 0**. No tests
   skipped, renamed, or deselected.
+
+## 2026-12-04 — M8 · Export/import UI dialogs + command wiring (`t_abd8bdbf`)
+
+**Task:** `Build export/import UI dialogs for key snapshots` (t_abd8bdbf)
+
+User-facing layer for the M8 backend, landed on `main` across five focused
+commits (`1da2e23..c620085`): dialogs, flow orchestration, and the
+command-runner registry.
+
+- 🐛 Pre-existing lint debt cleared first: main's CI **was red** since 34034a0
+  (30 × ruff F811 — fixture names imported into test modules then shadowed as
+  parameters). Fixed properly via a top-level `conftest.py` registering
+  `src.tests.test_theme` as a pytest plugin (`pytest_plugins`); no noqa noise,
+  no gate weakening. Verified: `uvx ruff@0.8.6 check --select E4,E7,E9,F .`
+  → All checks passed.
+- ✅ `src/command_runner/ui/export_import_ui.py`: layered design —
+  `SnapshotService` (backend adapter, Redis access injected as
+  list/get/apply callbacks), `KeySelectionModel` (sorted keys,
+  case-insensitive filter, toggle/select-all-matched), `DialogHost` port, and
+  two never-raising flows returning `FlowResult(exported|imported|cancelled|
+  error)`: export = select keys → save path → write → info; import = open →
+  preview (version/hash validated *before* asking) → confirm summary → apply
+  → info. Cancellations short-circuit with zero side effects; every failure
+  reaches the user via `show_error`, never a crash.
+- ✅ Real Tk widgets under a `TK_AVAILABLE` capability flag: filterable
+  ☐/☑ checklist dialog (Select all/None honour the active filter — bug caught
+  and fixed by the live display test), `filedialog` save/open with `.json`
+  filters and cancel normalisation, `messagebox` info/error/confirm. Module
+  imports fine on toolkit-less builds (verified under an interpreter that
+  blocks `tkinter`).
+- ✅ Command wiring in `src/command_runner/__init__.py`: named-command
+  registry (`install_export_import_commands`, `dispatch`, `attach_menus`, …)
+  per MANIFEST §4; menus attach late-bound, menu callbacks can't raise into
+  the Tk mainloop, the connection provider is consulted per call so
+  (re)connections need no reinstall, and unknown ids/commands fail loudly.
+- ✅ Tests: `src/tests/test_export_import_ui.py` (34) + 
+  `src/tests/test_command_runner.py` (14), incl. real-dialog round-trips when
+  a display is present and a scripted-fake host everywhere else.
+- ✅ Verification from ROOT (macOS, real Tk): `uv run python -m pytest -q
+  --cov=src --cov-fail-under=90` → **104 passed**, coverage **98.78%**; same
+  suite under simulated Tk-less interpreter → 103 passed + 1 capability-skip,
+  95.78%. ruff gate clean. No tests renamed, moved, or deselected.
