@@ -45,17 +45,28 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
+      # The live-Redis fixtures (2251f77) spawn an ephemeral redis-server and
+      # hard-fail without a binary ("fail loudly, never skip"). GitHub ubuntu
+      # runner images no longer ship one, so install the distro package. This
+      # provisions the test environment — nothing is skipped or deselected.
+      - name: Install redis-server (live-Redis test fixtures)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends redis-server
+
       # `python -m pytest` (not bare pytest): the suite imports via
       # `from src... import ...`, which needs the repo root on sys.path —
       # the project itself is not installed ([tool.uv] package = false).
-      # Gate floor 90 per MANIFEST §5 M11 (raised from the 85 stabilization
-      # floor via t_ab4b5ee4: error-path tests for export_import.py brought
-      # measured coverage to 98.7%). No test skipped or deselected.
+      # Gate floor 90 per MANIFEST §5 M11; P0-B (t_1bddee3e) adds explicit
+      # --cov=src/packaging scoping (launcher.py has no __init__.py) and
+      # .coveragerc (TOTAL counts shipped source only, fail_under=90 there
+      # too). No test skipped or deselected.
       - name: Run tests with coverage gate
         run: >
-          uv run python -m pytest -q
-          --cov=src --cov-report=term-missing --cov-report=xml
-          --cov-fail-under=90
+          uv run python -m pytest src/tests -q
+          --cov=src --cov=src/packaging
+          --cov-report=term-missing --cov-report=xml
+          --cov-config=.coveragerc --cov-fail-under=90
 
       # if-no-files-found:error makes the artifact a hard requirement —
       # "uploads visible in the run summary" is part of this workflow's contract.

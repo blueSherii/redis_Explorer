@@ -1,0 +1,11 @@
+# Coverage configuration for the CI gate (t_1bddee3e, P0-B of
+# TEST_COVERAGE_GAPS.md). Single source of truth for what TOTAL measures:
+# shipped source only — test files must not inflate the denominator.
+#
+# NOTE: `fail_under` deliberately does NOT live here. pytest-cov 7.x reads
+# --cov-config with its own option whitelist and warns "Unrecognized option
+# '[run] fail_under='", silently ignoring it (verified: fail_under=100 still
+# exits 0). The 90% threshold is enforced by --cov-fail-under=90 in
+# .github/workflows/ci.yaml — keep it there.
+[run]
+omit = src/tests/*
