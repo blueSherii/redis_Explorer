@@ -16,17 +16,12 @@ jobs:
         with:
           enable-cache: true
 
-      # Hard gate: any ruff violation fails CI. Baseline exclusions below are
-      # known debt, one per owned follow-up card; remove an exclusion in the
-      # same change that fixes its file (each fix owner must comment @cicd):
-      #   src/visualization/pubsub_widget.py — SyntaxError (U+2011 in
-      #     docstring body opened as a comment); file cannot be imported (t_ab89e08f).
-      #   chocolatey/build_nupkg.py — E731 lambda assignment (t_35d846fb).
+      # Hard gate: any ruff violation fails CI. Baseline exclusions retired
+      # (t_0421f557): both debt files are fixed on main — pubsub_widget.py
+      # (t_ab89e08f, d65bba3) and build_nupkg.py E731 (t_35d846fb, 93cab73) —
+      # and `uvx ruff@0.8.6 check --select E4,E7,E9,F .` is clean repo-wide.
       - name: Lint (ruff default rules)
-        run: >
-          uvx ruff@0.8.6 check --select E4,E7,E9,F .
-          --exclude src/visualization/pubsub_widget.py
-          --exclude chocolatey/build_nupkg.py
+        run: uvx ruff@0.8.6 check --select E4,E7,E9,F .
 
   test:
     runs-on: ubuntu-latest
