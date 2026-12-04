@@ -1759,3 +1759,49 @@ manager API, with the selection visibly made before connecting.
   `uv run python -m pytest src/tests -q` → **404 passed**, exit **0**
   (baseline 366). Headless import check exit **0**.
 - No new dependencies; nothing renamed, moved or deselected.
+
+## 2026-12-04 — M6 · Cluster/Sentinel integration tests landed (testing, `t_2ad9ae21`)
+
+**Task:** integration + GUI tests proving the topology stack works against
+*real* servers — selector shown, Redis Cluster connectable, Sentinel
+connectable, failover exercised, TLS/ACL options accepted.
+
+- **New:** `src/tests/test_topology_integration.py` — 18 live tests against
+  ephemeral loopback-only `redis-server` 8.12 processes (session-scoped
+  fixtures with guaranteed teardown; binaries overridable via `REDIS_SERVER_BIN` /
+  `REDIS_CLI_BIN` / `REDIS_SENTINEL_BIN`; if a binary is missing the tests
+  fail loudly with the probe list, never skip):
+  - **Cluster:** 3-master cluster formed via `redis-cli --cluster create`;
+    connect through `TopologyConnectionManager`, cross-slot routed writes,
+    `CLUSTER NODES` discovery reports all masters with full 16384-slot
+    coverage; cluster commands rejected on standalone topology.
+  - **Sentinel:** master resolution with rotation to a second Sentinel when
+    the first is dead; service-name mismatch surfaces `MasterResolutionError`.
+  - **Failover (real):** SIGKILL of the master → Sentinel promotes the replica
+    → client recovery + typed `FailoverEvent`; graceful `SENTINEL FAILOVER` →
+    `handle_failure` re-resolves, write lands on the promoted master and is
+    read back directly.
+  - **TLS:** runtime-generated self-signed cert (SAN localhost); mutual-TLS
+    handshake through manager options; plaintext client against the TLS-only
+    port is rejected.
+  - **ACL:** `explorer` user created via `ACL SETUSER`, `default off`; correct
+    credentials authenticate and write (`ACL WHOAMI` proves identity), wrong /
+    missing credentials raise `AuthenticationError`.
+  - **GUI:** `TopologySelectorFrame` → `controller.create_manager()` end-to-end
+    against the live cluster, Sentinel stack and TLS server; ACL form fields
+    reach the built manager.
+- **Product fix (`src/connection/topology.py`, cross-directory — bug only a
+  live Redis can surface):** `_default_cluster_factory` now converts dict
+  startup nodes to `ClusterNode` instances as redis-py ≥ 8 requires (dicts
+  raised `AttributeError: 'dict' object has no attribute 'name'` inside
+  `NodesManager`); no-op for the fake-injectable paths and older redis-py.
+- **Sentinel timing lessons encoded in fixtures:** Redis ≥ 8.12 needs
+  `--cluster-bus-port-protected-mode no` for loopback clusters; a fresh
+  Sentinel lists a replica before it is failover-eligible (`NOGOODSLAVE`
+  window) so planned failover retries until accepted, and promotion waits are
+  poll-based with a settle check — no sleeps-guessing, no flakes over 5 repeat
+  runs.
+- **Full suite from ROOT:** `uv run python -m pytest src/tests -q` →
+  **422 passed**, exit **0** (baseline 404). Target file 18/18 green twice in
+  a row; failover pair 5× consecutive green.
+- No new dependencies; nothing renamed, moved or deselected.
