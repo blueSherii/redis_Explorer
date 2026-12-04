@@ -158,6 +158,15 @@ One **Start** action drives both monitors at once.
 
 #### Opening the dashboard
 
+Before you start, make sure that:
+
+- You are running from a source checkout with dependencies installed
+  (`uv sync` in the repository root).
+- Your interpreter provides Tkinter (on Debian/Ubuntu, install the
+  `python3-tk` package).
+- The Redis instance you want to watch is running and reachable at the
+  host and port you enter on the top bar.
+
 Run the dashboard from a source checkout, in the repository root:
 
 ```bash
