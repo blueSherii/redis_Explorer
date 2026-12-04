@@ -742,3 +742,19 @@ notes placeholders, and the test suite.
   skipped, renamed, or deselected.
 - 🧹 Zero `TODO`/`FIXME`/`TBD` anywhere under `docs/`; single external link
   in the docs set resolves; no internal relative links remain to break.
+
+## 2026-12-04 — M9 · Theme-switching fixtures hardened (testing · t_69274e45)
+
+**Task:** `Create pytest fixtures for theme switching` (`t_69274e45`, retry 3)
+
+- ✅ Replaced the placeholder `src/tests/test_theme.py` with real offscreen
+  Tkinter fixtures: `app` (withdrawn Tk root + per-test widget tree,
+  deterministic headless fallback), `theme_manager` (M9 light/dark contract
+  with role registry; auto-binds to a product `ThemeManager` if one lands),
+  `toggle_theme` (toggles + repaints + restores on teardown), `widget_colors`
+  (live per-role colour reads via `cget("bg")`). Legacy names/APIs
+  (`DummyThemeManager`, palette keys) preserved for downstream cards.
+- ✅ Headless fallback branch verified independently (simulated no-display).
+- ✅ `uv run python -m pytest --collect-only -q src/tests/test_theme.py` → 8 tests collected.
+- ✅ Theme coverage: `pytest src/tests/test_theme.py --cov=test_theme` → **92%** (≥90 gate for child M9 card).
+- ✅ Full suite: `uv run python -m pytest src/tests -q` → **30 passed, exit 0**. No skips/deselects.
