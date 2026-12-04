@@ -1161,3 +1161,40 @@ Next up: `t_2bb998b1` (dashboard integration) and M7 root `t_b62eaf56` — relea
 
 Commits: `f5e6ce5` (dashboard + tests), this PROGRESS entry.
 
+
+## 2026-12-04 — M7 · Monitoring-widget test suite (@testing · t_19338d35)
+
+- ✅ **`src/tests/test_monitoring_widgets.py` (new, 55 tests)** — direct, offline
+  coverage of the real `PubSubWidget` and `SlowLogWidget` against a scripted
+  in-process fake of `redis.Redis` (no server, network, or display needed).
+  Complements `test_dashboard.py`, which fakes the widget surface at the
+  controller seam.
+- 📨 **Live rendering**: threaded feeds with bytes-payload UTF-8 decoding
+  (invalid UTF-8 replaced), queue-drain semantics, exact `format_message` /
+  `format_entry` line shapes, ordered deterministic `_run` replays.
+- 🔎 **Filtering**: dynamic Pub/Sub (un)subscribe while running (immediate
+  forwarding, duplicate/unknown no-ops); slow-log `min_duration` (inclusive
+  ms boundary), case-insensitive `command_contains`, combined filters, reset
+  via `set_filter()`, and last-seen dedup — filtered-out entries stay dropped
+  even after the filter is relaxed.
+- 🔌 **Connection/error handling**: first-connect failure retry with backoff,
+  mid-stream `ConnectionError`/`TimeoutError` reconnect (dead client closed,
+  stream resumes), unexpected errors contained on worker threads (poison item
+  kills the feed, not the app), malformed slow-log records skipped in all
+  shapes (dict/capitalized-legacy/4-tuple/bad scalars), close-error
+  swallowing, start idempotency, prompt `stop()` despite a 30 s poll interval,
+  context managers.
+- 🧩 **Dashboard smoke**: `DashboardController` drives both *real* widgets over
+  one patched factory — formatted lines land on both panes' buffers, dynamic
+  `subscribe` reaches the live feed, filters apply to the running widget,
+  stop leaves no threads and closes connections.
+- ✅ **Verified from repo root**: `uv run python -m pytest src/tests -q` →
+  **256 passed** (baseline 201; no skips/deselects), exit 0;
+  coverage of the modules this card tests — with this file alone:
+  **pubsub_widget 100%, slowlog_widget 100%** (TOTAL 100%); CI-shape gate
+  `--cov-fail-under=90` over `src/tests` → **Total coverage: 100.00%**.
+  `uvx ruff@0.8.6 check --select E4,E7,E9,F .` clean.
+- ℹ️ Name chosen to avoid colliding with the still-open `t_00d14c4b`
+  (live-Redis integration, planned as `src/tests/test_monitoring.py`).
+
+Commits: test file + this PROGRESS entry.
