@@ -20,7 +20,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-          cache: "pip"
+          # No cache: "pip" — dependencies come through uv (setup-uv's own
+          # cache), so ~/.cache/pip never exists and the cache POST step fails
+          # the whole job (run 47180628979; t_5cfd73af).
 
       - name: Install UV
         run: curl -LsSf https://github.com/astral-sh/uv/releases/latest/download/uv-installer.sh | sh
