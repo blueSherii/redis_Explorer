@@ -1,6 +1,6 @@
 """Unit tests for ``src.connection.topology`` (card t_da2c18d6, MANIFEST M2/M6).
 
-Fully hermetic: no network, no Redis server, no Tk. The topology layer is
+Hermetic layer: no network, no Redis server, no Tk. The topology layer is
 driven through its dependency-injection seams (client / cluster / sentinel
 factories) with redis-py-shaped fakes, covering the config model (including
 the legacy flat profile contract from card ``t_21dc7592``), TLS/ACL kwargs
@@ -10,6 +10,13 @@ rotation, and failover/retry behaviour.
 The scenario matrix, fixture requirements and acceptance criteria for this
 layer and its live companion ``test_topology_integration.py`` are specified
 in ``TOPOLOGY_TEST_PLAN.md`` next to this file (card ``t_76b8a4e7``).
+
+Live Docker layer (card ``t_512c9e98``) at the bottom of this file: real
+6-node Redis Cluster stacks from ``fixtures/redis-cluster/docker-compose.yml``
+— startup, connections, node discovery, slot mapping, MOVED redirects, ASK
+redirects during a live slot migration, reconnect after a hard node failure,
+and graceful shutdown. The two layers share no fixtures or state; the live
+section fails loudly when Docker is missing (no silent skips).
 """
 
 from __future__ import annotations
@@ -566,3 +573,575 @@ def test_public_names_importable_from_package():
 
     for name in pkg.__all__:
         assert hasattr(pkg, name), name
+
+
+# ===========================================================================
+# LIVE LAYER — Docker Redis Cluster integration (card t_512c9e98)
+# ===========================================================================
+# The section above stays fully hermetic; everything below drives a REAL
+# 6-node Redis Cluster (3 masters + 3 replicas) started from the compose
+# fixture ``fixtures/redis-cluster/docker-compose.yml`` in this directory.
+# The two layers are isolated: this section has its own fixtures, talks only
+# to its own ephemeral stacks (project name ``topo-t512-*``), and shares no
+# state with the unit tests above. Missing tooling fails LOUDLY — nothing
+# here skips silently (no-skip contract from TOPOLOGY_TEST_PLAN.md).
+#
+# Scenario coverage (plan matrix #1-#5, #10; incl. gap #4 closed here):
+#   startup        -> test_cluster_startup...      (6 members, state ok)
+#   connections    -> test_manager_connection_...  (build/cache/invalidate)
+#   node discovery -> test_node_discovery_...      (masters/replicas/epochs)
+#   slot mapping   -> test_slot_mapping_full_...   (16384 slots, routed I/O)
+#   MOVED          -> test_moved_redirect_...      (raw redirect followed)
+#   ASK            -> test_ask_redirect_during_... (live slot migration)
+#   node failure   -> test_reconnect_after_master_failure (SIGKILL + promote)
+#   shutdown       -> test_graceful_shutdown_...   (SIGTERM, exit code 0)
+# ---------------------------------------------------------------------------
+
+import contextlib  # noqa: E402  (live-section imports stay local to keep the unit layer above uncluttered)
+import itertools  # noqa: E402
+import os  # noqa: E402
+import random  # noqa: E402
+import re  # noqa: E402
+import socket  # noqa: E402
+import subprocess  # noqa: E402
+import time  # noqa: E402
+import uuid  # noqa: E402
+
+_COMPOSE_FILE = Path(__file__).resolve().parent / "fixtures" / "redis-cluster" / "docker-compose.yml"
+_DOCKER_WAIT_S = 60.0
+_CLUSTER_SERVICES = tuple(f"node{i}" for i in range(6))
+_STACK_SEQ = itertools.count()
+
+
+def _docker(*args: str, timeout: float = 300.0, check: bool = True) -> subprocess.CompletedProcess:
+    proc = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout)
+    if check and proc.returncode != 0:
+        raise RuntimeError(
+            f"`docker {' '.join(args)}` failed (rc={proc.returncode}): {proc.stderr.strip()[:400]}"
+        )
+    return proc
+
+
+def _require_docker() -> None:
+    """Probe the Docker daemon + compose plugin; fail loudly, never skip."""
+    try:
+        probe = subprocess.run(
+            ["docker", "info", "--format", "{{.ServerVersion}}"], capture_output=True, text=True, timeout=30
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(
+            "docker CLI not found on PATH — required by the live topology integration tests"
+        ) from exc
+    if probe.returncode != 0:
+        raise RuntimeError(
+            "Docker daemon not reachable — start Docker Desktop (or another engine) before running the "
+            f"live topology integration tests. Probe said: {probe.stderr.strip()[:300]}"
+        )
+    comp = subprocess.run(["docker", "compose", "version"], capture_output=True, text=True, timeout=30)
+    if comp.returncode != 0:
+        raise RuntimeError(f"`docker compose` plugin unavailable: {comp.stderr.strip()[:300]}")
+
+
+def _wait_dc(predicate, *, what: str, timeout: float = _DOCKER_WAIT_S) -> None:
+    """Poll ``predicate`` with settle semantics (no fixed sleeps)."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with contextlib.suppress(Exception):
+            if predicate():
+                return
+        time.sleep(0.25)
+    raise AssertionError(f"timed out after {timeout:.0f}s waiting for {what}")
+
+
+def _port_free(port: int) -> bool:
+    if not 1 <= port <= 65535:
+        return False
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
+def _reserve_cluster_ports() -> list[int]:
+    """Six free localhost ports whose +10000 bus companions are free too."""
+    chosen: list[int] = []
+    for _ in range(500):
+        if len(chosen) >= 6:
+            break
+        candidate = random.randint(20000, 45000)
+        family = {candidate, candidate + 10000}
+        if reserved := set(chosen) | {p + 10000 for p in chosen}:
+            if reserved & family:
+                continue
+        if not all(_port_free(p) for p in sorted(family)):
+            continue
+        chosen.append(candidate)
+    if len(chosen) < 6:
+        raise RuntimeError(f"could not reserve 6 free cluster ports (got {chosen!r})")
+    return chosen
+
+
+def _raw(port: int):
+    """Plain host-side redis client for observing redirects/protocol errors."""
+    import redis
+
+    return redis.Redis(host="127.0.0.1", port=port, socket_timeout=5, decode_responses=True)
+
+
+class _ClusterStack:
+    """One running 6-node compose cluster plus driver helpers.
+
+    ``cli`` runs redis-cli *inside* node0's (shared) network namespace so it
+    reaches all six data ports over 127.0.0.1 regardless of host port maps.
+    """
+
+    def __init__(self, project: str, ports: list[int], env: dict[str, str]) -> None:
+        self.project = project
+        self.ports = ports  # index i == node<i>'s published data port
+        self.service_for_port = {port: f"node{i}" for i, port in enumerate(ports)}
+        self.env = env  # compose must always resolve with the same port set
+        self._ids: dict[str, str] = {}
+
+    def compose(self, *args: str, timeout: float = 300.0) -> subprocess.CompletedProcess:
+        """docker compose against this stack's project, always with its env."""
+        return subprocess.run(
+            ["docker", "compose", "-p", self.project, "-f", str(_COMPOSE_FILE), *args],
+            capture_output=True, text=True, timeout=timeout, check=False, env=self.env,
+        )
+
+    def container_id(self, service: str) -> str:
+        if service not in self._ids:
+            # -a so ids remain resolvable after stop/kill (shutdown test)
+            self._ids[service] = self.compose("ps", "-a", "-q", service).stdout.strip()
+        return self._ids[service]
+
+    def cli(self, port: int, *args: object, check: bool = True) -> str:
+        argv = ["exec", self.container_id("node0"), "redis-cli", "-p", str(port)]
+        argv += [str(a) for a in args]
+        return _docker(*argv, check=check).stdout.strip()
+
+    # -- readiness -----------------------------------------------------------
+
+    def wait_sockets(self) -> None:
+        def open_all() -> bool:
+            for port in self.ports:
+                with contextlib.suppress(Exception):
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                        continue
+                return False
+            return True
+
+        _wait_dc(open_all, what="all six data ports accepting connections")
+
+    def state(self, port: int) -> str:
+        info = self.cli(port, "CLUSTER", "INFO", check=False)
+        match = re.search(r"cluster_state:(\S+)", info)
+        return match.group(1) if match else "?"
+
+    def wait_state_ok(self) -> None:
+        # every node must see the full map before tests start, otherwise a
+        # lagging master answers CLUSTERDOWN for perfectly placed keys
+        _wait_dc(
+            lambda: all(self.state(p) == "ok" for p in self.ports),
+            what="cluster_state:ok on every node",
+        )
+
+    def nodes_text(self, port: int | None = None) -> str:
+        return self.cli(port or self.ports[0], "CLUSTER", "NODES")
+
+    def masters(self) -> list[tp.ClusterNode]:
+        return list(tp.ClusterTopology.from_nodes_output(self.nodes_text()).masters)
+
+    def teardown(self) -> None:
+        self._ids.clear()
+        proc = self.compose("down", "-v", "--remove-orphans", timeout=180)
+        if proc.returncode != 0:
+            raise RuntimeError(f"compose teardown failed for {self.project}: {proc.stderr.strip()[:300]}")
+
+
+def _bring_up_cluster() -> _ClusterStack:
+    project = f"topo-t512-{os.getpid()}-{next(_STACK_SEQ)}"
+    ports = _reserve_cluster_ports()
+    env = dict(os.environ)
+    for i, port in enumerate(ports):
+        env[f"NODE{i}_PORT"] = str(port)
+        env[f"NODE{i}_BUS_PORT"] = str(port + 10000)
+    stack = _ClusterStack(project, ports, env)
+    up = stack.compose("up", "-d")
+    if up.returncode != 0:
+        stack.teardown()
+        raise RuntimeError(f"cluster up failed (rc={up.returncode}): {(up.stderr or up.stdout)[-500:]}")
+    try:
+        stack.wait_sockets()
+        services = stack.compose("config", "--services").stdout.split()
+        assert sorted(services) == sorted(_CLUSTER_SERVICES), f"fixture must define 6 nodes: {services}"
+        endpoints = [f"127.0.0.1:{p}" for p in ports]
+        out = stack.cli(
+            ports[0], "--cluster", "create", *endpoints, "--cluster-replicas", "1", "--cluster-yes"
+        )
+        assert "All 16384 slots covered" in out, f"--cluster create failed: {out[-400:]}"
+        stack.wait_state_ok()
+    except BaseException:
+        with contextlib.suppress(Exception):
+            stack.teardown()
+        raise
+    return stack
+
+
+@pytest.fixture(scope="session")
+def docker_cluster():
+    """Session-wide live cluster for the non-destructive scenarios."""
+    _require_docker()
+    stack = _bring_up_cluster()
+    yield stack
+    stack.teardown()
+
+
+@pytest.fixture()
+def fresh_cluster():
+    """Factory fixture: disposable clusters torn down when the test ends."""
+    _require_docker()
+    made: list[_ClusterStack] = []
+
+    def factory() -> _ClusterStack:
+        stack = _bring_up_cluster()
+        made.append(stack)
+        return stack
+
+    yield factory
+    for stack in made:
+        stack.teardown()
+
+
+def _cluster_manager(stack: _ClusterStack, **cluster_kwargs) -> tp.TopologyConnectionManager:
+    config = tp.ConnectionConfig(
+        name="t512-live-cluster",
+        topology=tp.TopologyKind.CLUSTER,
+        host="127.0.0.1",
+        port=stack.ports[0],
+        cluster=tp.ClusterOptions(
+            seeds=tuple(tp.Endpoint("127.0.0.1", p) for p in stack.ports), **cluster_kwargs
+        ),
+    )
+    return tp.TopologyConnectionManager(config)
+
+
+def _master_ports(stack: _ClusterStack) -> list[int]:
+    return [node.port for node in stack.masters()]
+
+
+def _owner_port_of(key: str, masters: list[int]) -> int:
+    """The single master that serves ``key`` without a redirect.
+
+    redis-py strips the MOVED/ASK prefix into dedicated exception types, so
+    owner detection keys on ``MovedError`` vs a plain successful reply.
+    """
+    import redis as redis_lib
+
+    for port in masters:
+        try:
+            _raw(port).get(key)
+            return port
+        except redis_lib.exceptions.MovedError:
+            continue
+    raise AssertionError(f"no master serves {key!r}")
+
+
+class TestDockerRedisClusterIntegration:
+    """Live cluster scenarios against the Docker compose fixture."""
+
+    # -- 1. startup -----------------------------------------------------------
+
+    def test_cluster_startup_reaches_healthy_six_member_state(self, docker_cluster):
+        stack = docker_cluster
+        for port in stack.ports:
+            assert stack.cli(port, "PING") == "PONG", f"node on {port} must answer PING"
+        info = stack.cli(stack.ports[0], "CLUSTER", "INFO")
+        assert "cluster_state:ok" in info, "state must be ok once --cluster create returned"
+        cfg = stack.cli(stack.ports[0], "CONFIG", "GET", "cluster-enabled")
+        assert cfg.split()[-1] == "yes", f"fixture nodes must run with cluster-enabled yes: {cfg!r}"
+        assert "cluster_known_nodes:6" in info, "compose fixture must form a 6-node cluster"
+        assert stack.masters().__len__() == 3, "3 masters after --cluster create --cluster-replicas 1"
+
+    # -- 2. connection handling -------------------------------------------------
+
+    def test_manager_connection_roundtrip_cache_and_close(self, docker_cluster):
+        manager = _cluster_manager(docker_cluster)
+        try:
+            client = manager.client()
+            assert client is manager.client(), "client must be cached between calls"
+            key = f"t512-rt-{uuid.uuid4().hex[:8]}"
+            assert client.set(key, "hello") is True
+            assert client.get(key) == "hello"
+            manager.invalidate()
+            assert manager.client() is not client, "invalidate must drop the cached client"
+            assert manager.client().get(key) == "hello", "fresh client sees the same cluster data"
+        finally:
+            manager.close()
+            manager.close()  # idempotent
+
+    # -- 3. node discovery --------------------------------------------------------
+
+    def test_node_discovery_reports_masters_replicas_and_slots(self, docker_cluster):
+        stack = docker_cluster
+        manager = _cluster_manager(stack)
+        try:
+            nodes = manager.discover_cluster_nodes()
+            assert len(nodes) == 6
+            masters = [n for n in nodes if n.role == "master"]
+            replicas = [n for n in nodes if n.role == "replica"]
+            assert (len(masters), len(replicas)) == (3, 3)
+            master_ids = {n.node_id for n in masters}
+            for replica in replicas:
+                assert replica.master_id in master_ids, f"{replica.node_id} attached to a known master"
+            assert all(n.slots for n in masters), "every master owns slot ranges"
+            assert all(n.connected and not n.failed for n in nodes)
+            refreshed = manager.discover_cluster_nodes(refresh=True)
+            assert {n.node_id for n in refreshed} == master_ids | {r.node_id for r in replicas}
+        finally:
+            manager.close()
+
+    # -- 4. slot mapping ------------------------------------------------------------
+
+    def test_slot_mapping_full_disjoint_coverage_and_routed_io(self, docker_cluster):
+        stack = docker_cluster
+        topology = tp.ClusterTopology.from_nodes_output(stack.nodes_text())
+        ranges: list[tuple[int, int]] = []
+        for master in topology.masters:
+            for slot in master.slots:
+                low, _, high = slot.partition("-")
+                ranges.append((int(low), int(high or low)))
+        ranges.sort()
+        assert ranges[0][0] == 0 and ranges[-1][1] == 16383, f"slots must span 0..16383: {ranges}"
+        for (a_lo, a_hi), (b_lo, _) in zip(ranges, ranges[1:]):
+            assert b_lo == a_hi + 1, f"slot ranges must tile without gaps/overlap: {ranges}"
+        # routed writes/reads across multiple slots through the manager client
+        client = _cluster_manager(stack).client()
+        try:
+            keys = {f"t512-slot-{i}-{uuid.uuid4().hex[:6]}": str(i) for i in range(30)}
+            for key, value in keys.items():
+                assert client.set(key, value) is True
+            assert {k: client.get(k) for k in keys} == keys
+        finally:
+            client.close()
+
+    # -- 5. MOVED redirect ------------------------------------------------------------
+
+    def test_moved_redirect_is_observed_and_transparently_followed(self, docker_cluster):
+        import redis as redis_lib
+
+        stack = docker_cluster
+        masters = _master_ports(stack)
+        manager = _cluster_manager(stack)
+        key = f"t512-moved-{uuid.uuid4().hex[:8]}"
+        try:
+            client = manager.client()
+            assert client.set(key, "redirected") is True
+            owner_port = _owner_port_of(key, masters)
+            wrong_port = next(p for p in masters if p != owner_port)
+            # a raw client aimed at the wrong node sees the protocol redirect...
+            with pytest.raises(redis_lib.exceptions.MovedError) as excinfo:
+                _raw(wrong_port).get(key)
+            moved = excinfo.value
+            assert 0 <= moved.slot_id <= 16383, "MOVED must name a valid slot"
+            assert moved.host == "127.0.0.1", f"redirects must be host-reachable: {moved!r}"
+            assert moved.port == owner_port, "MOVED must name the owning node"
+            # ...while the manager's redis-py cluster client follows it transparently
+            assert client.get(key) == "redirected"
+        finally:
+            with contextlib.suppress(Exception):
+                _raw(owner_port).delete(key)
+            manager.close()
+
+    # -- 6. ASK redirect (live slot migration; plan gap #4) -----------------------------
+
+    def test_ask_redirect_during_live_slot_migration(self, docker_cluster):
+        import redis as redis_lib
+
+        stack = docker_cluster
+        masters = _master_ports(stack)
+        assert len(masters) >= 2, "ASK test needs two masters"
+        node_id = {n.port: n.node_id for n in tp.ClusterTopology.from_nodes_output(stack.nodes_text()).masters}
+        key = f"t512-ask-{uuid.uuid4().hex[:8]}"
+        manager = _cluster_manager(stack)
+        client = manager.client()
+        src_port = target_port = None
+        slot: int | None = None
+        try:
+            assert client.set(key, "migrating") is True
+            src_port = _owner_port_of(key, masters)
+            target_port = next(p for p in masters if p != src_port)
+            # parse the exact slot for this key from a MOVED reply on the target
+            with pytest.raises(redis_lib.exceptions.MovedError) as moved:
+                _raw(target_port).get(key)
+            slot = int(moved.value.slot_id)
+
+            src_client, target_client = _raw(src_port), _raw(target_port)
+            # open a migration window src -> target and move exactly our key
+            src_client.execute_command("CLUSTER", "SETSLOT", str(slot), "MIGRATING", node_id[target_port])
+            target_client.execute_command("CLUSTER", "SETSLOT", str(slot), "IMPORTING", node_id[src_port])
+            src_client.execute_command(
+                "MIGRATE", "127.0.0.1", str(target_port), "", "0", "5000", "KEYS", key
+            )
+
+            # the source now answers ASK for the migrated key...
+            with pytest.raises(redis_lib.exceptions.AskError) as excinfo:
+                src_client.get(key)
+            ask = excinfo.value
+            assert ask.slot_id == slot, "ASK must name the migrating slot"
+            assert ask.host == "127.0.0.1" and ask.port == target_port, (
+                f"expected ASK pointing at the importing node {target_port}, got {ask!r}"
+            )
+
+            # ...and the manager's redis-py cluster client follows it transparently
+            assert client.get(key) == "migrating", "ASK redirect must be retried on the target"
+        finally:
+            # close the migration window and hand the slot back to its
+            # original owner so later tests see the pristine full-coverage ring
+            if slot is not None and src_port in node_id:
+                for port in stack.ports:
+                    with contextlib.suppress(Exception):
+                        _raw(port).execute_command(
+                            "CLUSTER", "SETSLOT", str(slot), "NODE", node_id[src_port]
+                        )
+            with contextlib.suppress(Exception):
+                _raw(target_port or src_port or stack.ports[0]).delete(key)
+            manager.close()
+        assert stack.state(stack.ports[0]) == "ok"
+        restored = tp.ClusterTopology.from_nodes_output(stack.nodes_text())
+        assert len(restored.masters) == 3
+
+    # -- 7. reconnect after node failure ----------------------------------------------
+
+    def test_reconnect_after_master_failure_and_promotion(self, fresh_cluster):
+        stack = fresh_cluster()
+        manager = _cluster_manager(stack)
+        try:
+            client = manager.client()
+            # never kill node0 — it owns the shared network namespace
+            killable = [m for m in _master_ports(stack) if stack.service_for_port[m] != "node0"]
+            victim_master = killable[0]
+            key = f"t512-fail-{uuid.uuid4().hex[:8]}"
+            # write until the key lands on the victim master we intend to kill
+            for _ in range(100):
+                client.set(key, "survives")
+                if _owner_port_of(key, _master_ports(stack)) == victim_master:
+                    break
+                key = f"t512-fail-{uuid.uuid4().hex[:8]}"
+            else:  # pragma: no cover - 100 tries against a third of the keyspace
+                raise AssertionError("could not place a key on the victim master")
+            assert client.get(key) == "survives"
+
+            # raw CLUSTER NODES view — immune to manager-side caching, and
+            # honest about fail flags that a masters-only helper may hide
+            def nodes() -> list[dict]:
+                text = stack.nodes_text()
+                rows = []
+                for line in text.splitlines():
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = line.split()
+                    rows.append(
+                        {
+                            "id": parts[0],
+                            "port": int(re.search(r":(\d+)@", parts[1]).group(1)),
+                            "flags": parts[2],
+                            "master_id": parts[3] if len(parts) > 3 else "-",
+                            "slots": [p for p in parts[8:] if not p.startswith("[")],
+                        }
+                    )
+                return rows
+
+            pre = nodes()
+            victim_id = next(n["id"] for n in pre if n["port"] == victim_master)
+            replica_ids = {n["id"] for n in pre if n["master_id"] == victim_id}
+            replica_ports = {n["port"] for n in pre if n["master_id"] == victim_id}
+            assert replica_ids, "fixture must give the victim master a replica"
+
+            # Redis replicates asynchronously: without this gate the key can
+            # still live only in the master's backlog when SIGKILL lands and
+            # the promoted replica legitimately answers None (measured ~1 s
+            # write→kill windows lost writes). Wait until the replica reports
+            # having consumed every byte the master had at placement time.
+            def replicas_caught_up() -> bool:
+                need = int(str(_raw(victim_master).info("replication")["master_repl_offset"]))
+                for rp in replica_ports:
+                    info = _raw(rp).info("replication")
+                    if str(info.get("master_link_status")) != "up":
+                        return False
+                    if int(str(info["slave_repl_offset"])) < need:
+                        return False
+                return True
+
+            _wait_dc(replicas_caught_up, what="victim replica to catch up before SIGKILL", timeout=30)
+            _docker("kill", stack.container_id(stack.service_for_port[victim_master]), timeout=60)
+
+            # Docker Desktop's port proxy keeps published ports connectable after
+            # kill, so watch protocol-level convergence instead of TCP: the
+            # victim gains the fail flag and its replica serves slots as master.
+            def promoted() -> bool:
+                with contextlib.suppress(Exception):
+                    now = nodes()
+                    victim_now = next((n for n in now if n["id"] == victim_id), None)
+                    if victim_now is not None and "fail" not in victim_now["flags"]:
+                        return False
+                    return any(
+                        n["id"] in replica_ids and "master" in n["flags"] and n["slots"]
+                        for n in now
+                    )
+                return False
+
+            _wait_dc(promoted, what="replica promotion after SIGKILL of the master", timeout=90)
+
+            # the SAME manager reconnects through execute_with_failover while
+            # topology is stale — retries rebuild the client and redis-py
+            # rediscovers slots until the promoted replica answers
+            def read(c):
+                return c.get(key)
+
+            _wait_dc(
+                lambda: manager.execute_with_failover(read, retries=2) == "survives",
+                what="recovered read of the key that lived on the killed master",
+                timeout=90,
+            )
+            after = nodes()
+            serving = {
+                n["port"] for n in after if "master" in n["flags"] and "fail" not in n["flags"] and n["slots"]
+            }
+            assert victim_master not in serving, "killed master is out of the serving master set"
+            assert len(serving) == 3, f"exactly one replica promoted, masters now: {sorted(serving)}"
+            # writes work again through the reconnected client
+            assert manager.execute_with_failover(lambda c: c.set(key + ":w", "1"), retries=2)
+        finally:
+            manager.close()
+
+    # -- 8. graceful shutdown -------------------------------------------------------------
+
+    def test_graceful_shutdown_stops_all_nodes_cleanly(self, fresh_cluster):
+        import redis as redis_lib
+
+        stack = fresh_cluster()
+        manager = _cluster_manager(stack)
+        client = manager.client()
+        assert client.set(f"t512-shut-{uuid.uuid4().hex[:6]}", "bye") is True
+
+        # SIGTERM every node (joiners first, namespace owner last): redis must
+        # shut down cleanly with exit code 0.
+        for service in [s for s in _CLUSTER_SERVICES if s != "node0"] + ["node0"]:
+            container = stack.container_id(service)
+            _docker("stop", "-t", "15", container, timeout=90)
+
+        for service in _CLUSTER_SERVICES:
+            state = _docker(
+                "inspect", "-f", "{{.State.Status}} {{.State.ExitCode}}", stack.container_id(service)
+            ).stdout.strip()
+            status, _, code = state.partition(" ")
+            assert status == "exited" and code == "0", f"{service} exited uncleanly: {state!r}"
+
+        # the cached client is now dead; close() must not raise, twice
+        manager.close()
+        manager.close()
+        with pytest.raises(redis_lib.exceptions.ConnectionError):
+            _raw(stack.ports[0]).ping()
