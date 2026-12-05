@@ -2265,3 +2265,31 @@ UI refresh behavior are now covered end-to-end at the module level.
   non-empty alt and assets copied to `site/assets/visualisation/`;
   internal link check across all docs pages: missing targets none.
 - ✅ Full test suite green: `uv run pytest -q` → 504 passed.
+
+## 2026-12-05 · M5 visualisation gate — test lane GREEN (testing)
+
+**Task:** `Run full test suite for M5 visualisation gate` (`t_30c0c24a`)
+
+- ✅ Full repository suite run from ROOT with the authoritative CI
+  command (`.github/workflows/ci.yaml`):
+  `uv sync --frozen && uv run python -m pytest src/tests -q --cov=src
+  --cov=src/packaging --cov-report=term-missing --cov-report=xml
+  --cov-config=.coveragerc --cov-fail-under=90` → **504 passed, 0 failed,
+  0 skipped, exit 0** (main @ `c245814`, python 3.14.10).
+- ✅ Coverage gate: TOTAL 1790 stmts / 12 miss → **99.33%**
+  ("Required test coverage of 90% reached"). M5 visualisation modules:
+  `src/visualization/dashboard.py` 100%, `key_dist_chart.py` 100%,
+  `memory_chart.py` 100%, `pubsub_widget.py` 100%,
+  `slowlog_widget.py` 100%; `src/ui/chart_dashboard.py` 96% (misses are
+  the Tk mainloop embedding lines only).
+- ✅ M5-targeted suites: `uv run python -m pytest
+  src/tests/test_visualization_charts.py src/tests/test_chart_dashboard.py
+  src/tests/test_dashboard.py -q` → **92 passed** in 3.8s.
+- ⚠️ Remote CI red on main since `dbac484` (pre-existing, unrelated to
+  M5 code): runners lack `redis-sentinel` (noble splits it from
+  `redis-server`; ci.yaml installs only the latter → 5 fixture errors in
+  `test_topology_integration.py`) and the Tk GUI tests skip headless
+  (28 skipped) → runner coverage 88.27% < 90 gate. Fix belongs to
+  `.github/workflows/ci.yaml` (cicd-owned): install `redis-sentinel`,
+  run under xvfb. Reported with full log excerpt via kanban_comment on
+  `t_30c0c24a` @cicd; no test was renamed, moved or deselected here.
