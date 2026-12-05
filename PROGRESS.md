@@ -1975,3 +1975,29 @@ audit, lint signal, green-finalise.
   raised; (3) selector keeps 5 uncovered lines (display-only branches, 98%);
   (4) orphan container above needs one manual `docker rm -f zealous_solomon`.
 - No new dependencies; nothing skipped, renamed, moved or deselected.
+
+## 2026-12-05 — M6 · Full test suite re-run for topology gate (testing, `t_e34a1490`)
+
+**Task:** `Run full test suite for topology support` (`t_e34a1490`) — M6 gate test lane.
+
+- ✅ Ran from ROOT on `main` @ `e7c04c7` (clean tree, synced with remote):
+  `uv run python -m pytest src/tests -q` → **456 passed, 0 failed**, exit **0** (119.5 s).
+- ✅ Topology suites (gate-relevant core): `test_topology.py` +
+  `test_topology_integration.py` + `test_topology_selector.py` → **139 passed**, exit **0**
+  (112.3 s), covering cluster discovery, Sentinel monitoring and fail-over handling
+  (MANIFEST §5 M6) including the live Docker Cluster/Sentinel layers — no skips,
+  no renames, no deselects (contract #3 honoured).
+- ✅ Topology-related cross-module contracts in `test_integration_contracts.py`
+  executed as part of the full run; all green.
+- ℹ️ Physics-golden / autoplay-bot / performance suites listed in the card body are
+  not available in this repository (no such test modules under `src/tests`); every
+  suite that does exist — unit, integration, headless contract (Tkinter offscreen),
+  and the live Docker topology layers — ran and passed.
+- 🧹 Teardown verified after the run: zero fixture residue (`docker network ls`
+  shows no `topo-*`/sentinel networks); sole remaining container is the known
+  pre-existing orphan `zealous_solomon` (flagged for manual cleanup under
+  t_0d9afbc9), not produced by any card fixture.
+- ✅ `MANIFEST.md` present at ROOT (M6 criteria: cluster discovery, Sentinel
+  monitoring, fail-over handling — all covered by the passing suites above).
+
+M6 topology test lane GREEN; result handed to the M6 gate consolidation task (t_912b8354).
