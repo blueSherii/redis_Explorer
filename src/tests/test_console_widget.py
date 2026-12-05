@@ -284,7 +284,7 @@ class TestInlineCompleter:
         provider = StaticProvider(("MGET ", "MSET "))
         completer = InlineCompleter(provider)
         one = completer.complete("M", 1)
-        two = completer.complete(one.text, one.cursor)  # cycles once
+        completer.complete(one.text, one.cursor)  # cycles once
         # User replaces the line entirely: Tab must re-request, not keep cycling.
         three = completer.complete("XYZ", 3)
         assert three.text == "XYZ" and three.candidates == ()

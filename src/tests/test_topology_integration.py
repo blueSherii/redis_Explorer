@@ -464,9 +464,12 @@ def failover_stack(tmp_path):
     master_p, replica_p, s_port = _reserve_ports(3)
     procs = _Processes()
     try:
-        m_dir = work / "master"; m_dir.mkdir()
-        r_dir = work / "replica"; r_dir.mkdir()
-        s_dir = work / "sentinel"; s_dir.mkdir()
+        m_dir = work / "master"
+        m_dir.mkdir()
+        r_dir = work / "replica"
+        r_dir.mkdir()
+        s_dir = work / "sentinel"
+        s_dir.mkdir()
 
         master_proc = _start_server(procs, server_bin, master_p, workdir=m_dir, name="master")
         _start_server(procs, server_bin, replica_p, workdir=r_dir, name="replica",

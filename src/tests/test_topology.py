@@ -1812,8 +1812,8 @@ class TestLiveDockerSentinel:
                 if old_master_port not in ports_seen:
                     return False
                 info = stack.cli(old_master_port, "INFO", "replication", check=False)
-                return "role:slave" in info and f"master_host:127.0.0.1" in info \
-                    and f"master_link_status:up" in info
+                return "role:slave" in info and "master_host:127.0.0.1" in info \
+                    and "master_link_status:up" in info
             except Exception:
                 return False
 
