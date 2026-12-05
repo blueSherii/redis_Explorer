@@ -2001,3 +2001,45 @@ audit, lint signal, green-finalise.
   monitoring, fail-over handling — all covered by the passing suites above).
 
 M6 topology test lane GREEN; result handed to the M6 gate consolidation task (t_912b8354).
+
+## 2026-12-05 — M6 · Topology documentation verified and written (documentation, `t_4c37ed98`)
+
+**Task:** `Verify topology docs section and build docs` (`t_4c37ed98`).
+
+- ⚠️ Prior-attempt audit: attempt 1 built a topology page only inside its
+  scratch workspace (never landed); attempt 2 claimed `docs/topology.md`
+  existed in ROOT — it did not (`git log -- docs/topology.md` empty). The
+  only topology content on `main` was a two-line stub. Re-verified from
+  scratch and documented in place this time, landed below.
+- ✅ New **Topology Support** chapter in `docs/user_guide.md` (replaces the
+  `### Cluster and Sentinel Support` stub): standalone/Cluster/Sentinel
+  concepts, selector-dialog configuration per topology (radio-first UI,
+  seed nodes, retry attempts, Sentinel service name), fail-over behaviour,
+  per-topology credentials and TLS semantics, profile-JSON examples with
+  legacy compatibility, endpoint grammar, and troubleshooting messages.
+  Every claim spot-checked against `src/connection/topology.py` and
+  `src/ui/topology_selector.py` (MANIFEST §5 M6: cluster discovery,
+  Sentinel monitoring, fail-over handling).
+- ✅ `docs/api_reference.md`: corrected the stale scope-table row
+  ("No public API yet" → implemented); added `src/connection/topology.py`
+  to the modules overview; new **Topology connection layer** section
+  (config model, `TopologyConnectionManager` API, error family) with a
+  Sentinel fail-over usage example executed verbatim from the docs —
+  actual output reproduced exactly (`10.0.0.5:6379 -> 10.0.0.9:6379
+  (sentinel failover)`).
+- ✅ `docs/developer_guide.md`: routing table now points M6 topology work
+  at `src/connection/` + `src/ui/` instead of `src/visualization/`.
+- ✅ Docs build from ROOT: `uv run --with mkdocs mkdocs build` → exit **0**,
+  zero errors. Only warnings are the known pre-existing root `mkdocs.yml`
+  nav defect (entries prefixed `docs/`); fix is one word per entry but
+  `mkdocs.yml` is outside docs/ ownership — proposed patch posted as a
+  kanban comment on t_4c37ed98.
+- ✅ Internal links verified: new `#topology-support` cross-reference from
+  the Connection Manager section resolves (`id="topology-support"` present
+  in built HTML).
+- ℹ️ markdownlint delta: 82 → 84 issues, both new ones MD013 long-line on
+  two rows added to legacy wide tables (same category/style as every
+  existing row in those tables); no new rule types introduced.
+
+M6 topology documentation gate satisfied; result handed to the M6 gate
+consolidation task (t_912b8354).
