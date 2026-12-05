@@ -1929,3 +1929,49 @@ TOPOLOGY_TEST_PLAN.md scenarios #6–#8) on the cluster card's live-layer patter
   containers flagged by the cluster card's host note; this card's stacks tear
   down via compose fixtures and leave no residue (checked after every run).
 - No new dependencies; nothing renamed, moved or deselected.
+
+## 2026-12-05 — M6 · Topology coverage validated & finalised (testing, t_0d9afbc9)
+
+**Task:** `Validate topology coverage and finalize` — full integration suite
+against live Cluster + Sentinel containers, coverage ≥90%, flake/teardown
+audit, lint signal, green-finalise.
+
+- ✅ **Suite green end-to-end:** `uv run python -m pytest src/tests -q` from
+  ROOT → **456 passed in 124.70s, exit 0** (baseline 437 + 19 new tests).
+  The live topology file itself ran **3× green back-to-back** (83 tests × 3
+  runs incl. the real 6-node Cluster MOVED/ASK/failover stack and the
+  authenticated 1M/2R/3S Sentinel failover stack) — **no flakes observed**;
+  no fixture fixes were needed beyond what t_512c9e98/t_d1705b7f landed.
+- ✅ **Coverage:** targeted hermetic tests added for every remaining guard
+  branch of the topology layer (commit `f1b8b35`) — non-string topology/
+  endpoint/name validation, sequence-form endpoints, options-section error
+  wrapping (`_options_from_dict` unwrap/wrap contract), malformed CLUSTER
+  NODES address lines, `_default_standalone_factory` lazy build,
+  `topology_kind`, `require_full_coverage` kwarg, unparsable-reply wrapping,
+  raw-discovery method absence, negative retry budget.
+  Final full-suite numbers:
+  `src/connection/topology.py` → **100%** (455 stmts, 0 miss; was 95%) ·
+  `src/ui/topology_selector.py` → **98%** (203 stmts, 5 miss; was 94%).
+  Both far above the ≥90% bar (plan §4 acceptance #2).
+- 🧹 **Deterministic teardown proven:** after the full suite and again after
+  a live rerun, `docker ps -aq` / `docker network ls` show **zero** residue
+  from any card fixture (projects `topo-t512-*` / sentinel stacks fully
+  removed). Only host leftover is the pre-existing unrelated orphan
+  `zealous_solomon` (redis:7.2-alpine, ~10 h, no published ports, default
+  bridge — cannot interfere with fixtures); its removal needs an interactive
+  approval for `docker rm`, so it was left running and flagged for manual
+  cleanup rather than worked around.
+- 🧹 **Lint/type checks:** none are configured in `pyproject.toml` (no ruff/
+  mypy/pyright sections). Opportunistic `uvx ruff check` on the three
+  topology files reports 49 default-profile findings — all pre-existing and
+  all outside code this card touched; the new test section is clean. Left
+  untouched: adopting unconfigured default rules repo-wide is a separate
+  decision, not finalisation work. Pyright diagnostics at the new negative
+  test sites silenced with `# type: ignore[arg-type]` per file convention.
+- ⚠️ **Remaining risks:** (1) live layers depend on a local Docker daemon —
+  loud failure without it by design (no-skip contract); (2) failover tests
+  race async replication and are gated on INFO replication-offset catch-up
+  (t_512c9e98); slow CI hosts may need the existing 30–60 s poll budgets
+  raised; (3) selector keeps 5 uncovered lines (display-only branches, 98%);
+  (4) orphan container above needs one manual `docker rm -f zealous_solomon`.
+- No new dependencies; nothing skipped, renamed, moved or deselected.
