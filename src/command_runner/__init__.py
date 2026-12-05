@@ -13,12 +13,31 @@ the same implementations:
 The registry is intentionally tiny and import-light: importing this package
 never requires Tkinter (the UI module guards its own import); dialog classes
 resolve lazily, so headless installs can pass an explicit ``DialogHost``.
+
+Beyond the registry, the package re-exports the **M4 command-runner UI
+contract** — the stable interfaces backend and widget workers build against
+(definitions live in the modules named below; interface-only, no logic):
+
+* :mod:`src.command_runner.results` — :class:`CommandResult` /
+  :class:`CommandStatus`: the structured outcome of one console command.
+* :mod:`src.command_runner.executor` — :class:`CommandExecutor`: how the
+  console reaches Redis (implemented over the connection abstraction).
+* :mod:`src.command_runner.history` — :class:`HistoryStore`: ordered,
+  deduplicated, capped command history with persistence hooks.
+* :mod:`src.command_runner.completion` — :class:`CompletionProvider` /
+  :class:`CompletionCandidate`: ranked Tab-completion candidates.
+* :mod:`src.command_runner.widget` — :class:`CommandRunnerUI`: the console
+  surface the app shell wires collaborators into and drives headlessly.
 """
 
 from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
+from .completion import DEFAULT_COMPLETION_LIMIT, CompletionCandidate, CompletionProvider
+from .executor import CommandExecutor
+from .history import DEFAULT_HISTORY_LIMIT, HistoryStore
+from .results import CommandResult, CommandStatus
 from .ui.export_import_ui import (
     COMMAND_EXPORT,
     COMMAND_IMPORT,
@@ -29,11 +48,21 @@ from .ui.export_import_ui import (
     SnapshotService,
     build_commands,
 )
+from .widget import CommandRunnerUI
 
 __all__ = [
     "COMMAND_EXPORT",
     "COMMAND_IMPORT",
+    "DEFAULT_COMPLETION_LIMIT",
+    "DEFAULT_HISTORY_LIMIT",
+    "CommandExecutor",
+    "CommandResult",
+    "CommandRunnerUI",
     "CommandSpec",
+    "CommandStatus",
+    "CompletionCandidate",
+    "CompletionProvider",
+    "HistoryStore",
     "attach_menus",
     "dispatch",
     "get_command",
