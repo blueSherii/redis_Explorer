@@ -13,6 +13,10 @@ different order in a custom store and the console history inverts.
 
 from __future__ import annotations
 
+import json
+import os
+import threading
+from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 #: Default cap on retained entries (oldest evicted first). Implementations
@@ -60,4 +64,186 @@ class HistoryStore(Protocol):
         ...
 
 
-__all__ = ["DEFAULT_HISTORY_LIMIT", "HistoryStore"]
+# ---------------------------------------------------------------------------
+# Persistent implementation (M4 backend, task t_852ca43f)
+# ---------------------------------------------------------------------------
+
+#: On-disk payload schema version; bump when the layout changes.
+HISTORY_FILE_VERSION = 1
+
+
+def default_history_path() -> Path:
+    """History file used when the app shell does not configure one."""
+    return Path.home() / ".redis_explorer" / "command_history.json"
+
+
+class JsonFileHistoryStore:
+    """A :class:`HistoryStore` persisted as a JSON file across sessions.
+
+    * Loads at construction (startup). A missing, unreadable, or corrupt
+      backing file starts the store empty — nothing is ever raised into the
+      GUI from the load path.
+    * :meth:`append` performs no I/O: with ``autosave=True`` (the default)
+      it merely (re)schedules a debounced background write, so typing stays
+      fluid and the UI thread never waits on disk. ``save()``/``close()``
+      flush synchronously for callers that need durability *now*.
+    * Writes are atomic (temp file + :func:`os.replace`): a crash mid-save
+      loses at most the newest debounced batch, never a half-written file.
+
+    File layout: ``{"version": 1, "commands": ["PING", ...]}`` — oldest
+    first, matching :meth:`HistoryStore.commands`.
+    """
+
+    def __init__(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        limit: int = DEFAULT_HISTORY_LIMIT,
+        autosave: bool = True,
+        autosave_delay_s: float = 0.5,
+    ) -> None:
+        self._path = Path(path).expanduser()
+        self._limit = max(1, int(limit))
+        self._autosave = bool(autosave)
+        self._autosave_delay_s = max(0.0, float(autosave_delay_s))
+        self._lock = threading.Lock()
+        self._timer: threading.Timer | None = None
+        self._dirty = False
+        self._commands: list[str] = []
+        self._load()
+
+    # -- introspection ------------------------------------------------------
+    @property
+    def path(self) -> Path:
+        """Backing file this store loads from and saves to."""
+        return self._path
+
+    @property
+    def limit(self) -> int:
+        return self._limit
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._commands)
+
+    # -- HistoryStore protocol ----------------------------------------------
+    def commands(self) -> tuple[str, ...]:
+        with self._lock:
+            return tuple(self._commands)
+
+    def append(self, command: str) -> None:
+        """Record an attempted command; blank and consecutive-duplicate
+        inputs are ignored, the cap evicts oldest first.
+
+        No disk I/O happens here — persistence is debounced to a daemon
+        timer (when autosave is on) or deferred to :meth:`save`.
+        """
+        if not isinstance(command, str):
+            return
+        command = command.strip()
+        if not command:
+            return
+        with self._lock:
+            if self._commands and self._commands[-1] == command:
+                return  # consecutive repeat: never stored twice
+            self._commands.append(command)
+            if len(self._commands) > self._limit:
+                del self._commands[: len(self._commands) - self._limit]
+            self._dirty = True
+            if self._autosave:
+                self._schedule_save_locked()
+
+    def save(self) -> None:
+        """Atomically write current history to disk. Raises ``OSError``
+        only on unrecoverable I/O failure (per the protocol contract)."""
+        payload = {
+            "version": HISTORY_FILE_VERSION,
+            "commands": list(self.commands()),
+        }
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._path.with_name(self._path.name + ".tmp")
+        try:
+            tmp.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            os.replace(tmp, self._path)
+        except OSError:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass  # best effort; the original error propagates
+            raise
+        with self._lock:
+            self._dirty = False
+
+    def clear(self) -> None:
+        """Forget all entries; the clearing is persisted through the same
+        autosave/save path as appends."""
+        with self._lock:
+            self._commands.clear()
+            self._dirty = True
+            if self._autosave:
+                self._schedule_save_locked()
+
+    # -- lifecycle ----------------------------------------------------------
+    def close(self) -> None:
+        """Stop the autosave timer and synchronously flush any pending
+        change. Intended for application shutdown; may raise ``OSError``."""
+        with self._lock:
+            timer, self._timer = self._timer, None
+        if timer is not None:
+            timer.cancel()
+        if self._dirty:
+            self.save()
+
+    # -- internals ----------------------------------------------------------
+    def _schedule_save_locked(self) -> None:
+        """(Re)arm the debounced background save; caller holds ``_lock``."""
+        if self._timer is not None:
+            self._timer.cancel()
+        timer = threading.Timer(self._autosave_delay_s, self._autosave_now)
+        timer.daemon = True  # never keep a closing process alive
+        self._timer = timer
+        timer.start()
+
+    def _autosave_now(self) -> None:
+        with self._lock:
+            self._timer = None
+        try:
+            self.save()
+        except OSError:
+            # A background write must never crash the app; state stays
+            # dirty so the next append/save/close retries the flush.
+            pass
+
+    def _load(self) -> None:
+        """Best-effort startup load; any problem yields empty history."""
+        try:
+            raw = self._path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return  # missing/unreadable -> fresh history
+        try:
+            payload = json.loads(raw)
+            entries = payload["commands"] if isinstance(payload, dict) else payload
+            if not isinstance(entries, list):
+                return
+        except (ValueError, TypeError, KeyError):
+            return  # corrupt file -> start empty rather than raise into the GUI
+        restored: list[str] = []
+        for item in entries:
+            if not isinstance(item, str):
+                continue  # skip foreign entries from hand-edited/older files
+            command = item.strip()
+            if command and (not restored or restored[-1] != command):
+                restored.append(command)
+        self._commands = restored[-self._limit :]
+
+
+__all__ = [
+    "DEFAULT_HISTORY_LIMIT",
+    "HISTORY_FILE_VERSION",
+    "HistoryStore",
+    "JsonFileHistoryStore",
+    "default_history_path",
+]
