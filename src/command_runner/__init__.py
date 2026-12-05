@@ -28,6 +28,11 @@ contract** — the stable interfaces backend and widget workers build against
   :class:`CompletionCandidate`: ranked Tab-completion candidates.
 * :mod:`src.command_runner.widget` — :class:`CommandRunnerUI`: the console
   surface the app shell wires collaborators into and drives headlessly.
+
+And its **integration entry point**: :func:`build_command_console`
+(:mod:`src.command_runner.integration`) returns a fully wired console —
+startup-restored JSON history shared between executor and widget, Pygments
+palette resolution with built-in fallback, non-raising shutdown flush.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ from .history import (
     JsonFileHistoryStore,
     default_history_path,
 )
+from .integration import ConsoleSetup, build_command_console, resolve_tag_styles
 from .results import CommandResult, CommandStatus
 from .ui.export_import_ui import (
     COMMAND_EXPORT,
@@ -68,9 +74,11 @@ __all__ = [
     "CommandStatus",
     "CompletionCandidate",
     "CompletionProvider",
+    "ConsoleSetup",
     "HistoryStore",
     "JsonFileHistoryStore",
     "attach_menus",
+    "build_command_console",
     "default_history_path",
     "dispatch",
     "format_reply",
@@ -79,6 +87,7 @@ __all__ = [
     "list_commands",
     "register_command",
     "reset_registry",
+    "resolve_tag_styles",
 ]
 
 _registry: dict[str, CommandSpec] = {}
