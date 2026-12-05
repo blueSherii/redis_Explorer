@@ -6,10 +6,17 @@ headless-safe. Currently:
 
 * :mod:`src.ui.topology_selector` — Standalone / Cluster / Sentinel topology
   selector wired to :mod:`src.connection.topology`.
+* :mod:`src.ui.chart_dashboard` — visualisation dashboard embedding the M5
+  memory / key-distribution charts with a refresh action.
 """
 
 from __future__ import annotations
 
+from src.ui.chart_dashboard import (
+    ChartDashboard,
+    ChartDashboardController,
+    SampleFeed,
+)
 from src.ui.topology_selector import (
     TK_AVAILABLE,
     TOPOLOGY_CHOICES,
@@ -21,7 +28,10 @@ from src.ui.topology_selector import (
 __all__ = [
     "TK_AVAILABLE",
     "TOPOLOGY_CHOICES",
+    "ChartDashboard",
+    "ChartDashboardController",
     "ConnectionConfig",
+    "SampleFeed",
     "TopologySelectorController",
     "parse_endpoint_list",
 ]
