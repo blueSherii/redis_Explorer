@@ -609,6 +609,124 @@ def test_public_names_importable_from_package():
         assert hasattr(pkg, name), name
 
 
+# ---------------------------------------------------------------------------
+# Finalise pass (t_0d9afbc9) — targeted tests for the remaining guard branches
+# ---------------------------------------------------------------------------
+
+def test_topology_kind_parse_rejects_non_string():
+    with pytest.raises(tp.TopologyConfigError, match="must be a string"):
+        tp.TopologyKind.parse(42)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("port", [0, -1, 65536, "6379", True])
+def test_endpoint_direct_port_validation(port):
+    with pytest.raises(tp.TopologyConfigError, match="integer in 1\\.\\.65535"):
+        tp.Endpoint("h", port)
+
+
+def test_endpoint_sequence_forms_and_rejects():
+    assert tp.Endpoint.parse(["h:7000"]) == tp.Endpoint("h", 7000)  # [host] unwraps
+    with pytest.raises(tp.TopologyConfigError, match="host, port"):
+        tp.Endpoint.parse(["h", 1, 2])
+
+
+def test_cluster_retry_attempts_validation():
+    with pytest.raises(tp.TopologyConfigError, match="retry_attempts must be >= 0"):
+        tp.ClusterOptions(retry_attempts=-1)
+    with pytest.raises(tp.TopologyConfigError, match="retry_attempts must be >= 0"):
+        tp.ClusterOptions(retry_attempts=True)  # bools are not counts
+
+
+def test_config_name_must_be_a_string():
+    with pytest.raises(tp.TopologyConfigError, match="name must be a string"):
+        tp.ConnectionConfig(name=123)  # type: ignore[arg-type]
+
+
+def test_sentinel_endpoint_is_none_until_master_resolved():
+    cfg = tp.ConnectionConfig.from_dict(
+        {"name": "s", "topology": "sentinel",
+         "sentinel": {"sentinels": ["10.0.0.1:26379"], "service_name": "mymaster"}})
+    assert cfg.endpoint() is None
+
+
+def test_from_dict_rejects_non_dict_and_accepts_nested_tls_form():
+    with pytest.raises(tp.TopologyConfigError, match="profile must be a dict"):
+        tp.ConnectionConfig.from_dict("localhost:6379")  # type: ignore[arg-type]
+    cfg = tp.ConnectionConfig.from_dict(
+        {"name": "x", "tls": {"enabled": True, "ca_certs": "/ca.pem"}})
+    assert cfg.tls.enabled and cfg.tls.ca_certs == "/ca.pem"
+
+
+def test_options_section_must_be_dict_and_errors_are_wrapped():
+    with pytest.raises(tp.TopologyConfigError, match="'cluster' section must be a dict"):
+        tp.ConnectionConfig.from_dict({"name": "c", "topology": "cluster", "cluster": "seed:7000"})
+    # TopologyErrors raised by the options class propagate unwrapped…
+    with pytest.raises(tp.TopologyConfigError, match="retry_attempts"):
+        tp.ConnectionConfig.from_dict(
+            {"name": "c", "topology": "cluster", "cluster": {"retry_attempts": -5}})
+    # …everything else becomes an invalid-section error.
+    with pytest.raises(tp.TopologyConfigError, match="invalid 'cluster' options"):
+        tp.ConnectionConfig.from_dict(
+            {"name": "c", "topology": "cluster", "cluster": {"seeds": 5}})
+
+
+def test_parse_cluster_nodes_skips_line_with_unparseable_address():
+    junk = "0" * 40 + " broken-host:notaport@40000 master - 0 0 0 connected"
+    nodes = tp.parse_cluster_nodes(f"{junk}\n{NODES_OUTPUT}")
+    assert len(nodes) == 5  # malformed address line skipped defensively
+
+
+def test_default_standalone_factory_builds_lazy_redis_client():
+    client = tp._default_standalone_factory(host="127.0.0.1", port=6399, decode_responses=True)
+    assert type(client).__name__ == "Redis"  # no connect at build time (lazy pool)
+    assert type(client).__module__.startswith("redis")
+    client.close()
+
+
+def test_manager_topology_kind_property():
+    standalone, _ = standalone_manager(tp.ConnectionConfig(name="x"))
+    assert standalone.topology_kind is tp.TopologyKind.STANDALONE
+    cluster = tp.TopologyConnectionManager(
+        tp.ConnectionConfig(name="c", topology=tp.TopologyKind.CLUSTER),
+        cluster_client_factory=lambda **kw: FakeRawClient())
+    assert cluster.topology_kind is tp.TopologyKind.CLUSTER
+
+
+def test_cluster_require_full_coverage_kwarg():
+    built: list[dict] = []
+
+    def factory(startup_nodes, **kwargs):
+        built.append({"startup_nodes": startup_nodes, **kwargs})
+        return FakeRawClient()
+
+    cfg = tp.ConnectionConfig(
+        name="c", topology=tp.TopologyKind.CLUSTER, host="seed", port=7000,
+        cluster=tp.ClusterOptions(retry_attempts=4, require_full_coverage=False))
+    manager = tp.TopologyConnectionManager(cfg, cluster_client_factory=factory)
+    manager.build_client()
+    assert built[0]["cluster_error_retry_attempts"] == 4
+    assert built[0]["require_full_coverage"] is False
+
+
+def test_discover_cluster_nodes_wraps_unparsable_reply():
+    cfg = tp.ConnectionConfig(name="c", topology=tp.TopologyKind.CLUSTER)
+    manager = tp.TopologyConnectionManager(
+        cfg, cluster_client_factory=lambda **kw: FakeRawClient(nodes_text="total garbage\n"))
+    with pytest.raises(tp.ClusterDiscoveryError, match="unparsable CLUSTER NODES reply"):
+        manager.discover_cluster_nodes()
+
+
+def test_raw_cluster_nodes_requires_a_supported_method():
+    with pytest.raises(tp.ClusterDiscoveryError, match="neither execute_command nor cluster_nodes"):
+        tp.TopologyConnectionManager._raw_cluster_nodes(object())
+
+
+def test_execute_with_failover_rejects_negative_retries():
+    manager, _ = standalone_manager(tp.ConnectionConfig(name="x"))
+    with pytest.raises(tp.TopologyConfigError, match="retries must be >= 0"):
+        manager.execute_with_failover(lambda client: None, retries=-1)
+
+
 # ===========================================================================
 # LIVE LAYER — Docker Redis Cluster integration (card t_512c9e98)
 # ===========================================================================
