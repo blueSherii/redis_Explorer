@@ -2362,3 +2362,39 @@ before recording this gate:
 
 No tests renamed, moved or deselected. Gate PASSED on local ROOT evidence;
 remote-CI greenness is tracked separately under the cicd lane.
+
+## 2026-12-05 — M4 · Command-runner UI interfaces (core-development)
+
+**Task:** `Define command runner UI interfaces` (`t_eb200568`) — interface-only
+contract for the M4 console; re-attempt of an earlier run whose work never
+landed on ROOT `main`.
+
+- ➕ `src/command_runner/results.py` — `CommandStatus` (SUCCESS/ERROR) and
+  frozen `CommandResult` (`output`, raw `reply`, `error`, `duration_ms`,
+  `timestamp`) with `success()`/`failure()` constructors that keep the
+  ok/error invariants by construction.
+- ➕ `src/command_runner/executor.py` — `CommandExecutor` protocol:
+  `is_available()` + `execute(line) -> CommandResult`; never raises for
+  disconnected/validation/server-ERR paths (returns failure results).
+- ➕ `src/command_runner/history.py` — `HistoryStore` protocol
+  (`commands` oldest-first, `append` with trim/blank-filter/consecutive-dedup/
+  cap semantics, cheap on the UI thread; explicit `save`, `clear`) +
+  `DEFAULT_HISTORY_LIMIT = 200`.
+- ➕ `src/command_runner/completion.py` — frozen `CompletionCandidate`
+  (`text`/`display`/`info`/`kind`) + `CompletionProvider` protocol
+  (case-insensitive prefix match, ranked, ≤limit, never raises, in-memory
+  fast) + `DEFAULT_COMPLETION_LIMIT = 25`.
+- ➕ `src/command_runner/widget.py` — `CommandRunnerUI` protocol: the console
+  surface the app shell drives (`attach_executor`/`attach_history_store`/
+  `attach_completion_provider`, programmatic `submit`, single
+  `render_result` path); graceful no-backend behaviour specified.
+- 🔗 `src/command_runner/__init__.py` re-exports all contract names; modules
+  import neither Tkinter nor redis-py (headless-safe).
+- ✅ Verified from ROOT: headless import + `__all__` resolution + stub
+  duck-type conformance for all four protocols passes;
+  `uv run python -m pytest src/tests -q` → **504 passed**, exit 0.
+- Commits: `0ddf78e`, `7baf847`, `4301e8d` (+ this PROGRESS entry).
+
+Downstream: t_852ca43f (executor + JSON history impl) and t_60dd634f (console
+widget) build against these protocols; no Redis execution or UI rendering in
+this card.
