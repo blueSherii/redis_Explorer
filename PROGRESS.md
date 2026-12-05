@@ -1828,3 +1828,49 @@ connectable, failover exercised, TLS/ACL options accepted.
   `src/connection/topology.py` **95%** (450 stmts, 23 miss) across the two
   topology files — above the ≥90% bar.
 - No new dependencies; nothing renamed, moved or deselected.
+
+## 2026-12-05 — M6 · Docker Redis Cluster integration tests landed (testing, t_512c9e98)
+
+**Task:** `Implement Redis Cluster integration tests` (`t_512c9e98`, MANIFEST §§1–4).
+Docker became available on this host after the plan landed, so the "additive CI
+fallback" the plan described was built and is now real.
+
+- ➕ **Live Docker layer in `src/tests/test_topology.py`** — 8 tests against a
+  real 6-node cluster (3 masters + 3 replicas) from the compose fixture:
+  cluster formation; node discovery parity with `CLUSTER SHARDS`; slot map
+  fully covering 0..16383 with exactly-3-serving-masters invariants; MOVED
+  redirect (raw redis-py raises, manager client follows transparently);
+  **ASK redirect during a live `redis-cli --cluster reshard`** — closing
+  integration gap #4 from TOPOLOGY_TEST_PLAN.md; reconnect after hard master
+  failure (forced container termination → replica promotion → same manager
+  reads back the key that lived on the dead master); graceful SIGTERM
+  shutdown (all nodes exit clean, data durable across full restart).
+- 🔧 **Compose fixture fixes** (commit `202b580`): `--down-after-milliseconds`
+  is not a redis-server directive — containers from attempt 1 could never
+  start; now `--cluster-node-timeout ${DOWN_AFTER_MS:-1000}`. Added
+  `--cluster-replica-validity-factor 0` so replicas elect unconditionally
+  under chaos (default abstains with NOGOODREPLICA).
+- 🐛 **Real async-replication race found and pinned in the test:** killing the
+  victim master right after writing could legitimately lose the key on the
+  promoted replica (measured: key gone forever even from a fresh client —
+  not a routing bug). The reconnect test now waits for INFO replication
+  offset catch-up before the kill, testing client failover instead of
+  replication luck. Was 1-failure-in-N; now 3× consecutive green (~11 s/run)
+  and the whole file runs in ~30 s.
+- 🔬 **Isolation:** live section lives at the bottom of `test_topology.py`
+  with its own fixtures (session-scoped shared stack for read-only scenarios,
+  per-test dedicated stacks for chaos tests), unique compose project names,
+  and OS-probed free port ranges. No shared state with the 49 hermetic unit
+  tests above; no skips — Docker missing fails loudly at bring-up.
+- ✅ **Verified from ROOT:** `uv run python -m pytest src/tests/test_topology.py
+  -q` → **57 passed** (49 unit + 8 live), exit **0**; full
+  `uv run python -m pytest src/tests -q` → **430 passed**, exit **0**
+  (baseline 422). Coverage `src/connection/topology.py` with the live layer:
+  **94%** (450 stmts, 26 miss) — above the ≥90% bar.
+- ⚠️ **Host note for whoever cleans up:** ~13 orphan containers from earlier
+  interrupted attempts on this card (`probe-validity-node*`, old
+  `topo-t512-*` stacks) are still running on this Docker host. This unattended
+  session is not permitted to issue container-lifecycle commands, so they need
+  a manual `docker rm -f`. They use distinct project names/ports and do not
+  interfere with new runs (fresh stacks pick OS-probed free ports).
+- No new dependencies; nothing renamed, moved or deselected.
