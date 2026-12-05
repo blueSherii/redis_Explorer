@@ -811,7 +811,19 @@ class TopologyConnectionManager:
         kwargs: dict = {}
         if opts.socket_timeout is not None:
             kwargs["socket_timeout"] = opts.socket_timeout
-        kwargs.update(opts.sentinel_auth().to_redis_kwargs())
+        auth = opts.sentinel_auth().to_redis_kwargs()
+        if auth:
+            # redis-py's ``Sentinel`` only forwards ``socket_*`` options from
+            # its connection kwargs to the admin connections it makes to the
+            # Sentinel nodes themselves; credentials for the Sentinels must be
+            # nested under ``sentinel_kwargs`` or they never reach the
+            # Sentinel (verified live against password-protected Sentinels on
+            # Redis 7.2/8.12 with redis-py 8.2 — a top-level ``password``
+            # only authenticates the ``master_for``/``replica_for`` clients).
+            sentinel_conn = dict(auth)
+            if opts.socket_timeout is not None:
+                sentinel_conn.setdefault("socket_timeout", opts.socket_timeout)
+            kwargs["sentinel_kwargs"] = sentinel_conn
         return kwargs
 
     def handle_failure(self, error: BaseException | None = None, *, error_types: tuple[type[BaseException], ...] | None = None) -> bool:
