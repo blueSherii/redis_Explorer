@@ -2437,3 +2437,41 @@ this card.
 Downstream: t_60dd634f / t_b5449574 can wire `CommandRunner` +
 `JsonFileHistoryStore` into the console widget via the `CommandRunnerUI`
 attach hooks.
+
+## 2026-12-05 — M4 · Console widget: highlighting + completion + history (core-development)
+
+**Task:** `Build console widget with highlighting and completion` (`t_60dd634f`)
+
+- ➕ `src/command_runner/ui/console.py` — the interactive command console,
+  split the same way as `export_import_ui.py`: pure, Tk-free building blocks
+  plus a Tk view behind `TK_AVAILABLE`. Headless core: `RedisCommandLexer`/
+  `RedisHighlighter` (Pygments-based, verb/subcommand/string/number/argument/
+  error spans that tile any input without gaps or exceptions), `HistoryRecall`
+  (↑/↓ over the injected `HistoryStore` with draft save/restore, silent no-op
+  with no store), `InlineCompleter` (Tab completion over the injected
+  `CompletionProvider`: common-prefix insert then candidate cycling anchored
+  on saved geometry, trailing-space-aware, no popup when nothing matches),
+  `format_result()` (structured `RenderedChunk` streams per result: echo /
+  reply / array lines / error / duration footer with distinct kinds) and
+  `ConsoleSession` — the `CommandRunnerUI` implementation (`attach_executor`/
+  `attach_history_store`/`attach_completion_provider` re-callable at runtime,
+  `submit`, `render_result`) with no-backend submit returning a failure
+  result instead of crashing. The Tk `CommandConsoleWidget` composes them:
+  highlighted read-write prompt + read-only tagged output pane, Tab popup,
+  ↑/↓ recall, Enter-to-submit, dark/light palettes via `default_tag_styles()`.
+  Depends only on the M4 contract modules (`results`, `executor`, `history`,
+  `completion`, `widget`) — no redis-py, no executor internals.
+- 🔗 `src/command_runner/ui/__init__.py` re-exports the console API; ➕
+  declared `pygments>=2.17` in `pyproject.toml` and ran `uv sync` (MANIFEST §6).
+- ➕ `src/tests/test_console_widget.py` — 59 tests: lexer spans & tiling, tag
+  resolution, recall semantics incl. flaky-store silence, completion
+  prefix/cycle/suffix/exception paths, result-chunk formatting, protocol
+  conformance (`isinstance(ConsoleSession(), CommandRunnerUI)`), no-backend
+  submit contract, and the Tk widget view (rendering, tags, Tab popup, key
+  bindings) skipped cleanly when no display exists.
+- ✅ Verified from ROOT: `uv run python -m pytest src/tests -q` →
+  **605 passed**, exit 0; headless import + protocol check pass without Tk.
+
+Downstream: the app shell can now place `CommandConsoleWidget` and wire
+`CommandRunner` + `JsonFileHistoryStore` (t_852ca43f) through its `attach_*`
+hooks; key-browser command shortcuts share the same result rendering.
