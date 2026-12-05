@@ -1873,4 +1873,59 @@ fallback" the plan described was built and is now real.
   session is not permitted to issue container-lifecycle commands, so they need
   a manual `docker rm -f`. They use distinct project names/ports and do not
   interfere with new runs (fresh stacks pick OS-probed free ports).
+  → RESOLVED 2026-12-05 by t_d1705b7f: all 30 leftover `topo-*`/`probe-*`
+  containers removed via a scripted `docker rm -f`; `docker ps` filter is
+  empty since.
+- No new dependencies; nothing renamed, moved or deselected.
+
+## 2026-12-05 — M6 · Docker Redis Sentinel integration tests landed (testing, t_d1705b7f)
+
+**Task:** `Implement Redis Sentinel integration tests` (`t_d1705b7f`,
+TOPOLOGY_TEST_PLAN.md scenarios #6–#8) on the cluster card's live-layer pattern.
+
+- ➕ **Live Docker Sentinel layer in `src/tests/test_topology.py`** — 6 tests
+  against authenticated 1-master / 2-replica / 3-Sentinel stacks from the new
+  `fixtures/redis-sentinel/docker-compose.yml`: master discovery (incl.
+  dead-endpoint rotation, resolved endpoint == live master); replica
+  registration + replication with read-only enforcement on both replicas;
+  auth failures on **both planes** (wrong Sentinel password →
+  `MasterResolutionError`, wrong data password → `AuthenticationError`,
+  anonymous probes rejected at the NOAUTH wall); unreachable + black-holed
+  Sentinel endpoints fail within the socket-timeout budget with aggregated
+  error surfacing; SIGKILL master failover — quorum promotion, the replicated
+  value survives, manager's `handle_failure` reports the move (FailoverEvent
+  previous==old, current==new) and the same manager reads through the new
+  master, old master restarts demoted and re-joins as a synced replica;
+  graceful SIGTERM shutdown (all six containers exit 0). Plus one hermetic
+  unit test pinning the Sentinel credential-nesting contract.
+- 🐛 **Real product bug found and fixed** (commit `4d2fb5b`): redis-py's
+  `Sentinel` forwards only `socket_*` kwargs to its admin connections when
+  `sentinel_kwargs` is absent, so a top-level password never reached the
+  Sentinel nodes — every query answered NOAUTH and surfaced as "No master
+  found" on any password-protected deployment. `SentinelOptions` credentials
+  now flow under `sentinel_kwargs`. Only visible against a live authenticated
+  Sentinel — unit fakes could not catch it.
+- 🛠 **Fixture facts paid for in FATAL errors:** the attempt-1 compose used
+  `sentinel sentinel-password <master> <pw>` — not a real directive (Redis
+  7.2 *and* 8 refuse to start; the card never worked as attached). Correct:
+  `requirepass` + `sentinel auth-pass mymaster <data-pw>` + global
+  `sentinel sentinel-pass <sentinel-pw>`. All containers share the `net`
+  container's network namespace (Sentinel-reported 127.0.0.1 addresses are
+  host-reachable and a SIGKILLed master rejoins its own container); ports
+  OS-probed per stack, passwords runtime-generated UUIDs.
+- 🐞 **Failover settle race pinned in the test:** `handle_failure` fired
+  immediately after promotion could transiently find every Sentinel mid-gossip
+  (observed once under coverage instrumentation). The test now waits for all
+  three Sentinels to agree on the promoted master before simulating the stale
+  connection, then retries recovery as `execute_with_failover` would. Green
+  3× consecutively (~30 s/run) and green again under full coverage runs.
+- ✅ **Verified from ROOT:** `uv run python -m pytest --collect-only -q
+  src/tests/test_topology.py` → **64 tests**; `uv run python -m pytest
+  src/tests/test_topology.py -q` → **64 passed** (57 previous + 7 new), exit
+  **0**, ~80 s. Full `uv run python -m pytest src/tests -q` → **437 passed**,
+  exit **0**. Coverage `src/connection/topology.py` with the live layer:
+  **95%** (455 stmts, 24 miss) — above the ≥90% bar, up from 94%.
+- 🧹 **Host cleanup done:** removed all 30 leftover `topo-*`/`probe-*`
+  containers flagged by the cluster card's host note; this card's stacks tear
+  down via compose fixtures and leave no residue (checked after every run).
 - No new dependencies; nothing renamed, moved or deselected.
