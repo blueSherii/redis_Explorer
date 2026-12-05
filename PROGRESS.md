@@ -2211,3 +2211,30 @@ UI refresh behavior are now covered end-to-end at the module level.
   warnings — outside docs/ ownership, flagged); rendered chapter
   anchors and all three placeholders confirmed in
   `site/user_guide/index.html`.
+
+## 2026-12-05 — M5 · Data Visualisation doc screenshots landed (data-visualization)
+
+**Task:** `Generate Data Visualisation screenshots` (`t_b477e32d`)
+
+- ✅ Three stable-named PNGs committed under
+  `docs/assets/visualisation/` for the chapter's placeholders, in order:
+  `{{visualisation_chart_1}}` → `visualisation-dashboard.png` (memory
+  area chart above, key-distribution bar chart below),
+  `{{visualisation_chart_2}}` → `visualisation-memory-usage.png`,
+  `{{visualisation_chart_3}}` → `visualisation-key-distribution.png`.
+- ✅ Produced from the real code path, not mock art: seeded
+  `SampleFeed` + `ChartDashboardController` driven through 16 actual
+  `refresh()` calls (the same handler the Refresh button invokes),
+  then high-DPI `savefig` of the live chart Figures (200 dpi).
+- ✅ Vision-QA per image against the chapter text: titles
+  ("Memory Usage", "Key Distribution"), axis labels
+  (`Time (sample)`/`Memory (MB)`, `Bucket`/`Count`), legend entries
+  (`used`+`peak`, `Keys`), five type buckets string/hash/list/zset/set;
+  all legible, white background, no secrets or PII.
+- ⚠️ Capture-method note: this host session has no screen-recording
+  permission (`ImageGrab`, `screencapture -x` and own-window
+  `CGWindowListCreateImage` all return black frames), so the PNGs are
+  faithful renders of the Figures the Tk window embeds — not pixel
+  grabs with window chrome; no simulated toolbar/status bar was added.
+- ✅ Verified from ROOT: docs build passes (see task handoff for the
+  summary line); `docs/user_guide.md` untouched as required.
