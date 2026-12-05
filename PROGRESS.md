@@ -2069,3 +2069,27 @@ consolidated verdict.
 
 **M6 topology gate: PASSED** — all tests green and docs build succeeds with
 the topology chapter present. No follow-ups for @testing.
+
+## 2026-12-05 — M5 · Memory usage chart component landed (data-visualization)
+
+**Task:** `Implement memory usage Matplotlib chart module` (t_076782c4)
+
+- ✅ Added `src/visualization/memory_chart.py`: reusable `MemoryChart`
+  class + `create_memory_chart()` factory. Line/area chart with title,
+  axis labels and legend; `update(data)` refreshes plotted values in
+  place — the `Figure`/canvas objects are never recreated (verified by
+  identity check), so widgets that embedded `chart.fig` stay connected.
+- ✅ Headless: module forces the `Agg` backend before importing pyplot;
+  import + render + update run with no display and **no `tkinter`
+  import** (verified via `sys.modules`).
+- ✅ Data contract: flat numeric sequence or `{label: sequence}` mapping
+  (multi-series); typed as `SeriesData`, full type hints + docstrings.
+- ⚠️ Note for the record: the earlier M5 entry (2026-12-02, t_411c25ef)
+  claimed `MemoryChart`/`KeyDistChart` and `src/tests/test_visualization.py`
+  had landed, but `git log --all` shows those files never existed in the
+  repository. This entry records the actual first landing of the memory
+  chart; `KeyDistChart` remains outstanding (flagged on the board).
+- ✅ Verified from ROOT: acceptance probe (Figure/Canvas render, update()
+  changes plotted values incl. render-level area-fill refresh, PNG
+  export) exit 0; `uv run python -m pytest src/tests -q` → **456
+  passed**, exit 0. Nothing renamed, moved or deselected.
