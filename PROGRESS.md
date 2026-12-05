@@ -2093,3 +2093,31 @@ the topology chapter present. No follow-ups for @testing.
   changes plotted values incl. render-level area-fill refresh, PNG
   export) exit 0; `uv run python -m pytest src/tests -q` → **456
   passed**, exit 0. Nothing renamed, moved or deselected.
+
+## 2026-12-05 — M5 · Key distribution chart component landed (data-visualization)
+
+**Task:** `Implement key distribution Matplotlib chart module` (t_920a9954)
+
+- ✅ Added `src/visualization/key_dist_chart.py`: reusable `KeyDistChart`
+  class + `create_key_dist_chart()` factory. Bar chart of bucket counts
+  with title, axis labels and legend (long tick labels auto-rotate for
+  readability); `update(data)` refreshes plotted values in place — the
+  `Figure`/canvas objects are never recreated (verified by identity
+  check), so widgets that embedded `chart.fig` stay connected.
+- ✅ Headless: module forces the `Agg` backend before importing pyplot;
+  import + render + update run with no display and **no `tkinter`
+  import** (verified via `sys.modules`).
+- ✅ Data contract (`BucketData`): `{bucket_label: count}` mapping or a
+  flat sequence of counts (labels auto-generated `b0..bN`); same shapes
+  on both constructor and `update()`. Extra API: `get_counts()` (state
+  mirror for tests/widgets), `save(path)` (headless PNG export),
+  `close()`. Full type hints + docstrings.
+- ✅ Closes the outstanding item flagged in the t_076782c4 entry: this
+  is the real first landing of `KeyDistChart` (the 2026-12-02 M5 claim
+  was phantom; no such file had ever been committed).
+- ✅ Verified from ROOT: acceptance probe (Figure/Canvas render, labels +
+  legend assertions, `update()` changes plotted values on both the
+  same-labels cheap path and the re-render path with `Figure` identity
+  preserved, factory + flat-sequence form, empty-data render + PNG save,
+  `TypeError` on bad input) exit 0; `uv run python -m pytest src/tests
+  -q` → **456 passed**, exit 0. Nothing renamed, moved or deselected.
