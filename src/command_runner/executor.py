@@ -13,8 +13,13 @@ by the connection layer, so reconnects are picked up without re-wiring.
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+import re
+import shlex
+import time
+from datetime import datetime
+from typing import Any, Callable, Protocol, runtime_checkable
 
+from .history import HistoryStore
 from .results import CommandResult
 
 
@@ -55,4 +60,228 @@ class CommandExecutor(Protocol):
         ...
 
 
-__all__ = ["CommandExecutor"]
+# ---------------------------------------------------------------------------
+# Concrete implementation (M4 backend, task t_852ca43f)
+# ---------------------------------------------------------------------------
+
+#: Redis command names are letters/digits plus a few punctuation verbs
+#: (``CLIENT|INFO`` style piping is included on purpose).
+_VERB_RE = re.compile(r"[A-Z][A-Z0-9._|-]*")
+
+_NOT_CONNECTED = "Not connected to Redis. Open a connection first, then retry."
+
+
+def _error_text(exc: BaseException) -> str:
+    """User-facing error string for an exception raised during execution.
+
+    Server-side ``-ERR`` replies surface from redis-py as
+    ``redis.exceptions.ResponseError`` whose ``str()`` is exactly the
+    server message — shown raw, redis-cli style. Anything else (local or
+    transport errors) keeps its class name so users can tell a server
+    complaint from a broken environment. Detection is by class *name*
+    because this module must not import redis-py (headless contract).
+    """
+    message = str(exc).strip() or repr(exc)
+    if type(exc).__name__ == "ResponseError":
+        return message
+    return f"{type(exc).__name__}: {message}"
+
+
+def _escape_bulk(text: str) -> str:
+    return (
+        text.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
+
+
+def _as_text(value: bytes) -> str:
+    return value.decode("utf-8", errors="replace")
+
+
+def _format_element(value: object, depth: int) -> str:
+    """Element-level rendering (inside an array): bulk strings quoted so
+    types stay visible; nested collections recurse with deeper indent."""
+    if value is None:
+        return "(nil)"
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (bytes, bytearray)):
+        return f'"{_escape_bulk(_as_text(bytes(value)))}"'
+    if isinstance(value, str):
+        return f'"{_escape_bulk(value)}"'
+    if isinstance(value, (list, tuple)):
+        return _format_array(list(value), depth)
+    if isinstance(value, set):
+        # Stable order for presentation; RESP has no native set anyway.
+        return _format_array(sorted(value, key=repr), depth)
+    if isinstance(value, dict):
+        # Exactly how RESP2 transports maps: flat field, value, field...
+        flat: list[object] = []
+        for key, item in value.items():
+            flat.extend([key, item])
+        return _format_array(flat, depth)
+    return f'"{_escape_bulk(str(value))}"'
+
+
+def _format_array(items: list, depth: int) -> str:
+    if not items:
+        return "(empty array)"
+    lines = []
+    for index, item in enumerate(items, start=1):
+        rendered = _format_element(item, depth + 1)
+        head, *rest = rendered.split("\n")
+        pad = " " * (len(str(index)) + 2 + 3 * depth)
+        lines.append(f"{index}) {head}")
+        lines.extend(f"{pad}{cont}" for cont in rest)
+    return "\n".join(lines)
+
+
+def format_reply(reply: object) -> str:
+    """Render a Redis reply as stdout-like console text (redis-cli flavour).
+
+    * status/bulk strings print raw at the top level, ``nil`` becomes
+      ``(nil)``, integers/floats print as numbers;
+    * arrays print as numbered lines, nested arrays indent three spaces per
+      level, empty arrays print ``(empty array)``;
+    * dicts print as numbered field/value alternation — the same shape
+      redis-cli shows for RESP2 maps (``HGETALL`` output).
+    """
+    if reply is None:
+        return "(nil)"
+    if isinstance(reply, bool):
+        return str(reply)
+    if isinstance(reply, (int, float)):
+        return str(reply)
+    if isinstance(reply, (bytes, bytearray)):
+        return _as_text(bytes(reply))
+    if isinstance(reply, str):
+        return reply
+    if isinstance(reply, (list, tuple)):
+        return _format_array(list(reply), 0)
+    if isinstance(reply, set):
+        return _format_array(sorted(reply, key=repr), 0)
+    if isinstance(reply, dict):
+        flat: list[object] = []
+        for key, item in reply.items():
+            flat.extend([key, item])
+        return _format_array(flat, 0)
+    return str(reply)
+
+
+class CommandRunner:
+    """Concrete :class:`CommandExecutor` over the connection abstraction.
+
+    Wiring follows the established convention (see
+    :func:`src.command_runner.install_export_import_commands`): *get_client*
+    is an ``() -> redis-like client | None`` provider owned by the
+    connection layer, consulted on **every** execution so reconnects are
+    picked up without re-wiring. A provider that raises (its manager is
+    down) is treated as an execution error with the provider's message.
+
+    The client is used duck-typed through ``execute_command(verb, *args)``
+    — redis-py's generic dispatch — so neither Tkinter nor redis-py needs
+    to be imported for this module to load or run against fakes in tests.
+
+    History: when a *history* store is attached, every command that parses
+    into a valid verb is appended exactly once per :meth:`execute`,
+    whether the server accepted it or not ("attempted commands count").
+    Blank lines and unparseable/invalid-verb garbage never reach history —
+    they were never Redis command attempts worth recalling.
+
+    Like the protocol demands: :meth:`execute` never raises for expected
+    failure modes; one call performs exactly one ``execute_command`` call,
+    no retries, and fills ``duration_ms`` from a monotonic clock.
+    """
+
+    def __init__(
+        self,
+        get_client: Callable[[], Any] | None = None,
+        *,
+        history: HistoryStore | None = None,
+    ) -> None:
+        self._get_client = get_client if get_client is not None else (lambda: None)
+        self._history = history
+
+    @property
+    def history(self) -> HistoryStore | None:
+        """The attached history store, if any."""
+        return self._history
+
+    def is_available(self) -> bool:
+        try:
+            return self._get_client() is not None
+        except Exception:
+            return False
+
+    def execute(self, command: str) -> CommandResult:
+        timestamp = datetime.now()
+        started = time.perf_counter()
+
+        def elapsed_ms() -> float:
+            return round((time.perf_counter() - started) * 1000.0, 3)
+
+        if not isinstance(command, str):
+            return CommandResult.failure(
+                str(command), "Command must be a string.", timestamp=timestamp
+            )
+        line = command.strip()
+        if not line:
+            return CommandResult.failure(
+                "",
+                "Empty command — type a Redis command (e.g. PING) and press Enter.",
+                timestamp=timestamp,
+            )
+        try:
+            tokens = shlex.split(line, posix=True)
+        except ValueError as exc:  # e.g. "No closing quotation"
+            return CommandResult.failure(
+                line, f"Could not parse command: {exc}.", timestamp=timestamp
+            )
+        verb_raw, *args = tokens if tokens else [""]
+        verb = verb_raw.upper()
+        if not _VERB_RE.fullmatch(verb):
+            return CommandResult.failure(
+                line,
+                f"Invalid command name {verb_raw!r}: must start with a letter "
+                "and contain only letters, digits, '_', '.', '-' or '|'.",
+                timestamp=timestamp,
+            )
+
+        # From here on this counts as an *attempted* command.
+        if self._history is not None:
+            try:
+                self._history.append(line)
+            except Exception:
+                pass  # history trouble must never block execution
+
+        try:
+            client = self._get_client()
+        except Exception as exc:
+            return CommandResult.failure(
+                line, _error_text(exc), duration_ms=elapsed_ms(), timestamp=timestamp
+            )
+        if client is None:
+            return CommandResult.failure(
+                line, _NOT_CONNECTED, duration_ms=elapsed_ms(), timestamp=timestamp
+            )
+        try:
+            reply = client.execute_command(verb, *args)
+        except Exception as exc:
+            return CommandResult.failure(
+                line, _error_text(exc), duration_ms=elapsed_ms(), timestamp=timestamp
+            )
+        return CommandResult.success(
+            line,
+            format_reply(reply),
+            reply=reply,
+            duration_ms=elapsed_ms(),
+            timestamp=timestamp,
+        )
+
+
+__all__ = ["CommandExecutor", "CommandRunner", "format_reply"]
