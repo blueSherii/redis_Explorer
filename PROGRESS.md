@@ -2238,3 +2238,30 @@ UI refresh behavior are now covered end-to-end at the module level.
   grabs with window chrome; no simulated toolbar/status bar was added.
 - ✅ Verified from ROOT: docs build passes (see task handoff for the
   summary line); `docs/user_guide.md` untouched as required.
+
+## 2026-12-05 · Data Visualisation screenshots integrated (documentation)
+
+**Task:** `Integrate screenshots and verify docs` (`t_2279c120`)
+
+- ✅ All three placeholders in the Data Visualisation chapter of
+  `docs/user_guide.md` replaced with relative Markdown image
+  references: `{{visualisation_chart_1}}` →
+  `assets/visualisation/visualisation-dashboard.png`,
+  `{{visualisation_chart_2}}` →
+  `assets/visualisation/visualisation-memory-usage.png`,
+  `{{visualisation_chart_3}}` →
+  `assets/visualisation/visualisation-key-distribution.png`; each with
+  descriptive alt text plus the existing italic caption. No `{{…}}`
+  placeholders remain anywhere in `docs/`.
+- ✅ Alt text vision-QA'd against the actual PNGs; corrected the
+  dashboard alt to match the chrome-free Figure renders (no toolbar
+  claimed). All titles/axes/legends match chapter text: Memory Usage
+  (`used`+`peak`, `Time (sample)`/`Memory (MB)`), Key Distribution
+  (`Bucket`/`Count`, string/hash/list/zset/set).
+- ✅ Verified from ROOT: docs build exit 0, zero ERROR lines
+  ("INFO - Documentation built in 0.10 seconds"; only pre-existing
+  mkdocs.yml nav docs/-prefix warnings, outside docs/ ownership); all
+  three `<img>` tags render in `site/user_guide/index.html` with
+  non-empty alt and assets copied to `site/assets/visualisation/`;
+  internal link check across all docs pages: missing targets none.
+- ✅ Full test suite green: `uv run pytest -q` → 504 passed.
