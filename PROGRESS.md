@@ -2043,3 +2043,29 @@ M6 topology test lane GREEN; result handed to the M6 gate consolidation task (t_
 
 M6 topology documentation gate satisfied; result handed to the M6 gate
 consolidation task (t_912b8354).
+
+## 2026-12-05 — M6 · Topology gate AGGREGATED: PASSED (project-lead)
+
+**Task:** `t_912b8354` — confirm both M6 gate lanes passed and record the
+consolidated verdict.
+
+- **Child cards done with ROOT SHAs on remote `main`** (contract §5):
+  test lane `t_e34a1490` → evidence commit `2637169`; docs lane `t_4c37ed98`
+  → evidence commit `f930061` (= remote `main` tip before this entry,
+  verified via `git ls-remote redis_Explorer main`).
+- **MANIFEST.md present at ROOT** — §5 M6 criteria: cluster discovery,
+  Sentinel monitoring, fail-over handling.
+- **Independent re-verification from ROOT** @ `f930061`:
+  - `uv run python -m pytest src/tests -q` → **456 passed**, exit 0 (127 s).
+  - `src/tests/test_topology.py` + `test_topology_integration.py` +
+    `test_topology_selector.py` → **139 passed**, exit 0 (113 s), covering
+    all three M6 criteria incl. the live Docker Cluster/Sentinel layers;
+    teardown left zero fixture residue (`docker network ls` clean).
+  - `uv run --with mkdocs mkdocs build` → exit **0**; *Topology Support*
+    chapter renders in `site/user_guide/` (`id="topology-support"` present
+    in built HTML). Remaining warnings are the pre-existing root
+    `mkdocs.yml` nav `docs/`-prefix defect, unrelated to M6.
+- Nothing renamed, moved or deselected.
+
+**M6 topology gate: PASSED** — all tests green and docs build succeeds with
+the topology chapter present. No follow-ups for @testing.
