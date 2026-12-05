@@ -2398,3 +2398,42 @@ landed on ROOT `main`.
 Downstream: t_852ca43f (executor + JSON history impl) and t_60dd634f (console
 widget) build against these protocols; no Redis execution or UI rendering in
 this card.
+
+## 2026-12-05 — M4 · Command execution + history backend (core-development)
+
+**Task:** `Implement command execution and history persistence` (`t_852ca43f`)
+
+- ➕ `src/command_runner/history.py` — `JsonFileHistoryStore` implements the
+  `HistoryStore` contract over a JSON file (`{"version": 1, "commands": […]}`,
+  oldest first). Loads at startup (missing/corrupt/unreadable file → starts
+  empty, never raises into the GUI); `append` does no I/O — debounced
+  daemon-timer autosave keeps the UI thread fluid — writes are atomic
+  (temp + `os.replace`); consecutive-repeat dedup, blank filter, cap eviction
+  (default 200); `save()`/`close()` flush synchronously; `clear()` persists.
+  Plus `default_history_path()` (`~/.redis_explorer/command_history.json`).
+- ➕ `src/command_runner/executor.py` — `CommandRunner` implements the
+  `CommandExecutor` protocol over the established `() -> client | None`
+  provider convention (consulted per call; provider exceptions and `None`
+  become failure results). Command lines are shlex-parsed (quoted args stay
+  one token), verb-validated with actionable errors, dispatched duck-typed via
+  `execute_command(verb, *args)` — no redis-py or Tkinter imports anywhere.
+  Returns structured `CommandResult`: stdout-like output via new
+  `format_reply()` (redis-cli flavour: `(nil)`, numbered arrays, nested
+  indentation, RESP2 map alternation), server `-ERR` replies shown raw,
+  monotonic `duration_ms`, no implicit retries. Attempted commands
+  (success *and* server/disconnect failures) are appended to the attached
+  history exactly once; blank/parse-garbage input never pollutes history.
+- 🔗 `src/command_runner/__init__.py` re-exports `CommandRunner`,
+  `JsonFileHistoryStore`, `format_reply`, `default_history_path`.
+- ➕ `src/tests/test_command_executor_history.py` — 42 tests: execution
+  semantics, error surface, reply rendering, history wiring, and a real
+  cross-process restart check (write in one interpreter, restore in the next).
+- ✅ Verified from ROOT: `uv run python -m pytest src/tests -q` →
+  **546 passed**, exit 0; headless import of `src.command_runner` resolves all
+  new exports without Tkinter/redis.
+- Commits: `fc32ff9` (history store), `814c53b` (executor), `95a3f1b`
+  (exports), `cda9295` (tests) (+ this PROGRESS entry).
+
+Downstream: t_60dd634f / t_b5449574 can wire `CommandRunner` +
+`JsonFileHistoryStore` into the console widget via the `CommandRunnerUI`
+attach hooks.
