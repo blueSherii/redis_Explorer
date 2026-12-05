@@ -87,7 +87,8 @@ first start and can be edited manually while the application is closed.
 ### Connection Manager
 
 - Open **Connections → Add New**.
-- Choose the topology: **Standalone**, **Cluster**, or **Sentinel**.
+- Choose the topology: **Standalone**, **Cluster**, or **Sentinel**
+  (see [Topology Support](#topology-support)).
 - Provide host and port (defaults to `6379` for standalone instances).
 - Optionally configure TLS and ACL credentials, as described below.
 - Click **Test Connection**; a green indicator confirms success.
@@ -143,10 +144,129 @@ Selecting a key in the Key Browser opens its value in the inspector:
 - Memory usage chart, key distribution histogram, and TTL heatmap.
 - Powered by Matplotlib; charts refresh in real time.
 
-### Cluster and Sentinel Support
+### Topology Support
 
-- Automatic discovery of Cluster nodes and Sentinel masters.
-- Fail-over handling shows the current primary.
+Redis Explorer connects to three deployment styles — **Standalone**,
+**Redis Cluster**, and **Sentinel**. The topology is chosen in the
+connection dialog before you connect; common fields (name, ACL
+username, password, TLS) apply to all three, and switching the
+topology swaps only its own fields.
+
+#### Choosing a topology
+
+The topology radio group sits above every other field so the chosen
+mode is explicit before connecting. Invalid input never opens a
+socket: validation problems appear next to the **Connect** button.
+
+- **Standalone** – a single Redis server addressed by host and port.
+- **Cluster** – a sharded Redis Cluster; seed nodes let the client
+  discover the rest of the cluster and route each key to its shard.
+- **Sentinel** – primary/replica high availability supervised by
+  Sentinel processes; the app connects to whichever node Sentinel
+  currently reports as the master of your service.
+
+#### Standalone
+
+Enter **Host**, **Port** (default `6379`) and **DB** index (default
+`0`). One client connection is kept for the session and rebuilt on
+the next command after a connection error.
+
+#### Redis Cluster
+
+- **Seed nodes** tell the client where to find the cluster: any
+  reachable members, written as `host:port` pairs separated by
+  commas (spaces or semicolons also work). Leaving the field empty
+  uses the Host/Port fields as the single seed node.
+- The client fetches the slot map from the seeds and routes every
+  command to the node that owns each key's shard, refreshing the map
+  automatically when slots migrate or nodes are replaced.
+- **Retry attempts** controls how often a command that hits a
+  cluster error (for example a shard that just moved) is retried
+  before the error is reported.
+- Node membership comes from the server's `CLUSTER NODES` report,
+  which is fetched once per connection and refreshed when the
+  connection is rebuilt.
+
+#### Sentinel (high availability)
+
+- **Sentinels** – `host:port` pairs of your Sentinel processes
+  (conventionally port `26379`); at least one is required.
+- **Service name** – the monitored master's name (for example
+  `mymaster`); required.
+
+On connect, Redis Explorer asks the Sentinels in configured order
+until one reports the current master, then connects to that node. A
+Sentinel that does not answer within its timeout is skipped, and when
+none answer the error lists every attempt.
+
+When a command fails with a connection error during use, the master
+is resolved again. If it moved, later commands transparently target
+the new master and a fail-over event (previous address, new address,
+reason) is emitted; if the address did not change, only the socket is
+rebuilt. Fail-overs observed on a connection are counted.
+
+#### Credentials and TLS per topology
+
+- The ACL **username** and **password** authenticate against the
+  Redis server itself — the standalone instance, the cluster
+  members, or the master resolved via Sentinel.
+- Sentinel processes may protect themselves with their own
+  credentials (`sentinel_username` / `sentinel_password` in saved
+  profiles). They are sent only to the Sentinels, never to the
+  monitored Redis.
+- TLS works on every topology. Certificate paths take effect only
+  while **Use TLS** is enabled; with TLS off they are ignored.
+
+#### Topology settings in saved profiles
+
+Saved connection profiles stay compatible with files written before
+topology support: a profile without a `topology` key loads as
+`standalone`. Per-topology details live in optional sections — a
+cluster profile:
+
+```json
+{
+  "name": "prod-cluster",
+  "topology": "cluster",
+  "username": "explorer",
+  "tls": true,
+  "tls_ca_certs": "/ca.pem",
+  "cluster": {
+    "seeds": ["10.0.0.1:6379", "10.0.0.2:6379"],
+    "retry_attempts": 3
+  }
+}
+```
+
+and a Sentinel profile:
+
+```json
+{
+  "name": "prod-ha",
+  "topology": "sentinel",
+  "sentinel": {
+    "sentinels": ["10.0.0.1:26379", "10.0.0.2:26379"],
+    "service_name": "mymaster"
+  }
+}
+```
+
+Endpoints accept `host:port`, a bare host (implying port `6379`), or
+bracketed IPv6 such as `[::1]:6379`. Unknown profile keys are
+rejected when the file loads instead of being silently ignored.
+
+#### Topology troubleshooting
+
+- **"unknown topology …"** – allowed values are `standalone`,
+  `cluster`, and `sentinel`.
+- **"sentinel 'service_name' is required"** and **"sentinel
+  'sentinels' needs at least one host:port endpoint"** – both
+  Sentinel fields must be filled in.
+- **"no Sentinel answered for service …"** – none of the listed
+  Sentinels could be reached; check addresses, ports, timeouts, and
+  Sentinel credentials.
+- **invalid endpoint** – endpoints must look like `host` or
+  `host:port`, with a port between 1 and 65535.
 
 ### Real-time Monitoring
 

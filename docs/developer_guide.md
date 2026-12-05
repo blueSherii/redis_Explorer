@@ -189,7 +189,8 @@ Route changes by owning directory and milestone (MANIFEST §5):
 | Connection manager, TLS/ACL UI | `src/connection/` | M2 |
 | Key browser (tree, search, TTL) | `src/key_browser/` | M3 |
 | Command console (history, highlighting) | `src/command_runner/` | M4 |
-| Charts, dashboards, topology views | `src/visualization/` | M5–M6 |
+| Charts, dashboards | `src/visualization/` | M5 |
+| Cluster/Sentinel discovery + fail-over | `src/connection/`, `src/ui/` | M6 |
 | Pub/Sub monitor, slow-log viewer | `src/visualization/` | M7 |
 | Snapshot export/import | `src/connection/` + tests | M8 |
 | Theme switching (dark/light) | GUI modules under `src/` | M9 |

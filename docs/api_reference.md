@@ -21,7 +21,7 @@ each feature group to its public API and current status on `main`:
 | Real-time monitoring: Pub/Sub (M7)                         | `src.visualization.pubsub_widget.PubSubWidget`                   | Implemented, contract in `MANIFEST_CONTRACTS_M7.md` |
 | Real-time monitoring: slow log (M7)                        | `src.visualization.slowlog_widget.SlowLogWidget`                 | Implemented, contract in `MANIFEST_CONTRACTS_M7.md` |
 | Packaging / distribution entry point (M12)                 | `src/packaging/launcher.py`                                      | Implemented (PyInstaller entry script)              |
-| Connection manager GUI, TLS/ACL, Cluster/Sentinel (M2, M6) | Planned under `src/connection/`                                  | No public API yet                                   |
+| Connection manager GUI, TLS/ACL, Cluster/Sentinel (M2, M6) | `src.connection.topology`, `src.ui.topology_selector`            | Implemented, pytest-covered                         |
 | Key browser and value inspector (M3)                       | Planned under `src/key_browser/`                                 | No public API yet                                   |
 | Interactive command console with history (M4)              | `src/command_runner/`: export/import only today, console planned | No public API yet                                   |
 | Data visualisation charts: memory, distribution, TTL (M5)  | `src/visualization/`: monitoring widgets today, charts planned   | No public API yet                                   |
@@ -59,6 +59,7 @@ the same change that introduces it.
 
 | Module                                | Owner (MANIFEST section 4) | Public API                                                                            |
 | ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------- |
+| `src/connection/topology.py`          | core-development           | `ConnectionConfig`, `TopologyConnectionManager`, config + manager API                 |
 | `src/command_runner/export_import.py` | core-development           | `export_selected_keys()`, `import_snapshot()`, `validate_snapshot()`                  |
 | `src/visualization/pubsub_widget.py`  | data-visualization         | `PubSubWidget` (subscribe/poll API)                                                   |
 | `src/visualization/slowlog_widget.py` | data-visualization         | `SlowLogWidget` (poll/filter API)                                                     |
@@ -66,6 +67,141 @@ the same change that introduces it.
 
 The sections below document each symbol's parameters, return values,
 exceptions, contracts, and verified usage examples.
+
+## Topology connection layer — `src.connection.topology`
+
+The M2/M6 connection stack: a typed, JSON-round-trippable config model
+plus a client manager for all three topologies (standalone, Redis
+Cluster, Sentinel) with cluster node discovery, Sentinel master
+resolution, and fail-over handling. TLS and ACL credentials apply to
+every topology. The connection dialog's controller
+(`TopologySelectorController` in `src.ui.topology_selector`) assembles
+the same profile dicts and validates through this module — it is the
+single source of truth for what a legal connection is. Nothing here
+imports `redis` or opens sockets until a client is actually built, and
+the manager accepts injected client factories, so the UI and tests run
+hermetically.
+
+### Config model
+
+- `TopologyKind` — string enum; values `standalone`, `cluster`,
+  `sentinel` (`TopologyKind.parse` coerces UI/JSON text).
+- `Endpoint(host, port=6379)` — `Endpoint.parse` accepts `"host:port"`,
+  a bare `"host"` (implies 6379), bracketed IPv6 (`"[::1]:6379"`),
+  `(host, port)` pairs, or `{"host": ..., "port": ...}` dicts.
+- `TlsOptions` / `AuthOptions` — TLS files and credentials; file paths
+  are ignored unless TLS is enabled.
+- `ClusterOptions(seeds=(), retry_attempts=None,
+  require_full_coverage=None)` — empty `seeds` falls back to the parent
+  config's host/port as a single seed node.
+- `SentinelOptions(sentinels, service_name, socket_timeout=1.0,
+  sentinel_username=None, sentinel_password=None)` — Sentinel-specific
+  credentials are sent only to the Sentinels themselves (nested under
+  redis-py's `sentinel_kwargs`), never to the monitored Redis.
+- `ConnectionConfig.from_dict(data)` / `.to_dict()` — profile
+  round-trip. Unknown keys are rejected; legacy flat M2 profiles load
+  unchanged and default to `standalone`. Topology rules are enforced on
+  construction: `sentinel` topology requires a `sentinel` section (and
+  vice versa), ports are 1–65535, timeouts positive.
+
+### `TopologyConnectionManager`
+
+```text
+TopologyConnectionManager(config, *, redis_client_factory=None,
+                          cluster_client_factory=None,
+                          sentinel_factory=None, on_event=None)
+```
+
+- `.client()` — cached client for the configured topology (built on
+  first use); `.invalidate()` drops it; `.close()` also forgets the
+  resolved master.
+- `.discover_cluster_nodes(refresh=False)` — fetch and parse
+  `CLUSTER NODES` (cached; cluster topology only, otherwise
+  `ClusterDiscoveryError`).
+- `.resolve_master(refresh=False)` — ask Sentinels in configured order
+  until one answers; raises `MasterResolutionError` listing every
+  failure when none did (sentinel topology only).
+- `.execute_with_failover(operation, retries=2, error_types=None)` —
+  run `operation(client)`; on connection errors rebuild the client
+  (standalone/cluster) or re-resolve the master (sentinel), retrying up
+  to `retries` times before re-raising.
+- `.current_master`, `.topology_kind`, `.failover_count`.
+- On a detected Sentinel fail-over, an `on_event(FailoverEvent)`
+  callback receives `previous`, `current`, and `reason`.
+
+### Errors and validation
+
+`TopologyError` is the base; `TopologyConfigError` (a `ValueError`)
+covers every bad-profile/validation problem with UI-safe messages
+(unknown topology value, malformed endpoints, missing Sentinel fields).
+Runtime discovery failures raise `ClusterDiscoveryError` or
+`MasterResolutionError`. `TopologySelectorController.validate()`
+returns these messages as a list (`[]` when connectable) without ever
+connecting.
+
+### Sentinel fail-over example (verified)
+
+```python
+from src.connection.topology import (
+    ConnectionConfig,
+    TopologyConnectionManager,
+)
+
+PROFILE = {
+    "name": "prod-ha",
+    "topology": "sentinel",
+    "username": "explorer",
+    "password": "***",
+    "sentinel": {
+        "sentinels": ["10.0.0.1:26379", "10.0.0.2:26379"],
+        "service_name": "mymaster",
+    },
+}
+
+events = []
+
+
+class FakeSentinel:  # stand-in for redis.sentinel.Sentinel
+    current = ("10.0.0.5", 6379)
+
+    def __init__(self, sentinels, **kwargs):
+        pass
+
+    def discover_master(self, service_name):
+        return self.current
+
+    def master_for(self, service_name, **kwargs):
+        host, port = self.discover_master(service_name)
+        return f"client->{host}:{port}"
+
+
+manager = TopologyConnectionManager(
+    ConnectionConfig.from_dict(PROFILE),
+    sentinel_factory=FakeSentinel,
+    on_event=events.append,
+)
+print(manager.resolve_master())
+result = manager.execute_with_failover(
+    lambda c: f"PING on {c} -> PONG"
+)
+print(result)
+
+# Simulated fail-over: the quorum reports a moved primary.
+FakeSentinel.current = ("10.0.0.9", 6379)
+manager.resolve_master(refresh=True)
+print(manager.current_master, manager.failover_count)
+event = events[0]
+print(event.previous, "->", event.current, f"({event.reason})")
+```
+
+Output (executed from the repository root with `uv run python`):
+
+```text
+10.0.0.5:6379
+PING on client->10.0.0.5:6379 -> PONG
+10.0.0.9:6379 1
+10.0.0.5:6379 -> 10.0.0.9:6379 (sentinel failover)
+```
 
 ## Export/Import backend — `src.command_runner.export_import`
 
@@ -356,6 +492,7 @@ both `launcher.py` and this reference together.
 
 | Module                             | Raises                                               | Notes                                                                                                                                        |
 | ---------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src.connection.topology`          | `TopologyConfigError`, discovery/resolution errors   | All derive from `TopologyError`; `TopologyConfigError` is also a `ValueError` and its messages are UI-safe.                                  |
 | `src.command_runner.export_import` | `ValueError` (all failure modes)                     | Original errors chained via `raise ... from`; catch this one exception type to handle every snapshot problem.                                |
 | `src.visualization.*` widgets      | `ImportError` at import time only (redis-py missing) | Runtime connection failures never propagate: widgets reconnect (Pub/Sub honours `reconnect_delay`, slow log re-polls after `poll_interval`). |
 | `src/packaging/launcher.py`        | No exceptions from its public functions              | Failures are reported via stderr diagnostics and exit codes (0 / 3 / GUI result).                                                            |
