@@ -35,8 +35,13 @@ from __future__ import annotations
 from typing import Any, Callable, Mapping
 
 from .completion import DEFAULT_COMPLETION_LIMIT, CompletionCandidate, CompletionProvider
-from .executor import CommandExecutor
-from .history import DEFAULT_HISTORY_LIMIT, HistoryStore
+from .executor import CommandExecutor, CommandRunner, format_reply
+from .history import (
+    DEFAULT_HISTORY_LIMIT,
+    HistoryStore,
+    JsonFileHistoryStore,
+    default_history_path,
+)
 from .results import CommandResult, CommandStatus
 from .ui.export_import_ui import (
     COMMAND_EXPORT,
@@ -57,14 +62,18 @@ __all__ = [
     "DEFAULT_HISTORY_LIMIT",
     "CommandExecutor",
     "CommandResult",
+    "CommandRunner",
     "CommandRunnerUI",
     "CommandSpec",
     "CommandStatus",
     "CompletionCandidate",
     "CompletionProvider",
     "HistoryStore",
+    "JsonFileHistoryStore",
     "attach_menus",
+    "default_history_path",
     "dispatch",
+    "format_reply",
     "get_command",
     "install_export_import_commands",
     "list_commands",
