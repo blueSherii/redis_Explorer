@@ -148,8 +148,11 @@ toolbar action or an auto-refresh tick. Open it to get a quick visual
 read of how much memory an instance is consuming over time and how
 its keys are spread across data types.
 
-{{visualisation_chart_1}} — *The visualisation dashboard: memory-usage
-area chart above, key-distribution bar chart below.*
+![The visualisation dashboard's two stacked charts: the Memory Usage
+area chart above and the Key Distribution bar chart below](assets/visualisation/visualisation-dashboard.png)
+
+*The visualisation dashboard: memory-usage area chart above,
+key-distribution bar chart below.*
 
 For live Pub/Sub traffic and the slow log, use the separate server
 dashboard described in Real-time Monitoring; the two windows serve
@@ -188,8 +191,11 @@ there is no empty-window phase while you wait for data.
 
 #### Chart Types
 
-{{visualisation_chart_2}} — *Memory usage area chart with `used` and
-`peak` series.*
+![Memory Usage area chart: the 'used' series with markers and the flat
+'peak' reference line, plotted as Time (sample) against Memory
+(MB)](assets/visualisation/visualisation-memory-usage.png)
+
+*Memory usage area chart with `used` and `peak` series.*
 
 **Memory Usage** — a line chart with the area under each line lightly
 filled. It plots memory samples over time: the x-axis is the sample
@@ -206,8 +212,10 @@ The chart keeps a rolling window of the 40 most recent samples; older
 points slide off the left edge as new ones arrive (a little over a
 minute of history at the default auto-refresh rate).
 
-{{visualisation_chart_3}} — *Key distribution bar chart, one bar per
-Redis type.*
+![Key Distribution bar chart: one bar per Redis type (string, hash,
+list, zset, set), plotted as Bucket against Count](assets/visualisation/visualisation-key-distribution.png)
+
+*Key distribution bar chart, one bar per Redis type.*
 
 **Key Distribution** — a vertical bar chart of key counts per bucket.
 The default view groups keys by Redis type (`string`, `hash`, `list`,
