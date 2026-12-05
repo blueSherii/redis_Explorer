@@ -2181,3 +2181,33 @@ the topology chapter present. No follow-ups for @testing.
 
 M5 core visualization charts (memory usage + key distribution) and their
 UI refresh behavior are now covered end-to-end at the module level.
+
+## 2026-12-05 — M5 · Data Visualisation user-guide chapter (documentation)
+
+**Task:** `Draft Data Visualisation chapter text` (t_fd9b68a3)
+
+- ✅ Replaced the fabricated 3-line `### Data Visualisation` stub in
+  `docs/user_guide.md` (it advertised a "TTL heatmap" and a histogram;
+  neither exists in `src/`). Earlier attempts on this card had claimed
+  the chapter but never landed it on `main`.
+- ✅ Full chapter grounded claim-by-claim in the real implementation:
+  `src/ui/chart_dashboard.py` (window title, **Refresh** button,
+  **Auto-refresh** ~2 s tick, 40-sample rolling window, status-bar
+  format incl. `sampler:`/`chart:` error text, launch via
+  `python -m src.ui.chart_dashboard`), `src/visualization/memory_chart.py`
+  (`used`/`peak` series, MB axis, area fill) and
+  `src/visualization/key_dist_chart.py` (one bar per bucket; default
+  type buckets string/hash/list/zset/set).
+- ✅ Sections per acceptance: overview, *Opening the Dashboard*,
+  *Chart Types*, *Interpreting the Charts*, *Troubleshooting*; clearly
+  marked image placeholders `{{visualisation_chart_1}}`…`{{visualisation_chart_3}}`.
+- ✅ Honesty fixes alongside: the Introduction bullet no longer claims
+  TTL charts, and Known Limitations now records that the visualisation
+  dashboard is a standalone window driven by the built-in simulated
+  sample feed (live `INFO memory`/`DBSIZE` polling not yet wired) and
+  that TTL analysis (MANIFEST §1 scope) is not implemented.
+- ✅ Verified from ROOT: `uv run --with mkdocs mkdocs build` → exit 0,
+  zero errors (only the pre-existing `mkdocs.yml` nav `docs/`-prefix
+  warnings — outside docs/ ownership, flagged); rendered chapter
+  anchors and all three placeholders confirmed in
+  `site/user_guide/index.html`.
