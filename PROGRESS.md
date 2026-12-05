@@ -84,6 +84,11 @@ All chart‑related test criteria are satisfied; downstream UI refresh tasks can
 
 Gate passed; PROGRESS updated.
 
+> ⚠️ Superseded 2026-12-05: this early entry was recorded against a stale
+> tree (the "17 tests" figure predates the M5 chart/dashboard suites). The
+> authoritative M5 gate record is the consolidated 2026-12-05 entry at the
+> end of this file.
+
 ## 2026-12-02 — M2 · Connection Manager UI
 **Task:** `Create Tkinter dialogs for adding, editing, testing Redis connections (including TLS/ACL).` (`t_bf3ca6ce`)
 
@@ -2317,3 +2322,43 @@ UI refresh behavior are now covered end-to-end at the module level.
   `docs_dir: docs`): 3 "reference … not found" warnings, theme nav renders
   empty. `mkdocs.yml` is outside this profile's ownership (MANIFEST §4) —
   flagged again via kanban_comment @testing on `t_90da2aa1`; not edited here.
+
+## 2026-12-05 · M5 visualisation gate — CONSOLIDATED: PASSED (project-lead)
+
+**Task:** `Consolidate M5 gate results and update PROGRESS.md` (`t_c02fb2e4`)
+Gate card: `[M5] Gate: verify visualisation` (`t_24ba196d`). Supersedes the
+stale 2026-12-02 M5 gate entry above.
+
+Both child lanes are done with ROOT-repo SHAs verified on `redis_Explorer/main`,
+and both criteria were independently re-verified from ROOT at tip `4eb6c80`
+before recording this gate:
+
+- ✅ **Tests: PASS.** Authoritative CI command
+  (`uv sync --frozen && uv run python -m pytest src/tests -q --cov=src
+  --cov=src/packaging --cov-config=.coveragerc --cov-fail-under=90`) re-run
+  from ROOT at `4eb6c80` → **504 passed, 0 failed, 0 skipped**, coverage
+  TOTAL **99.33%** ≥ 90, exit 0 ("504 passed in 131.32s", "Total coverage:
+  99.33%"). M5 modules `src/visualization/*.py` at 100%.
+  Test-lane evidence: t_30c0c24a @ `a12b332` (also green there, 504 passed).
+- ✅ **Docs build: PASS.** `uv run --with mkdocs mkdocs build` → exit **0**,
+  zero errors ("Documentation built in 0.11 seconds"); only the 3 pre-existing
+  `mkdocs.yml` nav warnings (see ⚠️ below).
+- ✅ **Visualisation chapter: CONFIRMED** in the built output —
+  **Data Visualisation** renders at `site/user_guide/index.html` with anchor
+  `id="data-visualisation"` (verified present), all three screenshots
+  (`visualisation-dashboard/-memory-usage/-key-distribution.png`) referenced
+  and copied under `site/assets/visualisation/`, and the chapter is reachable
+  from the new root landing page `site/index.html`.
+  Docs-lane evidence: t_90da2aa1 @ `4eb6c80`.
+
+**Remaining risks (both outside this card's ownership, already flagged):**
+- ⚠️ Remote GitHub Actions red on main since `dbac484` (pre-existing, M6-lane
+  infra): runners lack `redis-sentinel` and headless Tk skips drop runner
+  coverage to 88.27% < 90. Fix belongs to `.github/workflows/ci.yaml`
+  (cicd-owned); reported via kanban_comment @cicd on t_30c0c24a.
+- ⚠️ Root `mkdocs.yml` nav entries carry a wrong `docs/` prefix (theme nav
+  renders empty; build itself succeeds). Flagged via kanban_comment @testing
+  on t_90da2aa1; not edited here per MANIFEST §4 ownership.
+
+No tests renamed, moved or deselected. Gate PASSED on local ROOT evidence;
+remote-CI greenness is tracked separately under the cicd lane.
