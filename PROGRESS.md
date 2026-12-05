@@ -2151,3 +2151,33 @@ the topology chapter present. No follow-ups for @testing.
   pytest src/tests -q` → **473 passed**, exit 0. Ruff (E4,E7,E9,F) clean on
   all touched files (5 pre-existing F541s in `src/tests/test_topology.py`
   predate and are untouched). Nothing renamed, moved or deselected.
+
+## 2026-12-05 — M5 · Core visualization charts verified (testing)
+
+**Task:** `Verify chart rendering and refresh behavior` (t_411c25ef)
+
+- ✅ Added `src/tests/test_visualization_charts.py` — 31 headless tests for
+  the two M5 chart modules directly (the dashboard layer was already covered
+  by `test_chart_dashboard.py`): public API exports; headless import pinned
+  to `Agg` probed in a fresh subprocess (no display, no Tk needed);
+  sample-data rendering for both charts (single/multi-series lines, area
+  fills, bar-per-bucket, auto `b0..bN` labels, title/axis labels, legend,
+  long-label rotation).
+- ✅ `update()` behavior asserted on both charts: plotted values actually
+  change via `get_series()`/`get_counts()`, same-label cheap path preserves
+  Figure, canvas *and* artist identity (`Line2D` / bar `Rectangle`), label-
+  set changes re-render without recreating the Figure, window can grow/
+  shrink, area fills are replaced not duplicated, and shape switching
+  (mapping ⇄ sequence) works.
+- ✅ Refresh draw-wiring covered with mocked canvas `draw_idle()` calls
+  (the signal a Tk-embedded `FigureCanvasTkAgg` relies on) on both the
+  cheap and re-render paths — GUI smoke without a display; shared contracts
+  (`save()` non-empty PNG, `TypeError` on bad data shapes, `close()`
+  de-registers from pyplot) covered for both charts.
+- ✅ Verified from ROOT: `uv run python -m pytest src/tests/test_visualization_charts.py -q`
+  → **31 passed**, exit 0; full `uv run python -m pytest src/tests -q` →
+  **504 passed**, exit 0 (was 473 before this suite). Nothing renamed,
+  moved or deselected.
+
+M5 core visualization charts (memory usage + key distribution) and their
+UI refresh behavior are now covered end-to-end at the module level.
