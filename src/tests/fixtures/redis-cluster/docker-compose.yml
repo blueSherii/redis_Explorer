@@ -16,8 +16,9 @@ services:
     image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
     command: ["redis-server", "--port", "${NODE0_PORT}", "--cluster-enabled", "yes",
               "--cluster-config-file", "nodes-0.conf", "--cluster-announce-ip", "127.0.0.1",
-              "--cluster-announce-port", "${NODE0_PORT}", "--cluster-announce-bus-port", "${NODE0_BUS_PORT}",
-              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--cluster-announce-port", "${NODE0_PORT}",              "--cluster-announce-bus-port", "${NODE0_BUS_PORT}",
+              "--cluster-replica-validity-factor", "0",  # 0 disables the replica data-age failover gate: under SIGKILL chaos we want elections attempted unconditionally
+              "--cluster-node-timeout", "${DOWN_AFTER_MS:-1000}",
               "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
     ports:
       - "127.0.0.1:${NODE0_PORT}:${NODE0_PORT}"
@@ -38,8 +39,9 @@ services:
     depends_on: [node0]
     command: ["redis-server", "--port", "${NODE1_PORT}", "--cluster-enabled", "yes",
               "--cluster-config-file", "nodes-1.conf", "--cluster-announce-ip", "127.0.0.1",
-              "--cluster-announce-port", "${NODE1_PORT}", "--cluster-announce-bus-port", "${NODE1_BUS_PORT}",
-              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--cluster-announce-port", "${NODE1_PORT}",              "--cluster-announce-bus-port", "${NODE1_BUS_PORT}",
+              "--cluster-replica-validity-factor", "0",  # 0 disables the replica data-age failover gate: under SIGKILL chaos we want elections attempted unconditionally
+              "--cluster-node-timeout", "${DOWN_AFTER_MS:-1000}",
               "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
   node2:
     image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
@@ -47,8 +49,9 @@ services:
     depends_on: [node0]
     command: ["redis-server", "--port", "${NODE2_PORT}", "--cluster-enabled", "yes",
               "--cluster-config-file", "nodes-2.conf", "--cluster-announce-ip", "127.0.0.1",
-              "--cluster-announce-port", "${NODE2_PORT}", "--cluster-announce-bus-port", "${NODE2_BUS_PORT}",
-              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--cluster-announce-port", "${NODE2_PORT}",              "--cluster-announce-bus-port", "${NODE2_BUS_PORT}",
+              "--cluster-replica-validity-factor", "0",  # 0 disables the replica data-age failover gate: under SIGKILL chaos we want elections attempted unconditionally
+              "--cluster-node-timeout", "${DOWN_AFTER_MS:-1000}",
               "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
   node3:
     image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
@@ -56,8 +59,9 @@ services:
     depends_on: [node0]
     command: ["redis-server", "--port", "${NODE3_PORT}", "--cluster-enabled", "yes",
               "--cluster-config-file", "nodes-3.conf", "--cluster-announce-ip", "127.0.0.1",
-              "--cluster-announce-port", "${NODE3_PORT}", "--cluster-announce-bus-port", "${NODE3_BUS_PORT}",
-              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--cluster-announce-port", "${NODE3_PORT}",              "--cluster-announce-bus-port", "${NODE3_BUS_PORT}",
+              "--cluster-replica-validity-factor", "0",  # 0 disables the replica data-age failover gate: under SIGKILL chaos we want elections attempted unconditionally
+              "--cluster-node-timeout", "${DOWN_AFTER_MS:-1000}",
               "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
   node4:
     image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
@@ -65,8 +69,9 @@ services:
     depends_on: [node0]
     command: ["redis-server", "--port", "${NODE4_PORT}", "--cluster-enabled", "yes",
               "--cluster-config-file", "nodes-4.conf", "--cluster-announce-ip", "127.0.0.1",
-              "--cluster-announce-port", "${NODE4_PORT}", "--cluster-announce-bus-port", "${NODE4_BUS_PORT}",
-              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--cluster-announce-port", "${NODE4_PORT}",              "--cluster-announce-bus-port", "${NODE4_BUS_PORT}",
+              "--cluster-replica-validity-factor", "0",  # 0 disables the replica data-age failover gate: under SIGKILL chaos we want elections attempted unconditionally
+              "--cluster-node-timeout", "${DOWN_AFTER_MS:-1000}",
               "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
   node5:
     image: ${REDIS_CLUSTER_IMAGE:-redis:7.2-alpine}
@@ -74,6 +79,7 @@ services:
     depends_on: [node0]
     command: ["redis-server", "--port", "${NODE5_PORT}", "--cluster-enabled", "yes",
               "--cluster-config-file", "nodes-5.conf", "--cluster-announce-ip", "127.0.0.1",
-              "--cluster-announce-port", "${NODE5_PORT}", "--cluster-announce-bus-port", "${NODE5_BUS_PORT}",
-              "--down-after-milliseconds", "${DOWN_AFTER_MS:-1000}",
+              "--cluster-announce-port", "${NODE5_PORT}",              "--cluster-announce-bus-port", "${NODE5_BUS_PORT}",
+              "--cluster-replica-validity-factor", "0",  # 0 disables the replica data-age failover gate: under SIGKILL chaos we want elections attempted unconditionally
+              "--cluster-node-timeout", "${DOWN_AFTER_MS:-1000}",
               "--save", "", "--appendonly", "no", "--bind", "0.0.0.0", "--protected-mode", "no"]
