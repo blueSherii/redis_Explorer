@@ -1,0 +1,81 @@
+# Redis Sentinel fixture (card t_d1705b7f): 1 master + 2 replicas + 3 Sentinels.
+#
+# Networking trick (same shape as the sibling redis-cluster fixture): every
+# service shares the `net` container's network namespace, and `net` is the
+# ONLY container publishing ports. All six services therefore speak to each
+# other over 127.0.0.1:<published port>, Sentinel monitors/reports
+# 127.0.0.1 addresses, and host-side pytest clients reach every data and
+# Sentinel port at exactly the same 127.0.0.1:<port> the stack was told to
+# use. `net` is a bare sleep container (never killed): failover tests SIGKILL
+# the master *process* via `docker kill <master>` without losing the shared
+# namespace, and `docker start` brings it back so Sentinel can demote and
+# re-attach it as a replica.
+#
+# Everything is authenticated to pin the auth matrix: data nodes require
+# REDIS_PASSWORD (also used as masterauth for replication + failover
+# reconfiguration), Sentinels require SENTINEL_PASSWORD for client access and
+# inter-Sentinel hello/vote traffic. Sentinel announces 127.0.0.1 so its bus
+# port (auto = 50000 + port) stays inside the namespace; keep sentinel ports
+# <= 15000 (pytest fixture guarantees this).
+#
+# Ports/passwords come from the environment; the pytest fixtures in
+# src/tests/test_topology.py inject probed-free ports and fresh random
+# passwords per stack (projects are named `topo-sent-*`), so several stacks
+# can run concurrently. Quorum is 2 over 3 Sentinels: odown votes, leader
+# election and client-side resolution all survive one Sentinel being down.
+# Image overridable via REDIS_SENTINEL_IMAGE.
+services:
+  net:
+    image: ${REDIS_SENTINEL_IMAGE:-redis:7.2-alpine}
+    command: ["sleep", "infinity"]
+    ports:
+      - "127.0.0.1:${MASTER_PORT}:${MASTER_PORT}"
+      - "127.0.0.1:${REPLICA_A_PORT}:${REPLICA_A_PORT}"
+      - "127.0.0.1:${REPLICA_B_PORT}:${REPLICA_B_PORT}"
+      - "127.0.0.1:${SENT1_PORT}:${SENT1_PORT}"
+      - "127.0.0.1:${SENT2_PORT}:${SENT2_PORT}"
+      - "127.0.0.1:${SENT3_PORT}:${SENT3_PORT}"
+  master:
+    image: ${REDIS_SENTINEL_IMAGE:-redis:7.2-alpine}
+    network_mode: service:net
+    depends_on: [net]
+    command: ["redis-server", "--port", "${MASTER_PORT}",
+              "--bind", "0.0.0.0", "--protected-mode", "no",
+              "--requirepass", "${REDIS_PASSWORD}", "--masterauth", "${REDIS_PASSWORD}",
+              "--replica-announce-ip", "127.0.0.1", "--replica-announce-port", "${MASTER_PORT}",
+              "--save", "", "--appendonly", "no"]
+  replica-a:
+    image: ${REDIS_SENTINEL_IMAGE:-redis:7.2-alpine}
+    network_mode: service:net
+    depends_on: [master]
+    command: ["redis-server", "--port", "${REPLICA_A_PORT}",
+              "--bind", "0.0.0.0", "--protected-mode", "no",
+              "--requirepass", "${REDIS_PASSWORD}", "--masterauth", "${REDIS_PASSWORD}",
+              "--replica-announce-ip", "127.0.0.1", "--replica-announce-port", "${REPLICA_A_PORT}",
+              "--replicaof", "127.0.0.1", "${MASTER_PORT}",
+              "--save", "", "--appendonly", "no"]
+  replica-b:
+    image: ${REDIS_SENTINEL_IMAGE:-redis:7.2-alpine}
+    network_mode: service:net
+    depends_on: [master]
+    command: ["redis-server", "--port", "${REPLICA_B_PORT}",
+              "--bind", "0.0.0.0", "--protected-mode", "no",
+              "--requirepass", "${REDIS_PASSWORD}", "--masterauth", "${REDIS_PASSWORD}",
+              "--replica-announce-ip", "127.0.0.1", "--replica-announce-port", "${REPLICA_B_PORT}",
+              "--replicaof", "127.0.0.1", "${MASTER_PORT}",
+              "--save", "", "--appendonly", "no"]
+  sentinel1:
+    image: ${REDIS_SENTINEL_IMAGE:-redis:7.2-alpine}
+    network_mode: service:net
+    depends_on: [master, replica-a, replica-b]
+    command: ["sh", "-c", "cat > /tmp/sentinel.conf <<CONF\nport ${SENT1_PORT}\nbind 0.0.0.0\nprotected-mode no\nrequirepass ${SENTINEL_PASSWORD}\nsentinel announce-ip 127.0.0.1\nsentinel monitor mymaster 127.0.0.1 ${MASTER_PORT} 2\nsentinel auth-pass mymaster ${REDIS_PASSWORD}\nsentinel sentinel-pass ${SENTINEL_PASSWORD}\nsentinel down-after-milliseconds mymaster ${DOWN_AFTER_MS:-2000}\nsentinel failover-timeout mymaster ${FAILOVER_TIMEOUT_MS:-10000}\nsentinel parallel-syncs mymaster 1\nCONF\nexec redis-sentinel /tmp/sentinel.conf"]
+  sentinel2:
+    image: ${REDIS_SENTINEL_IMAGE:-redis:7.2-alpine}
+    network_mode: service:net
+    depends_on: [master, replica-a, replica-b]
+    command: ["sh", "-c", "cat > /tmp/sentinel.conf <<CONF\nport ${SENT2_PORT}\nbind 0.0.0.0\nprotected-mode no\nrequirepass ${SENTINEL_PASSWORD}\nsentinel announce-ip 127.0.0.1\nsentinel monitor mymaster 127.0.0.1 ${MASTER_PORT} 2\nsentinel auth-pass mymaster ${REDIS_PASSWORD}\nsentinel sentinel-pass ${SENTINEL_PASSWORD}\nsentinel down-after-milliseconds mymaster ${DOWN_AFTER_MS:-2000}\nsentinel failover-timeout mymaster ${FAILOVER_TIMEOUT_MS:-10000}\nsentinel parallel-syncs mymaster 1\nCONF\nexec redis-sentinel /tmp/sentinel.conf"]
+  sentinel3:
+    image: ${REDIS_SENTINEL_IMAGE:-redis:7.2-alpine}
+    network_mode: service:net
+    depends_on: [master, replica-a, replica-b]
+    command: ["sh", "-c", "cat > /tmp/sentinel.conf <<CONF\nport ${SENT3_PORT}\nbind 0.0.0.0\nprotected-mode no\nrequirepass ${SENTINEL_PASSWORD}\nsentinel announce-ip 127.0.0.1\nsentinel monitor mymaster 127.0.0.1 ${MASTER_PORT} 2\nsentinel auth-pass mymaster ${REDIS_PASSWORD}\nsentinel sentinel-pass ${SENTINEL_PASSWORD}\nsentinel down-after-milliseconds mymaster ${DOWN_AFTER_MS:-2000}\nsentinel failover-timeout mymaster ${FAILOVER_TIMEOUT_MS:-10000}\nsentinel parallel-syncs mymaster 1\nCONF\nexec redis-sentinel /tmp/sentinel.conf"]

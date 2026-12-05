@@ -15,8 +15,13 @@ Live Docker layer (card ``t_512c9e98``) at the bottom of this file: real
 6-node Redis Cluster stacks from ``fixtures/redis-cluster/docker-compose.yml``
 — startup, connections, node discovery, slot mapping, MOVED redirects, ASK
 redirects during a live slot migration, reconnect after a hard node failure,
-and graceful shutdown. The two layers share no fixtures or state; the live
-section fails loudly when Docker is missing (no silent skips).
+and graceful shutdown. The Sentinel live layer (card ``t_d1705b7f``) follows:
+authenticated 1-master/2-replica/3-Sentinel stacks from
+``fixtures/redis-sentinel/docker-compose.yml`` covering master discovery and
+rotation, replica registration/replication, auth failures on both planes,
+Sentinel timeouts, SIGKILL failover with event emission and stale-master
+rejoin, and graceful shutdown. The layers share no fixtures or state; the
+live sections fail loudly when Docker is missing (no silent skips).
 """
 
 from __future__ import annotations
@@ -549,6 +554,35 @@ def test_handle_failure_rejects_foreign_error_type():
     cfg = tp.ConnectionConfig(name="x")
     manager, _ = standalone_manager(cfg)
     assert manager.handle_failure(ValueError("x"), error_types=(ConnectionError,)) is False
+
+
+def test_sentinel_kwargs_nests_credentials_for_admin_connections():
+    """Sentinel credentials must reach redis-py as nested ``sentinel_kwargs``.
+
+    redis-py's ``Sentinel`` only forwards ``socket_*`` options from its flat
+    connection kwargs to the admin connections it makes to the Sentinel nodes;
+    a top-level ``password`` therefore authenticates ``master_for`` clients but
+    never the Sentinel itself (live-verified on Redis 7.2/8.12 with redis-py
+    8.2, card t_d1705b7f). Lock the nesting contract hermetically.
+    """
+    opts = tp.SentinelOptions(
+        sentinels=(tp.Endpoint("127.0.0.1", 26379),),
+        service_name="mymaster",
+        socket_timeout=2.0,
+        sentinel_username="sent-user",
+        sentinel_password="***",
+    )
+    kwargs = tp.TopologyConnectionManager._sentinel_kwargs(opts)
+    assert kwargs["socket_timeout"] == 2.0
+    assert kwargs["sentinel_kwargs"] == {
+        "username": "sent-user",
+        "password": "***",
+        "socket_timeout": 2.0,
+    }
+
+    # anonymous Sentinels: no nesting at all (no empty sentinel_kwargs dict)
+    anon = tp.SentinelOptions(sentinels=(tp.Endpoint("127.0.0.1", 26379),), service_name="mymaster")
+    assert tp.TopologyConnectionManager._sentinel_kwargs(anon) == {"socket_timeout": 1.0}
 
 
 # ---------------------------------------------------------------------------
@@ -1141,6 +1175,556 @@ class TestDockerRedisClusterIntegration:
             assert status == "exited" and code == "0", f"{service} exited uncleanly: {state!r}"
 
         # the cached client is now dead; close() must not raise, twice
+        manager.close()
+        manager.close()
+        with pytest.raises(redis_lib.exceptions.ConnectionError):
+            _raw(stack.ports[0]).ping()
+
+
+# ---------------------------------------------------------------------------
+# LIVE Docker Sentinel layer (card t_d1705b7f)
+#
+# One-master + two-replica + three-Sentinel authenticated stacks from
+# ``fixtures/redis-sentinel/docker-compose.yml`` (shared network namespace,
+# probed-free ports per stack, ephemeral passwords). Scenario mapping:
+#
+#   master discovery   -> test_sentinel_master_discovery_rotates_and_auths
+#   replica selection  -> test_replicas_registered_and_data_replicates
+#   failover           -> test_auto_failover_promotes_replica (SIGKILL, quorum)
+#   reconnect          -> same test: manager re-resolves + stale-master rejoin
+#   auth               -> test_sentinel_wrong_passwords_surfaced
+#   timeouts/errors    -> test_unreachable_and_silent_sentinels_time_out
+#   shutdown           -> test_graceful_sentinel_shutdown
+#
+# The stack is shared at session scope for the non-destructive scenarios;
+# failover/shutdown tests bring up their own stack. Nothing skips: a missing
+# Docker daemon fails via _require_docker() (no-skip contract from
+# TOPOLOGY_TEST_PLAN.md).
+# ---------------------------------------------------------------------------
+
+_SENTINEL_COMPOSE_FILE = Path(__file__).resolve().parent / "fixtures" / "redis-sentinel" / "docker-compose.yml"
+_SENTINEL_REDIS_SERVICES = ("master", "replica-a", "replica-b", "sentinel1", "sentinel2", "sentinel3")
+
+
+def _reserve_sentinel_ports() -> tuple[list[int], list[int]]:
+    """(data ports, sentinel ports) free on localhost.
+
+    Sentinel ports stay <= 15000 so the auto-computed bus port
+    (port + 50000) never exceeds 65535 inside the shared namespace.
+    """
+    data: list[int] = []
+    sents: list[int] = []
+    for _ in range(1000):
+        if len(data) < 3:
+            candidate = random.randint(20000, 45000)
+            if candidate not in data and _port_free(candidate):
+                data.append(candidate)
+        elif len(sents) < 3:
+            candidate = random.randint(11000, 15000)
+            if candidate not in sents and _port_free(candidate):
+                sents.append(candidate)
+        else:
+            break
+    if len(data) < 3 or len(sents) < 3:
+        raise RuntimeError(f"could not reserve Sentinel-stack ports (data={data}, sentinels={sents})")
+    return data, sents
+
+
+class _SentinelStack:
+    """One running 1M/2R/3S stack plus driver helpers.
+
+    All containers share the ``net`` container's network namespace and every
+    port is published from it, so both pytest (host) and ``redis-cli`` run
+    inside the namespace address nodes as 127.0.0.1:<same port>. The ``net``
+    container owns ``redis-cli`` and is never killed.
+    """
+
+    def __init__(
+        self, project: str, ports: list[int], sent_ports: list[int],
+        env: dict[str, str], redis_password: str, sentinel_password: str,
+    ) -> None:
+        self.project = project
+        self.ports = ports            # [master, replica-a, replica-b]
+        self.sent_ports = sent_ports  # [sentinel1..3]
+        self.env = env                # compose must always resolve the same env
+        self.redis_password = redis_password
+        self.sentinel_password = sentinel_password
+        self._ids: dict[str, str] = {}
+
+    def compose(self, *args: str, timeout: float = 300.0) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["docker", "compose", "-p", self.project, "-f", str(_SENTINEL_COMPOSE_FILE), *args],
+            capture_output=True, text=True, timeout=timeout, check=False, env=self.env,
+        )
+
+    def container_id(self, service: str) -> str:
+        if service not in self._ids:
+            # -a so ids remain resolvable after stop/kill (failover/shutdown tests)
+            proc = self.compose("ps", "-a", "-q", service)
+            cid = proc.stdout.strip()
+            if proc.returncode != 0 or not cid:
+                raise RuntimeError(f"no container id for {service}: {proc.stderr.strip()[:200]}")
+            self._ids[service] = cid
+        return self._ids[service]
+
+    def cli(self, port: int, *args: object, kind: str = "data", check: bool = True) -> str:
+        """redis-cli inside the net container against 127.0.0.1:<port>.
+
+        ``kind`` selects REDISCLI_AUTH (data node vs Sentinel password); use
+        kind="none" for anonymous probes of the auth wall itself. Auth travels
+        via --env-file so passwords never appear in any process listing.
+        """
+        import tempfile
+
+        pw = {"data": self.redis_password, "sentinel": self.sentinel_password}.get(kind)
+        argv = ["exec"]
+        auth_file = None
+        if pw is not None:
+            fd, auth_file = tempfile.mkstemp(prefix="rediscli-auth-")
+            with os.fdopen(fd, "w") as fh:
+                fh.write(f"REDISCLI_AUTH={pw}\n")
+            argv += ["--env-file", auth_file]
+        argv += [self.container_id("net"), "redis-cli", "-p", str(port)] + [str(a) for a in args]
+        try:
+            proc = _docker(*argv, check=check)
+        finally:
+            if auth_file is not None:
+                with contextlib.suppress(OSError):
+                    os.unlink(auth_file)
+        return proc.stdout.strip()
+
+    # -- readiness -----------------------------------------------------------
+
+    def wait_sockets(self) -> None:
+        def open_all() -> bool:
+            for port in self.ports + self.sent_ports:
+                with contextlib.suppress(Exception):
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                        continue
+                return False
+            return True
+
+        _wait_dc(open_all, what="all six stack ports accepting connections")
+
+    def reported_master(self, which_sentinel: int = 0) -> tuple[str, int] | None:
+        out = self.cli(self.sent_ports[which_sentinel], "SENTINEL", "get-master-addr-by-name",
+                       "mymaster", kind="sentinel", check=False)
+        lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+        if len(lines) >= 2 and lines[-1].isdigit():
+            return lines[0], int(lines[-1])
+        return None
+
+    def replica_ports(self, which_sentinel: int = 0) -> set[int]:
+        out = self.cli(self.sent_ports[which_sentinel], "SENTINEL", "replicas", "mymaster",
+                       kind="sentinel", check=False)
+        lines = out.splitlines()
+        ports: set[int] = set()
+        for i, line in enumerate(lines):
+            if line.strip() == "port" and i + 1 < len(lines):
+                with contextlib.suppress(ValueError):
+                    p = int(lines[i + 1].strip())
+                    if 1 <= p <= 65535:
+                        ports.add(p)
+        return ports
+
+    def wait_topology_elected(self, timeout: float = _DOCKER_WAIT_S) -> tuple[str, int]:
+        """Wait until the quorum reports a master and both replicas."""
+        holder: list[tuple[str, int]] = []
+
+        def ready() -> bool:
+            for i in range(3):
+                reported = self.reported_master(i)
+                if reported is None:
+                    continue
+                holder[:] = [reported]
+                # every healthy Sentinel must know the master and both replicas
+                if len(self.replica_ports(i)) == 2 and reported[1] in self.ports:
+                    return True
+            return False
+
+        _wait_dc(ready, what="Sentinel quorum to elect master and register both replicas", timeout=timeout)
+        return holder[0]
+
+    def wait_replicas_caught_up(self, timeout: float = 30.0) -> None:
+        """Block until both replicas report master_link_status up."""
+        def synced() -> bool:
+            for port in self.ports[1:]:
+                info = self.cli(port, "INFO", "replication", check=False)
+                if "master_link_status:up" not in info:
+                    return False
+            return True
+
+        _wait_dc(synced, what="both replicas to be fully synced with the master", timeout=timeout)
+
+    # -- chaos ---------------------------------------------------------------
+
+    def kill(self, service: str) -> None:
+        self._ids.pop(service, None)
+        _docker("kill", self.container_id(service))
+
+    def start(self, service: str) -> None:
+        self._ids.pop(service, None)
+        _docker("start", self.container_id(service))
+
+    def logs_tail(self, service: str, chars: int = 800) -> str:
+        proc = self.compose("logs", "--no-log-prefix", service)
+        return (proc.stdout + proc.stderr)[-chars:]
+
+    def teardown(self) -> None:
+        proc = self.compose("down", "-v", "--remove-orphans")
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"compose teardown failed for {self.project}: {(proc.stderr or proc.stdout)[:300]}"
+            )
+
+
+def _bring_up_sentinel_stack() -> _SentinelStack:
+    project = f"topo-sent-{os.getpid()}-{next(_STACK_SEQ)}"
+    ports, sent_ports = _reserve_sentinel_ports()
+    redis_password = uuid.uuid4().hex
+    sentinel_password = uuid.uuid4().hex
+    env = dict(os.environ)
+    env.update(
+        MASTER_PORT=str(ports[0]),
+        REPLICA_A_PORT=str(ports[1]),
+        REPLICA_B_PORT=str(ports[2]),
+        SENT1_PORT=str(sent_ports[0]),
+        SENT2_PORT=str(sent_ports[1]),
+        SENT3_PORT=str(sent_ports[2]),
+        REDIS_PASSWORD=redis_password,
+        SENTINEL_PASSWORD=sentinel_password,
+        DOWN_AFTER_MS="1500",
+        FAILOVER_TIMEOUT_MS="8000",
+    )
+    stack = _SentinelStack(project, ports, sent_ports, env, redis_password, sentinel_password)
+    up = stack.compose("up", "-d")
+    if up.returncode != 0:
+        stack.teardown()
+        raise RuntimeError(f"sentinel stack up failed (rc={up.returncode}): {(up.stderr or up.stdout)[-500:]}")
+    try:
+        stack.wait_sockets()
+        services = stack.compose("config", "--services").stdout.split()
+        assert sorted(services) == sorted(_SENTINEL_REDIS_SERVICES + ("net",)), \
+            f"fixture must define master+2 replicas+3 sentinels+net: {services}"
+        elected_host, elected_port = stack.wait_topology_elected()
+        assert elected_port == ports[0], (
+            f"initial master should be {ports[0]}, quorum says {elected_port}; "
+            f"sentinel1 logs:\n{stack.logs_tail('sentinel1')}"
+        )
+    except BaseException:
+        with contextlib.suppress(Exception):
+            stack.teardown()
+        raise
+    return stack
+
+
+@pytest.fixture(scope="session")
+def docker_sentinel():
+    """Session-wide live Sentinel stack for the non-destructive scenarios."""
+    _require_docker()
+    stack = _bring_up_sentinel_stack()
+    yield stack
+    stack.teardown()
+
+
+@pytest.fixture()
+def fresh_sentinel_stack():
+    """Factory fixture: disposable stacks torn down when the test ends."""
+    _require_docker()
+    made: list[_SentinelStack] = []
+
+    def factory() -> _SentinelStack:
+        stack = _bring_up_sentinel_stack()
+        made.append(stack)
+        return stack
+
+    yield factory
+    for stack in made:
+        stack.teardown()
+
+
+def _sentinel_client(port: int, password: str):
+    """Host-side data client (raw redis-py) against a stack node."""
+    import redis
+
+    return redis.Redis(host="127.0.0.1", port=port, password=password,
+                       socket_timeout=5, decode_responses=True)
+
+
+def _sentinel_manager(stack: _SentinelStack, *, events: list | None = None,
+                      sentinels: tuple[tp.Endpoint, ...] | None = None,
+                      sentinel_password: str | None = None,
+                      password: str | None = None,
+                      socket_timeout: float | None = 5.0) -> tp.TopologyConnectionManager:
+    """Product manager aimed at the stack (real redis-py Sentinel under the hood)."""
+    config = tp.ConnectionConfig(
+        name="t-sent-live",
+        topology=tp.TopologyKind.SENTINEL,
+        host="127.0.0.1",
+        port=stack.ports[0],
+        password=stack.redis_password if password is None else password,
+        socket_timeout=socket_timeout,
+        socket_connect_timeout=socket_timeout,
+        sentinel=tp.SentinelOptions(
+            sentinels=sentinels if sentinels is not None
+            else tuple(tp.Endpoint("127.0.0.1", p) for p in stack.sent_ports),
+            service_name="mymaster",
+            socket_timeout=socket_timeout,
+            sentinel_password=stack.sentinel_password if sentinel_password is None else sentinel_password,
+        ),
+    )
+    return tp.TopologyConnectionManager(config, on_event=events.append if events is not None else None)
+
+
+class TestLiveDockerSentinel:
+    """Plan scenarios #6/#7/#8 against a live authenticated Sentinel stack."""
+
+    # -- master discovery ------------------------------------------------------
+
+    def test_sentinel_master_discovery_rotates_and_auths(self, docker_sentinel):
+        stack = docker_sentinel
+        manager = _sentinel_manager(stack)
+        resolved = manager.resolve_master()
+        assert (resolved.host, resolved.port) == ("127.0.0.1", stack.ports[0])
+        assert manager.current_master == resolved
+
+        # rotation: dead endpoints in front must be skipped, not fatal
+        dead_sockets = [socket.socket() for _ in range(2)]
+        dead_ports = []
+        for s in dead_sockets:
+            s.bind(("127.0.0.1", 0))
+            dead_ports.append(s.getsockname()[1])
+            s.close()
+        rotated = _sentinel_manager(stack, sentinels=tuple(
+            [tp.Endpoint("127.0.0.1", p) for p in dead_ports]
+            + [tp.Endpoint("127.0.0.1", p) for p in stack.sent_ports]))
+        assert rotated.resolve_master().port == stack.ports[0]
+
+        # the quorum sees the master it reports and both replicas
+        assert stack.replica_ports() == set(stack.ports[1:])
+
+        # and a client built through the manager actually reaches the master
+        client = manager.build_client()
+        assert client.ping() is True
+        probe = f"t-sent-{uuid.uuid4().hex[:8]}"
+        client.set(probe, "discovered")
+        assert client.get(probe) == "discovered"
+        manager.close()
+
+    # -- replica selection -----------------------------------------------------
+
+    def test_replicas_registered_and_data_replicates(self, docker_sentinel):
+        stack = docker_sentinel
+        stack.wait_replicas_caught_up()
+        manager = _sentinel_manager(stack)
+        probe = f"t-sent-{uuid.uuid4().hex[:8]}"
+
+        written = manager.execute_with_failover(lambda c: c.set(probe, "replicated"))
+        assert written is True
+
+        # the product writes via the master only; Sentinel routes readers to
+        # replicas, so verify both replicas accept authenticated reads and
+        # converge on the value (Sentinel-side replica selection inputs).
+        for port in stack.ports[1:]:
+            replica = _sentinel_client(port, stack.redis_password)
+
+            def serving(p=port, r=replica):
+                try:
+                    return r.get(probe) == "replicated"
+                except Exception:
+                    return False
+
+            _wait_dc(serving, what=f"replica {port} to serve the replicated value", timeout=30)
+
+        # a replica really is read-only (the master/replica roles are live truth)
+        with pytest.raises(Exception) as excinfo:
+            _sentinel_client(stack.ports[1], stack.redis_password).set(probe, "nope")
+        assert "READONLY" in str(excinfo.value) or "replica" in str(excinfo.value).lower()
+        manager.close()
+
+    # -- auth --------------------------------------------------------------------
+
+    def test_sentinel_wrong_passwords_surfaced(self, docker_sentinel):
+        import redis as redis_lib
+
+        stack = docker_sentinel
+
+        # wrong Sentinel password: no Sentinel can answer -> MasterResolutionError
+        bad_sent = _sentinel_manager(stack, sentinel_password="***" + uuid.uuid4().hex)
+        with pytest.raises(tp.MasterResolutionError, match="no Sentinel answered"):
+            bad_sent.resolve_master()
+
+        # right Sentinel, wrong data-node password: surfaces as an auth error
+        bad_data = _sentinel_manager(stack, password="***" + uuid.uuid4().hex)
+        with pytest.raises(redis_lib.exceptions.AuthenticationError):
+            bad_data.execute_with_failover(lambda c: c.ping(), retries=0)
+
+        # anonymous access is refused by the auth wall itself (NOAUTH on both
+        # planes), proving the stack enforces auth end to end
+        anon_master = stack.cli(stack.ports[0], "PING", kind="none", check=False)
+        assert "NOAUTH" in anon_master
+        anon_sent = stack.cli(stack.sent_ports[0], "PING", kind="none", check=False)
+        assert "NOAUTH" in anon_sent
+
+    # -- timeouts / error surfacing -------------------------------------------------
+
+    def test_unreachable_and_silent_sentinels_time_out(self):
+        """Dead + black-holed Sentinels fail fast with MasterResolutionError.
+
+        No live stack needed: one endpoint accepts-but-never-replies (connect
+        succeeds, reads hit socket_timeout), the other refuses outright. Covers
+        the timeout wiring and aggregated error surfacing on the Sentinel path.
+        """
+        silent = socket.socket()
+        silent.bind(("127.0.0.1", 0))
+        silent.listen(8)
+        silent_port = silent.getsockname()[1]
+
+        dead = socket.socket()
+        dead.bind(("127.0.0.1", 0))
+        dead_port = dead.getsockname()[1]
+        dead.close()  # nothing listening -> connection refused
+
+        config = tp.ConnectionConfig(
+            name="t-sent-timeout",
+            topology=tp.TopologyKind.SENTINEL,
+            host="127.0.0.1",
+            port=6379,
+            sentinel=tp.SentinelOptions(
+                sentinels=(tp.Endpoint("127.0.0.1", dead_port), tp.Endpoint("127.0.0.1", silent_port)),
+                service_name="mymaster",
+                socket_timeout=0.4,
+            ),
+        )
+        manager = tp.TopologyConnectionManager(config)
+        started = time.monotonic()
+        try:
+            with pytest.raises(tp.MasterResolutionError, match="no Sentinel answered") as excinfo:
+                manager.resolve_master()
+        finally:
+            silent.close()
+        elapsed = time.monotonic() - started
+        assert elapsed < 20, f"Sentinel probing ignored socket_timeout (took {elapsed:.1f}s)"
+        text = str(excinfo.value)
+        assert str(dead_port) in text and str(silent_port) in text
+
+    # -- failover ------------------------------------------------------------
+
+    def test_auto_failover_promotes_replica(self, fresh_sentinel_stack):
+        stack = fresh_sentinel_stack()
+        events: list[tp.FailoverEvent] = []
+        manager = _sentinel_manager(stack, events=events)
+        old_master_port = stack.ports[0]
+
+        probe = f"t-sent-{uuid.uuid4().hex[:8]}"
+        stack.wait_replicas_caught_up()
+        assert manager.execute_with_failover(lambda c: c.set(probe, "survivor")) is True
+        # make sure the value reached every replica *before* chaos (no data race)
+        for port in stack.ports[1:]:
+            _wait_dc(lambda p=port: _sentinel_client(p, stack.redis_password).get(probe) == "survivor",
+                     what=f"replica {port} to acknowledge the probe value", timeout=30)
+
+        # SIGKILL the master container; the shared 'net' namespace survives
+        manager.resolve_master()  # pins current_master == old
+        assert manager.current_master.port == old_master_port
+        stack.kill("master")
+
+        def elected(candidate: list[tuple[str, int]]) -> bool:
+            for i in range(3):
+                reported = stack.reported_master(i)
+                if reported is not None and reported[1] != old_master_port and reported[1] in stack.ports:
+                    candidate[:] = [reported]
+                    return True
+            return False
+
+        holder: list[tuple[str, int]] = []
+        _wait_dc(lambda: elected(holder), what="Sentinel quorum to promote a replica", timeout=90)
+        new_host, new_master_port = holder[0]
+        assert new_master_port in stack.ports[1:]
+
+        # the promoted node accepts writes carrying the replicated value
+        promoted = _sentinel_client(new_master_port, stack.redis_password)
+
+        def writable() -> bool:
+            try:
+                return promoted.get(probe) == "survivor" and promoted.set(probe + "-2", "post") is True
+            except Exception:
+                return False
+
+        _wait_dc(writable, what=f"promoted master {new_master_port} to accept writes", timeout=30)
+
+        # let the quorum fully agree on the promotion (all three Sentinels
+        # report it) so handle_failure tests recovery, not gossip lag
+        def all_agree() -> bool:
+            return all(stack.reported_master(i) == (new_host, new_master_port) for i in range(3))
+
+        _wait_dc(all_agree, what="all three Sentinels to agree on the promoted master", timeout=60)
+
+        # the manager's own failover machinery reacts to a stale connection:
+        # handle_failure re-resolves through the quorum, reports the move and
+        # rebuilds the client (FailoverEvent with previous == old master).
+        # Mid-settle, one discovery sweep can transiently fail every Sentinel;
+        # keep calling exactly as execute_with_failover would on later errors.
+        deadline = time.monotonic() + 20
+        recovered = manager.handle_failure(ConnectionError("simulated stale connection"))
+        while not recovered and time.monotonic() < deadline:
+            time.sleep(0.5)
+            recovered = manager.handle_failure(ConnectionError("simulated stale connection"))
+        assert recovered is True, (
+            "handle_failure could not recover; quorum reports: "
+            + "; ".join(f"s{i + 1}={stack.reported_master(i)}" for i in range(3))
+        )
+        assert manager.current_master.port == new_master_port
+        moves = [e for e in events if e.previous is not None]
+        assert moves and moves[-1].previous.port == old_master_port
+        assert moves[-1].current == tp.Endpoint(new_host, new_master_port)
+
+        # connection re-establishment: the SAME manager now reads through the
+        # new master via the retry wrapper
+        got = manager.execute_with_failover(lambda c: c.get(probe))
+        assert got == "survivor"
+
+        # restart the killed master: Sentinel demotes it and re-attaches it as
+        # a replica of the promoted node (topology fully healed)
+        stack.start("master")
+
+        def rejoined() -> bool:
+            try:
+                ports_seen = stack.replica_ports(1)
+                if old_master_port not in ports_seen:
+                    return False
+                info = stack.cli(old_master_port, "INFO", "replication", check=False)
+                return "role:slave" in info and f"master_host:127.0.0.1" in info \
+                    and f"master_link_status:up" in info
+            except Exception:
+                return False
+
+        _wait_dc(rejoined, what="old master to rejoin as a replica of the new master", timeout=90)
+        manager.close()
+
+    # -- shutdown ---------------------------------------------------------------
+
+    def test_graceful_sentinel_shutdown(self, fresh_sentinel_stack):
+        import redis as redis_lib
+
+        stack = fresh_sentinel_stack()
+        manager = _sentinel_manager(stack)
+        client = manager.client()
+        assert client.set(f"t-sent-shut-{uuid.uuid4().hex[:6]}", "bye") is True
+
+        # SIGTERM every service (Sentinels and replicas first, namespace
+        # owner trio last); the five Redis processes must exit 0.
+        stop_order = ["sentinel3", "sentinel2", "sentinel1", "replica-b", "replica-a", "master"]
+        for service in stop_order:
+            _docker("stop", "-t", "15", stack.container_id(service), timeout=90)
+
+        for service in _SENTINEL_REDIS_SERVICES:
+            state = _docker("inspect", "-f", "{{.State.Status}} {{.State.ExitCode}}",
+                            stack.container_id(service)).stdout.strip()
+            status, _, code = state.partition(" ")
+            assert status == "exited" and code == "0", f"{service} exited uncleanly: {state!r}"
+
+        # cached clients are dead; close() must be quiet and idempotent
         manager.close()
         manager.close()
         with pytest.raises(redis_lib.exceptions.ConnectionError):
