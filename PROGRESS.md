@@ -2293,3 +2293,27 @@ UI refresh behavior are now covered end-to-end at the module level.
   `.github/workflows/ci.yaml` (cicd-owned): install `redis-sentinel`,
   run under xvfb. Reported with full log excerpt via kanban_comment on
   `t_30c0c24a` @cicd; no test was renamed, moved or deselected here.
+
+## 2026-12-05 · M5 visualisation chapter — docs build verified from ROOT (documentation)
+
+**Task:** `Verify docs build includes visualisation chapter` (`t_90da2aa1`)
+
+- ✅ Docs build from ROOT: `uv run --with mkdocs mkdocs build` → exit **0**,
+  zero errors, "Documentation built in 0.1 seconds". (mkdocs 1.6.1.)
+- ✅ M5 chapter present and verified in the built output: **Data
+  Visualisation** (`docs/user_guide.md`, `### Data Visualisation`) builds to
+  `site/user_guide/index.html` with anchor `id="data-visualisation"`; all
+  three screenshots copied to `site/assets/visualisation/`
+  (dashboard / memory-usage / key-distribution) and referenced with
+  relative links (zero broken-link warnings from the build).
+- ➕ Added `docs/index.md` landing page: until now the built site had **no
+  root index page** (no `index.md` existed), so with nav unusable (see ⚠️)
+  nothing linked to any chapter. The index links all three guides plus a
+  direct link to `user_guide/#data-visualisation` → the visualisation
+  chapter is now reachable from the built site's index. Internal links in
+  `index.md` validated by the build (no warnings).
+- ⚠️ Pre-existing root `mkdocs.yml` nav defect persists (entries carry a
+  wrong `docs/` prefix while nav paths are already relative to the default
+  `docs_dir: docs`): 3 "reference … not found" warnings, theme nav renders
+  empty. `mkdocs.yml` is outside this profile's ownership (MANIFEST §4) —
+  flagged again via kanban_comment @testing on `t_90da2aa1`; not edited here.
