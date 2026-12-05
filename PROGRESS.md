@@ -2475,3 +2475,51 @@ attach hooks.
 Downstream: the app shell can now place `CommandConsoleWidget` and wire
 `CommandRunner` + `JsonFileHistoryStore` (t_852ca43f) through its `attach_*`
 hooks; key-browser command shortcuts share the same result rendering.
+
+## 2026-12-05 — M4 · Console integration: backend ⇄ widget wiring (core-development)
+
+**Task:** `Integrate command runner backend and console UI` (`t_b5449574`)
+
+- ➕ `src/command_runner/integration.py` — the seam between the M4 backend
+  (t_852ca43f) and the console widget (t_60dd634f), one call for the app
+  shell: `build_command_console(get_client, ...)` builds the
+  `JsonFileHistoryStore` **first** (so last session's commands are
+  recallable before the first submit), shares that single store between
+  `CommandRunner` (append owner — exactly-once per attempted command) and
+  `ConsoleSession`/`CommandConsoleWidget` (recall reader), and attaches the
+  completion provider. Returns a `ConsoleSetup` (`console` conforms to
+  `CommandRunnerUI`, plus `runner`/`history_store`/`tag_styles` handles);
+  passing a Tk `parent` yields the full widget, omitting it the headless
+  session — identical behaviour, no `mainloop()` anywhere.
+- 🛡 Graceful degradation across every seam: disconnected Redis and invalid
+  command lines render failure results (backend contract) without raising;
+  an unwritable/unopenable history path still yields a working console with
+  recall degraded to no-op; `ConsoleSetup.close()` flushes pending writes at
+  shutdown and *returns* persistence errors instead of throwing them into
+  teardown; `resolve_tag_styles()` maps a named Pygments style onto the
+  console's tag palette (foreground-only override) and falls back to the
+  built-in light/dark defaults when the style name is unknown or Pygments
+  introspection fails.
+- 🔗 `src/command_runner/__init__.py` re-exports
+  `build_command_console`/`ConsoleSetup`/`resolve_tag_styles`.
+- ➕ `src/tests/test_console_integration.py` — 38 tests: end-to-end typed
+  command → formatted tagged chunks (echo/reply/array/error/footer) +
+  quoted-arg parsing + exactly-once history; reconnect-without-rewiring;
+  invalid/blank/server-`-ERR` paths incl. history invariants; startup
+  restore (pre-existing file, round trip across console instances, corrupt
+  file starts empty, `history_limit` honoured from disk); persistence
+  failures (read-only dir, exploding/foreign stores, close never raises);
+  style resolution fallbacks; wired Tk widget variant (rendered pane +
+  recall, skipped without a display).
+- 🔧 `style(tests)` follow-up: cleared six pre-existing ruff E7/F findings
+  (`test_console_widget.py`, `test_topology*.py`) that had silently red'd
+  the CI lint hard gate; behaviour-neutral.
+- ✅ Verified from ROOT: `uv run python -m pytest src/tests -q` →
+  **643 passed**, exit 0 (was 605; +38 new); headless import of
+  `src.command_runner` resolves all new exports and the no-backend submit
+  contract passes without Tk.
+
+Downstream: the app shell places the console with one call —
+`setup = build_command_console(get_client, parent=frame)` — and flushes with
+`setup.close()` on exit; M9 theme switching overrides palettes via
+`resolve_tag_styles(style_name, dark=...)`.
