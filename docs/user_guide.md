@@ -24,7 +24,7 @@ With Redis Explorer you can:
 - Inspect and edit values for common Redis types in the value inspector.
 - Run Redis commands interactively with auto-completion, history, and
   syntax highlighting.
-- Visualise memory usage, key distribution, and TTL patterns as charts.
+- Visualise memory usage and key distribution as charts.
 - Monitor Pub/Sub traffic and the slow log in real time.
 - Export keys to JSON snapshots and import them back into any instance.
 - Switch between light and dark themes.
@@ -141,8 +141,119 @@ Selecting a key in the Key Browser opens its value in the inspector:
 
 ### Data Visualisation
 
-- Memory usage chart, key distribution histogram, and TTL heatmap.
-- Powered by Matplotlib; charts refresh in real time.
+The visualisation dashboard plots your Redis workload with two
+Matplotlib charts — a **memory-usage** area chart and a
+**key-distribution** bar chart — refreshed in place from a single
+toolbar action or an auto-refresh tick. Open it to get a quick visual
+read of how much memory an instance is consuming over time and how
+its keys are spread across data types.
+
+{{visualisation_chart_1}} — *The visualisation dashboard: memory-usage
+area chart above, key-distribution bar chart below.*
+
+For live Pub/Sub traffic and the slow log, use the separate server
+dashboard described in Real-time Monitoring; the two windows serve
+different purposes and can be open side by side.
+
+#### Opening the Dashboard
+
+Before you start, make sure that:
+
+- You are running from a source checkout with dependencies installed
+  (`uv sync` in the repository root).
+- Your interpreter provides Tkinter (on Debian/Ubuntu, install the
+  `python3-tk` package) and Matplotlib.
+
+Run the dashboard from a source checkout, in the repository root:
+
+```bash
+uv run python -m src.ui.chart_dashboard
+```
+
+The window — titled **Redis Explorer — Visualisation Dashboard** — is
+arranged as follows:
+
+- A toolbar with a **Refresh** button and an **Auto-refresh**
+  checkbox. Auto-refresh is off by default; enabling it refreshes both
+  charts about every two seconds.
+- Two resizable panes stacked in a draggable split: **Memory Usage**
+  on top, **Key Distribution** below. Drag the sash to resize them.
+- A status bar at the bottom reporting how many refreshes have run,
+  the time of the last refresh (for example
+  `3 refresh(es) - last refresh 14:02:11`), and the most recent
+  error, if any.
+
+Both charts render immediately at launch with pre-filled history, so
+there is no empty-window phase while you wait for data.
+
+#### Chart Types
+
+{{visualisation_chart_2}} — *Memory usage area chart with `used` and
+`peak` series.*
+
+**Memory Usage** — a line chart with the area under each line lightly
+filled. It plots memory samples over time: the x-axis is the sample
+number (`Time (sample)`) and the y-axis is memory in megabytes
+(`Memory (MB)`). Two series appear in the legend:
+
+- `used` — the measured usage at each sample point, drawn with small
+  markers.
+- `peak` — the highest value inside the visible window, drawn as a
+  flat reference line so you can compare current usage against the
+  window maximum at a glance.
+
+The chart keeps a rolling window of the 40 most recent samples; older
+points slide off the left edge as new ones arrive (a little over a
+minute of history at the default auto-refresh rate).
+
+{{visualisation_chart_3}} — *Key distribution bar chart, one bar per
+Redis type.*
+
+**Key Distribution** — a vertical bar chart of key counts per bucket.
+The default view groups keys by Redis type (`string`, `hash`, `list`,
+`zset`, `set`), one bar per type: the x-axis is the bucket
+(`Bucket`) and the y-axis is the number of keys (`Count`). All bars
+update together on every refresh, so relative heights always reflect
+the same point in time.
+
+#### Interpreting the Charts
+
+- **Memory Usage:** a flat `used` line means steady-state memory; a
+  line that climbs across the window suggests keys are being added or
+  values growing faster than they expire. The gap between `used` and
+  `peak` shows how close current usage is to the recent maximum — a
+  `used` line pinned near `peak` means the instance is at its recent
+  high-water mark for the visible window.
+- **Key Distribution:** compare bar heights to see which data types
+  dominate the keyspace; a type that towers over the others is where
+  capacity and cleanup efforts pay off. Watch how bars move after you
+  run an operation to see its effect on the key mix.
+
+**Note:** the default data source is a simulator. Out of the box,
+both charts plot a built-in sample feed — a simulated stream of memory
+usage and per-type key counts — so the dashboard shows meaningful
+shapes from the first second. Live polling of a real Redis instance
+(`INFO memory` / `DBSIZE`) is not yet wired into the dashboard; until
+it is, treat on-screen values as illustrative rather than as
+measurements of your instance. See Known Limitations.
+
+#### Troubleshooting
+
+- **The window does not open.** Both Tkinter and Matplotlib must be
+  installed; if either is missing the command exits with an import or
+  `tkinter is unavailable` error. Install `python3-tk` (Debian/Ubuntu)
+  and add Matplotlib with `uv sync`, then run again.
+- **The status bar shows `sampler: …` or `chart: …`.** The data source
+  or a chart update failed; the dashboard deliberately keeps the
+  previous plot on screen and records the error text in the status bar
+  instead of crashing. The next successful refresh overwrites it.
+- **The charts stop changing.** Click **Refresh** manually; if the
+  status bar's refresh count increases but the plots stay identical,
+  the data source is returning the same window (or has failed — check
+  for an error message in the status bar).
+- **A pane is too small to read.** Drag the horizontal sash between
+  the two charts, or maximise the window; each chart rescales its
+  axes to the visible window on the next redraw.
 
 ### Topology Support
 
@@ -520,7 +631,13 @@ partial import. Existing keys with the same names are overwritten.
 - Redis Explorer is a desktop application only; there is no web-based or
   mobile interface.
 - Visualisation is limited to the built-in charts; advanced analytics
-  and database migration tools are out of scope.
+  and database migration tools are out of scope. TTL analysis charts
+  (MANIFEST §1) are not implemented yet — the dashboard offers the
+  memory-usage and key-distribution charts only.
+- The visualisation dashboard opens as its own window (via
+  `python -m src.ui.chart_dashboard`), is not yet integrated into the
+  main application menu, and plots a built-in simulated sample feed;
+  live Redis polling for the charts is not yet wired in.
 - Export/import handles string values only; keys holding other Redis
   types (lists, sets, sorted sets, hashes, streams) cannot be included
   in a snapshot yet.
