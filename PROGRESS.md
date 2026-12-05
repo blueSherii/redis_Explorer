@@ -2121,3 +2121,33 @@ the topology chapter present. No follow-ups for @testing.
   preserved, factory + flat-sequence form, empty-data render + PNG save,
   `TypeError` on bad input) exit 0; `uv run python -m pytest src/tests
   -q` → **456 passed**, exit 0. Nothing renamed, moved or deselected.
+
+## 2026-12-05 — M5 · Charts embedded in the Tkinter UI (core-engine)
+
+**Task:** `Embed memory and key charts in Tkinter UI` (t_aec601e1)
+
+- ✅ Added `src/ui/chart_dashboard.py`: `ChartDashboard` Tk view embedding
+  `MemoryChart` and `KeyDistChart` (their persistent `Figure`s via
+  `FigureCanvasTkAgg` — the documented integration path) side by side in a
+  paned dashboard window, plus headless `ChartDashboardController` and
+  `SampleFeed` (bounded deterministic random-walk; injectable `sample_fn`
+  is the live-data seam for `INFO memory` / `DBSIZE` producers).
+- ✅ Refresh action wired both ways: a *Refresh* button and an optional
+  auto-refresh `after()` tick drive `controller.refresh()`, which calls each
+  chart's `update()` in place; the view adds coalesced `draw_idle()` calls
+  only — no Figure recreation, no I/O on the Tk thread (measured ~51 ms per
+  refresh incl. forced repaint; event loop kept pumping between ticks).
+- ✅ Headless-safe: guarded `tkinter`/TkAgg import (same pattern as
+  `src/visualization/dashboard.py`); controller + tests need no display; no
+  chart module duplicated — both consumed strictly through their public
+  APIs from `src/visualization/` (no edits needed there).
+- ✅ Tests: `src/tests/test_chart_dashboard.py` — 17 tests (controller
+  lifecycle, Figure/canvas identity across refresh incl. label-set change,
+  sampler/chart failure capture, Tk view embedding, refresh-button path,
+  auto-refresh scheduling/cancel, teardown). Exported from `src/ui`.
+- ✅ Verified from ROOT: live smoke (window launched, both charts render at
+  startup with sample data, 5 click-refreshes updated both charts,
+  auto-refresh ~4–5 ticks/2 s while UI pumped 43x); `uv run python -m
+  pytest src/tests -q` → **473 passed**, exit 0. Ruff (E4,E7,E9,F) clean on
+  all touched files (5 pre-existing F541s in `src/tests/test_topology.py`
+  predate and are untouched). Nothing renamed, moved or deselected.
