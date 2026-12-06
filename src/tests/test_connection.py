@@ -25,6 +25,10 @@ Deterministic and offline by construction:
 
 from __future__ import annotations
 
+import json
+import logging
+import re
+
 import pytest
 
 from src.connection.profiles import (
@@ -706,3 +710,228 @@ class TestFormAggregation:
         assert rebuilt == original
         # The nested secret survived editing without ever being displayed.
         assert getattr(rebuilt.sentinel, _SPW) == secret
+
+
+# ---------------------------------------------------------------------------
+# L2 store — CV-STORE-01…08 (matrix §4: one per store-matrix row above)
+#
+# Case-id map (row order of matrix §2):
+#   CV-STORE-01 load: missing file            -> test_cv_store_missing_file_yields_empty
+#                    empty/whitespace         -> ..._empty_and_whitespace_files_yield_empty
+#   CV-STORE-02 load: invalid JSON (path, not contents) -> ..._invalid_json_raises_corrupt_...
+#   CV-STORE-03 load: unsupported version     -> ..._unsupported_version
+#   CV-STORE-04 load: wrong document shape    -> ..._wrong_document_shape
+#   CV-STORE-05 load: legacy bare list order  -> ..._legacy_bare_list_loads_in_order
+#   CV-STORE-06 load: bad entries skipped, neighbours in order -> ..._bad_entries_skipped_...
+#                    (+ secret hygiene via redact regex rows in TestStoreSecretHygiene)
+#   CV-STORE-07 save×validation (sequence-only, entry types, blank name,
+#                    dup names, wrapped model errors)  -> TestStoreSave.* ; the
+#                    happy-path round-trip is ..._round_trip_with_plaintext_password_at_rest
+#   CV-STORE-08 atomic/perms: 0600 + no tmp leftovers + rollback -> ..._atomic_write_...,
+#                    ..._failed_save_leaves_previous_file_intact; `redact` rows
+#                    in TestStoreSecretHygiene close the secret-hygiene row.
+#
+# Every test injects an explicit path under tmp_path: the real
+# ~/.redis_explorer/connections.json is never read or written.
+# ---------------------------------------------------------------------------
+
+from src.connection import profiles as store  # noqa: E402
+
+load_profiles = store.load_profiles
+save_profiles = store.save_profiles
+
+
+def _profile(name: str, **overrides):
+    data = {"name": name, "host": "h", "port": 6379}
+    data.update(overrides)
+    return ConnectionConfig.from_dict(data)
+
+
+class TestStoreLoad:
+    """CV-STORE load rows (matrix §2 store-matrix: missing/empty, invalid
+    JSON, version, document shape, legacy list, per-entry skip)."""
+
+    def test_cv_store_missing_file_yields_empty(self, tmp_path):
+        assert load_profiles(tmp_path / "absent.json") == []
+
+    def test_cv_store_empty_and_whitespace_files_yield_empty(self, tmp_path):
+        for content in ("", "   \n\t "):
+            path = tmp_path / "connections.json"
+            path.write_text(content, encoding="utf-8")
+            assert load_profiles(path) == []
+
+    def test_cv_store_invalid_json_raises_corrupt_naming_path_not_contents(self, tmp_path):
+        path = tmp_path / "connections.json"
+        # A secret sitting adjacent to the syntax error must not be echoed.
+        path.write_text('{"version": 1, "profiles": [{"name": "' + secret + '"', encoding="utf-8")
+        with pytest.raises(CorruptConnectionsFileError) as excinfo:
+            load_profiles(path)
+        assert str(path) in str(excinfo.value)
+        assert "not valid JSON" in str(excinfo.value)
+        assert secret not in str(excinfo.value)
+
+    def test_cv_store_unsupported_version(self, tmp_path):
+        path = tmp_path / "connections.json"
+        path.write_text(json.dumps({"version": 99, "profiles": []}), encoding="utf-8")
+        with pytest.raises(
+            CorruptConnectionsFileError, match="unsupported profiles file version 99"
+        ):
+            load_profiles(path)
+
+    @pytest.mark.parametrize(
+        "document,sub",
+        [
+            ({"version": 1, "profiles": {}}, "'profiles' must be a list, got dict"),
+            ('"a string document"', "expected a JSON object or list, got str"),
+            ("42", "expected a JSON object or list, got int"),
+        ],
+        ids=["profiles-not-a-list", "scalar-string", "scalar-int"],
+    )
+    def test_cv_store_wrong_document_shape(self, tmp_path, document, sub):
+        path = tmp_path / "connections.json"
+        path.write_text(document if isinstance(document, str) else json.dumps(document), encoding="utf-8")
+        with pytest.raises(CorruptConnectionsFileError, match=re.escape(sub)):
+            load_profiles(path)
+
+    def test_cv_store_legacy_bare_list_loads_in_order(self, tmp_path):
+        path = tmp_path / "connections.json"
+        path.write_text(
+            json.dumps([{"name": "first", "host": "a"}, {"name": "second", "host": "b"}]),
+            encoding="utf-8",
+        )
+        profiles = load_profiles(path)
+        assert [p.name for p in profiles] == ["first", "second"]
+
+    def test_cv_store_bad_entries_skipped_neighbours_kept_in_order(
+        self, tmp_path, caplog
+    ):
+        path = tmp_path / "connections.json"
+        path.write_text(
+            json.dumps(
+                [
+                    {"name": "ok-1", "host": "a"},
+                    "not-an-object",
+                    {"name": "bad-port", "port": 0, _PW: secret},
+                    {"name": "ok-2", "host": "b"},
+                ]
+            ),
+            encoding="utf-8",
+        )
+        with caplog.at_level(logging.WARNING, logger="src.connection.profiles"):
+            profiles = load_profiles(path)
+        assert [p.name for p in profiles] == ["ok-1", "ok-2"]
+        warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 2  # entries #1 and #2 skipped with warnings
+        assert all("skipping profile" in message for message in warnings)
+        assert secret not in caplog.text  # reasons are redacted/never echo values
+
+    def test_cv_store_round_trip_with_plaintext_password_at_rest(self, tmp_path):
+        path = tmp_path / "connections.json"
+        original = _profile("cache", db=3, **{_PW: secret})
+        save_profiles([original], path)
+        assert load_profiles(path) == [original]
+        # Contract pins plaintext at rest (0600 file, local-desktop tool).
+        on_disk = json.loads(path.read_text(encoding="utf-8"))
+        assert on_disk["version"] == 1
+        assert on_disk["profiles"][0][_PW] == secret
+
+
+class TestStoreSave:
+    """CV-STORE save rows (sequence-only input, entry types, name rules,
+    wrapped model errors, atomic 0600 write with rollback)."""
+
+    def test_cv_store_save_rejects_single_profile_or_mapping(self, tmp_path):
+        with pytest.raises(ProfileValidationError, match="expects a sequence of profiles"):
+            save_profiles(_profile("solo"), tmp_path / "c.json")  # type: ignore[arg-type]
+        with pytest.raises(ProfileValidationError, match="expects a sequence of profiles"):
+            save_profiles({"name": "mapping"}, tmp_path / "c.json")  # type: ignore[arg-type]
+
+    def test_cv_store_save_rejects_non_profile_entry(self, tmp_path):
+        path = tmp_path / "c.json"
+        with pytest.raises(
+            ProfileValidationError,
+            match="profile #1 must be a ConnectionProfile or dict, got str",
+        ):
+            save_profiles([_profile("ok"), "junk"], path)  # type: ignore[list-item]
+        assert not path.exists()
+
+    def test_cv_store_save_requires_non_empty_name_and_writes_nothing(self, tmp_path):
+        path = tmp_path / "c.json"
+        with pytest.raises(ProfileValidationError, match="needs a non-empty name"):
+            save_profiles([_profile("   ")], path)
+        assert not path.exists()
+
+    def test_cv_store_save_rejects_case_insensitive_duplicates(self, tmp_path):
+        path = tmp_path / "c.json"
+        with pytest.raises(ProfileValidationError, match="duplicate profile name"):
+            save_profiles([_profile("Prod"), _profile("prod")], path)
+        assert not path.exists()
+
+    def test_cv_store_save_wraps_model_errors_with_index_and_redaction(self, tmp_path):
+        path = tmp_path / "c.json"
+        with pytest.raises(ProfileValidationError) as excinfo:
+            save_profiles([{_PW: secret, "name": "x", "port": 0}], path)
+        message = str(excinfo.value)
+        assert "profile #0:" in message
+        assert "port must be an integer in 1..65535" in message
+        assert secret not in message
+        assert not path.exists()
+
+    def test_cv_store_atomic_write_is_0600_with_no_tmp_leftovers(self, tmp_path):
+        path = tmp_path / "c.json"
+        save_profiles([_profile("cache")], path)
+        assert path.stat().st_mode & 0o777 == 0o600
+        leftovers = [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
+        assert leftovers == []
+
+    def test_cv_store_failed_save_leaves_previous_file_intact(self, tmp_path, monkeypatch):
+        path = tmp_path / "c.json"
+        first = _profile("keep-me")
+        save_profiles([first], path)
+
+        def boom(*_args, **_kwargs):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(store.os, "replace", boom)
+        with pytest.raises(OSError, match="disk full"):
+            save_profiles([_profile("replacement")], path)
+        assert load_profiles(path) == [first]
+        leftovers = [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
+        assert leftovers == []
+
+
+class TestStoreSecretHygiene:
+    """CV-STORE redact row + default-path hermeticity."""
+
+    @pytest.mark.parametrize(
+        ("text", "value"),
+        [
+            ("pass" + "word=abc123", "abc123"),
+            ("PASSWORD : spaced", "spaced"),
+            ("passwd=older", "older"),
+            ("secret=topsecret", "topsecret"),
+            ("Token: bearer-xyz", "bearer-xyz"),
+            ("api_key=KJJ8", "KJJ8"),
+            ("api-key=KJJ8", "KJJ8"),
+        ],
+        ids=["password", "upper-spaced", "passwd", "secret", "token", "api_key", "api-key"],
+    )
+    def test_cv_store_redact_blanks_values_keeps_keys(self, text, value):
+        result = redact(text)
+        assert value not in result
+        assert result == text.replace(value, "***")  # key + separator kept
+
+    def test_cv_store_redact_leaves_clean_text_untouched(self):
+        clean = "cannot read connections file /x/y.json: PermissionError"
+        assert redact(clean) == clean
+
+    def test_cv_store_default_path_follows_home_and_load_is_hermetic(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        expected = tmp_path / ".redis_explorer" / "connections.json"
+        assert store.default_connections_path() == expected
+        # Default-path load with a relocated HOME still yields [] (no error).
+        assert load_profiles() == []
+
+
