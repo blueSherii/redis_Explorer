@@ -2916,3 +2916,13 @@ Delivered:
 - 📝 Outline built from MANIFEST §1–§4 (goal/scope, architecture ownership of `src/key_browser/`, file-based contracts, docs ownership) and verified against the shipped implementation (`browser.py`, `ui/session.py`) — covers purpose, opening, tree browsing, substring/glob search, key details, deletion, usage examples, and `docs/assets/` screenshot placement.
 - ℹ️ Card body honoured: `docs/user_guide.md` not edited. The chapter drafted from this outline already ships there and was corrected to the shipped contract during the M3 gate (`9f26fb4`, gate closed `t_e0f18c69`); this file is its standing outline for future redrafts.
 - ✅ Verification from ROOT after landing: `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings (sole pre-existing INFO: root nav omits `index.md`, outside docs ownership). No docs files touched by this card; prior link check (0 broken) stands.
+
+## 2026-12-06 — t_4c24843e · Key Browser usage examples drafted in user guide (documentation)
+
+**Card:** `t_4c24843e` — Draft Key Browser usage examples
+**Status:** ✅ Done — chapter expanded per approved outline (`KEY_BROWSER_OUTLINE.md`, t_bd60f322); landed as `ae01d99`.
+
+- 📝 `docs/user_guide.md` Key Browser chapter: new **Opening the Key Browser** (embeddable-component status, once-opened layout), **Viewing key details** (single-select model, read-only `Type / TTL` column, Value Inspector labelled planned), and **Common usage examples** — three imperative walkthroughs (namespaced tree browsing with collapse persistence, substring-then-glob search, locate-and-delete with confirmation) built only on shipped behaviour; every status-bar/dialog string verified against `src/key_browser/ui/{session,tree_view}.py` (`N keys`, `N keys match '…' (mode)`, `Permanently delete key '…' from Redis?`, `Deleted '…' · N keys`, `'…' did not exist`, `Select a key to delete first.`, `Refresh failed: …`). No features invented outside MANIFEST §1–§4.
+- 🖼️ Three clearly labeled *SCREENSHOT PLACEHOLDER* PNGs added at `docs/assets/key-browser/{tree,search,delete-confirm}.png` (outline §8 placement) so `mkdocs --strict` stays green until real captures land; each names its subject and target path.
+- ✅ Verification from ROOT after landing: `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings ("Documentation built in 0.14 seconds"; sole pre-existing INFO: root nav omits `index.md`, outside docs ownership). Internal links/assets: 16 checked across 4 pages, 0 broken.
+- ℹ️ Pre-existing uncommitted edit by @core-development (`src/command_runner/integration.py`) left untouched, as in prior cards. Attempt 1's attached draft (fabricated `redis-browser` TUI CLI) was never landed and is superseded by this commit.
