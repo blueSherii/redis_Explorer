@@ -2970,3 +2970,15 @@ Delivered:
 - 🗂️ Also landed `.github/workflows/MANIFEST.md` (contract clause 5 deliverable): index of the five CI workflows, triggers and hard gates. New file only — no workflow YAML touched; flagged to @cicd on the card.
 - ✅ Verification from ROOT after landing: `uvx ruff@0.8.6 check --select E4,E7,E9,F .` clean; connection contract suites green from a clean worktree state — `uv run python -m pytest src/tests/test_connection_profiles.py src/tests/test_topology.py src/tests/test_connection_editor.py -q` → **186 passed**, exit 0.
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) left untouched, as in prior cards.
+
+## 2026-12-06 — t_553e2c71 · Connection validation test suite landed (testing)
+
+**Card:** `t_553e2c71` — Implement connection validation tests
+**Status:** ✅ Done — new `src/tests/test_connection.py` (169 tests) landed on `main` in four small commits: `851eb22` (CV-MODEL-01…10 + CV-ENDPOINT-01), `0068b24` (CV-FORM-01…09), `acfe784` (CV-STORE-01…08), `02b4802` (CV-NET-01…05 + CV-DIALOG-01…02).
+
+- 🧪 Full matrix coverage per `src/connection/CONNECTION_VALIDATION_MATRIX.md` §4 — every required case id is greppable in the file (test names carry `cv_model_*`/`cv_form_*`/`cv_net_*`/`cv_dialog_*`; store rows mapped by an explicit CV-STORE-01…08 comment).
+- 🔒 Hermetic/offline per the matrix mocking contract: `TopologyConnectionManager` exercised only through its constructor DI seams (`redis_client_factory` / `cluster_client_factory` / `sentinel_factory` + `on_event`) — zero sockets; store tests always inject explicit `tmp_path` paths (the real `~/.redis_explorer/connections.json` is never touched; default-path test relocates `HOME`); TLS material is empty dummy files; dialog cases run on the shared offscreen `tk_root`.
+- 📌 Pins observed behaviour, not assumptions: e.g. `Endpoint.parse("h:99999")` raises the wrapped `invalid endpoint …` message (the 1..65535 range check belongs to `Endpoint.__post_init__`), and TLS truthy-string coercion (`"no"` → enabled) is asserted alongside repr-masking / `to_dict` plaintext round-trips.
+- ⚠️ Aqua quirk honoured: synthetic `<Escape>` key events are dropped by the macOS Tk test pump (same finding as `src/tests/test_key_browser.py`), so CV-DIALOG-01 asserts the `<Escape>` + `WM_DELETE_WINDOW` bindings are registered and drives the shared `cancel()` handler directly.
+- ✅ Verification from ROOT: `uv run python -m pytest --collect-only -q src/tests/test_connection.py` → **169 tests collected**; `uv run python -m pytest src/tests/test_connection.py -q` → **169 passed**, exit 0; full `src/tests` suite → **1078 passed**, exit 0 (no regressions).
+- ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched; CI test-job remains red on the known missing-`redis-sentinel`-binary coverage cascade (owned by `t_48006781`).
