@@ -3040,3 +3040,14 @@ Delivered:
 - 🔎 Zero failures/errors/skips reported — no tracebacks to inspect, no fixes needed, no cross-directory escalations.
 - 📋 MANIFEST.md present at ROOT and read (§1–§4) before running; card owns no new test artifact, so this PROGRESS entry is the landing change.
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`, `_UNSET` sentinel for `history=None` in `build_command_console`) again left untouched — core-development's working tree; suite verified green with it present.
+
+## 2026-12-06 — t_d9865907 · Docs build verified GREEN from ROOT (documentation)
+
+**Card:** `t_d9865907` — Build documentation and fix build errors
+**Status:** ✅ Done — docs build passes with exit 0; no docs-source fixes needed.
+
+- ✅ From `/Users/sherif/lab/redis_Explorer` (main @ `41e31bf`, in sync with remote `redis_Explorer/main`): `uv run --with mkdocs mkdocs build --strict` → exit **0**, zero errors/warnings ("Documentation built in 0.12 seconds"). Only remaining message is the pre-existing INFO that `index.md` is not listed in `nav`.
+- 🔗 Internal links verified: all 27 relative file/anchor references across `docs/*.md` (user guide, developer guide, API reference — incl. `assets/command-runner`, `assets/key-browser`, `assets/visualisation` images) resolve to existing files and headings.
+- 📄 `docs/index.md` renders to `site/index.html` correctly despite being absent from the explicit nav tree (mkdocs 1.6 renders all docs pages; nav controls navigation only). Fix would be one line in root `mkdocs.yml`, which is outside `documentation`'s MANIFEST §4 ownership (`docs/`) — flagging, not editing, per standing convention.
+- 🧾 MANIFEST.md present at ROOT and read (§1–§4) before building; no changes needed in `docs/` this run, so this PROGRESS entry is the landing change.
+- ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched — core-development's working tree.
