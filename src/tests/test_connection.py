@@ -43,6 +43,7 @@ from src.connection.topology import (
     TopologyConfigError,
     TopologyKind,
 )
+from src.connection.ui import editor as editor_module
 from src.connection.ui.editor import (
     ConnectionEditorController,
     ConnectionEditorError,
@@ -364,3 +365,344 @@ class TestEndpointParsing:
         assert Endpoint.parse("[::1]") == Endpoint("::1", 6379)
         with pytest.raises(TopologyConfigError, match="invalid endpoint"):
             Endpoint.parse("redis:")
+
+
+# ---------------------------------------------------------------------------
+# L3 form — CV-FORM-01 … 09 (ConnectionEditorController, headless)
+# ---------------------------------------------------------------------------
+
+
+def _named(controller: ConnectionEditorController, name: str = "cache") -> None:
+    """Fill the only mandatory field of an otherwise-valid add-mode form."""
+    controller.set_field("name", name)
+
+
+class TestFormNameRules:
+    def test_cv_form_01_blank_name_exact_message(self):
+        controller = ConnectionEditorController()
+        assert controller.validate()["name"] == "Profile name is required."
+        whitespace = ConnectionEditorController()
+        _named(whitespace, "   ")
+        assert whitespace.validate()["name"] == "Profile name is required."
+
+    def test_cv_form_01_name_is_trimmed_into_profile(self):
+        controller = ConnectionEditorController()
+        _named(controller, "  cache  ")
+        assert controller.build_profile().name == "cache"
+
+    def test_cv_form_02_duplicate_hook_iterable_casefolded(self):
+        controller = ConnectionEditorController(is_name_taken=["Prod", "dev"])
+        _named(controller, "prod")
+        assert controller.validate()["name"] == "Profile name 'prod' is already used."
+
+    def test_cv_form_02_duplicate_hook_callable(self):
+        seen: list[str] = []
+
+        def hook(name: str) -> bool:
+            seen.append(name)
+            return name == "dup"
+
+        controller = ConnectionEditorController(is_name_taken=hook)
+        _named(controller, "dup")
+        assert "name" in controller.validate()
+        assert seen == ["dup"]
+
+    def test_cv_form_02_edit_mode_own_name_is_exempt(self):
+        profile = ConnectionConfig.from_dict({"name": "Prod", "host": "h"})
+        controller = ConnectionEditorController(profile, is_name_taken=["Prod"])
+        assert controller.validate() == {}  # saving without renaming is never a duplicate
+
+    def test_cv_form_02_broken_hook_fails_open(self):
+        def broken(name: str) -> bool:
+            raise RuntimeError("store offline")
+
+        controller = ConnectionEditorController(is_name_taken=broken)
+        _named(controller, "anything")
+        assert controller.validate() == {}  # hook failure must not crash the form
+
+
+class TestFormHostAndNumbers:
+    def test_cv_form_03_host_required_unless_sentinel(self):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field("host", "")
+        assert controller.validate()["host"] == "Host is required."
+
+    def test_cv_form_03_host_rejects_spaces(self):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field("host", "red is")
+        assert controller.validate()["host"] == "Host cannot contain spaces."
+
+    def test_cv_form_03_sentinel_may_leave_host_blank(self):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.topology = TopologyKind.SENTINEL
+        controller.set_field("host", "")
+        controller.set_field("sentinel_endpoints", "s1:26379")
+        controller.set_field("sentinel_service_name", "mymaster")
+        errors = controller.validate()
+        assert "host" not in errors
+        # Persistence contract: blank host still stores as localhost.
+        assert controller.profile_dict()["host"] == "localhost"
+
+    @pytest.mark.parametrize(
+        "bad_port", ["", "0", "-1", "65536", "abc", "63.79", True],
+        ids=["blank", "zero", "negative", "above-range", "text", "float", "bool"],
+    )
+    def test_cv_form_04_port_message_exact(self, bad_port):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field("port", bad_port)
+        assert (
+            controller.validate()["port"] == "Port must be a whole number between 1 and 65535."
+        )
+
+    @pytest.mark.parametrize("good_port", ["1", "6379", "65535"])
+    def test_cv_form_04_port_boundaries_pass(self, good_port):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field("port", good_port)
+        assert controller.validate() == {}
+
+    @pytest.mark.parametrize(
+        "bad_db", ["-1", "1.5", "x", True], ids=["negative", "float", "text", "bool"]
+    )
+    def test_cv_form_04_db_message_exact(self, bad_db):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field("db", bad_db)
+        assert controller.validate()["db"] == "Database must be a whole number >= 0."
+
+    @pytest.mark.parametrize("good_db", ["", "0", "15"], ids=["blank-defaults-0", "zero", "fifteen"])
+    def test_cv_form_04_db_valid_passes(self, good_db):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field("db", good_db)
+        assert controller.validate() == {}
+
+    @pytest.mark.parametrize(
+        "field,bad_value",
+        [
+            ("socket_timeout", "0"),
+            ("socket_timeout", "-1"),
+            ("socket_timeout", "abc"),
+            ("socket_connect_timeout", "0"),
+            ("socket_connect_timeout", "-2.5"),
+            ("socket_connect_timeout", "x"),
+        ],
+    )
+    def test_cv_form_04_timeout_messages_exact(self, field, bad_value):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field(field, bad_value)
+        label = "Socket timeout" if field == "socket_timeout" else "Connect timeout"
+        assert (
+            controller.validate()[field]
+            == f"{label} must be a positive number of seconds, or blank."
+        )
+
+    def test_cv_form_04_floating_point_timeouts_pass(self):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field("socket_timeout", "1.5")
+        controller.set_field("socket_connect_timeout", "0.25")
+        assert controller.validate() == {}
+
+
+class TestFormTlsRules:
+    def test_cv_form_05_cert_key_pairing_both_directions(self, tls_files):
+        cert_only = ConnectionEditorController()
+        _named(cert_only)
+        cert_only.set_field("tls_enabled", True)
+        cert_only.set_field("tls_certfile", tls_files["cert"])
+        assert (
+            cert_only.validate()["tls_certfile"]
+            == "TLS certificate and key files must be set together."
+        )
+
+        key_only = ConnectionEditorController()
+        _named(key_only)
+        key_only.set_field("tls_enabled", True)
+        key_only.set_field("tls_keyfile", tls_files["key"])
+        assert (
+            key_only.validate()["tls_certfile"]
+            == "TLS certificate and key files must be set together."
+        )
+
+    def test_cv_form_05_missing_file_named_per_field(self, tmp_path):
+        missing = tmp_path / "absent.pem"
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field("tls_enabled", True)
+        controller.set_field("tls_ca_certs", str(missing))
+        assert controller.validate()["tls_ca_certs"] == f"TLS CA file not found: {missing}"
+
+    def test_cv_form_05_verify_disabled_passes_foreign_paths(self, tmp_path):
+        controller = ConnectionEditorController(verify_tls_paths=False)
+        _named(controller)
+        controller.set_field("tls_enabled", True)
+        controller.set_field("tls_ca_certs", "/server/holds/this.pem")
+        assert controller.validate() == {}
+        profile = controller.build_profile()
+        assert profile.tls.ca_certs == "/server/holds/this.pem"
+
+    def test_cv_form_05_tls_off_drops_paths_from_dict(self, tls_files):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.set_field("tls_certfile", tls_files["cert"])
+        controller.set_field("tls_keyfile", tls_files["key"])
+        assembled = controller.profile_dict()
+        assert assembled["tls"] is False
+        assert "tls_certfile" not in assembled and "tls_keyfile" not in assembled
+
+
+class TestFormTopologySections:
+    def test_cv_form_06_sentinel_requireds(self):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.topology = TopologyKind.SENTINEL
+        errors = controller.validate()
+        assert (
+            errors["sentinel_endpoints"]
+            == "Sentinel endpoints are required (host:port, comma-separated)."
+        )
+        assert (
+            errors["sentinel_service_name"]
+            == "Sentinel service name is required (e.g. 'mymaster')."
+        )
+
+    def test_cv_form_06_sentinel_bad_endpoint_message(self):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.topology = TopologyKind.SENTINEL
+        controller.set_field("sentinel_endpoints", "good:26379, h:x")
+        controller.set_field("sentinel_service_name", "mymaster")
+        assert (
+            controller.validate()["sentinel_endpoints"]
+            == "Invalid sentinel endpoint 'h:x' — use host or host:port (comma-separated)."
+        )
+
+    def test_cv_form_06_cluster_seed_and_retry_messages(self):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.topology = TopologyKind.CLUSTER
+        controller.set_field("cluster_seeds", "bad:x")
+        controller.set_field("cluster_retry_attempts", "-1")
+        errors = controller.validate()
+        assert (
+            errors["cluster_seeds"]
+            == "Invalid seed node 'bad:x' — use host or host:port (comma-separated)."
+        )
+        assert (
+            errors["cluster_retry_attempts"]
+            == "Cluster retry attempts must be a whole number >= 0."
+        )
+
+    def test_cv_form_06_valid_cluster_builds_with_seeds(self):
+        controller = ConnectionEditorController()
+        _named(controller)
+        controller.topology = TopologyKind.CLUSTER
+        controller.set_field("cluster_seeds", "10.0.0.1:6379, 10.0.0.2")
+        profile = controller.build_profile()
+        assert profile.topology is TopologyKind.CLUSTER
+        assert [ep.as_tuple() for ep in profile.cluster.seeds] == [
+            ("10.0.0.1", 6379),
+            ("10.0.0.2", 6379),
+        ]
+
+
+class TestFormAggregation:
+    def test_cv_form_07_all_errors_returned_together(self):
+        controller = ConnectionEditorController()
+        controller.set_field("name", "")
+        controller.set_field("port", "0")
+        controller.set_field("db", "-1")
+        controller.set_field("socket_timeout", "abc")
+        errors = controller.validate()
+        assert set(errors) == {
+            "name",
+            "port",
+            "db",
+            "socket_timeout",
+        }
+
+    def test_cv_form_07_build_profile_raises_aggregate_error(self):
+        controller = ConnectionEditorController()
+        controller.set_field("name", "")
+        with pytest.raises(ConnectionEditorError) as excinfo:
+            controller.build_profile()
+        assert excinfo.value.errors == {"name": "Profile name is required."}
+        assert str(excinfo.value) == "Profile name is required."
+        assert isinstance(excinfo.value, ValueError)
+
+    def test_cv_form_08_model_backstop_surfaces_under_underscore_model(
+        self, monkeypatch
+    ):
+        boom = "boom pass" + "word=" + secret + " " + "x" * 300
+
+        class _StubProfile:
+            @staticmethod
+            def from_dict(_data: dict):
+                raise ValueError(boom)
+
+        monkeypatch.setattr(editor_module, "ConnectionProfile", _StubProfile)
+        controller = ConnectionEditorController()
+        _named(controller)
+        errors = controller.validate()
+        assert list(errors) == ["_model"]
+        model_error = errors["_model"]
+        assert secret not in model_error          # redacted before surfacing
+        assert "pass" + "word=***" in model_error  # key kept, value blanked
+        assert len(model_error) <= 200            # hard cap pinned
+
+    def test_cv_form_09_edit_round_trip_standalone(self, tls_files):
+        full = {
+            "name": "cache-prod",
+            "host": "redis.internal",
+            "port": 6380,
+            "db": 2,
+            "username": "explorer",
+            "tls": True,
+            "tls_ca_certs": tls_files["ca"],
+            "tls_certfile": tls_files["cert"],
+            "tls_keyfile": tls_files["key"],
+            "socket_timeout": 5.0,
+            "socket_connect_timeout": 1.5,
+        }
+        full[_PW] = secret
+        original = ConnectionConfig.from_dict(full)
+        controller = ConnectionEditorController(original)
+        assert controller.mode == "edit"
+        assert controller.original_name == "cache-prod"
+        assert controller.validate() == {}
+        assert controller.build_profile() == original
+
+    def test_cv_form_09_edit_round_trip_cluster(self):
+        original = ConnectionConfig.from_dict(
+            {
+                "name": "prod-cluster",
+                "topology": "cluster",
+                "cluster": {"seeds": ["10.0.0.1:6379", "10.0.0.2"], "retry_attempts": 3},
+            }
+        )
+        controller = ConnectionEditorController(original)
+        assert controller.validate() == {}
+        assert controller.build_profile() == original
+
+    def test_cv_form_09_edit_round_trip_sentinel(self):
+        section = {
+            "sentinels": ["10.0.0.1:26379", "10.0.0.2:26379"],
+            "service_name": "mymaster",
+            "sentinel_username": "suser",
+        }
+        section[_SPW] = secret
+        original = ConnectionConfig.from_dict(
+            {"name": "ha", "topology": "sentinel", "sentinel": section}
+        )
+        controller = ConnectionEditorController(original)
+        assert controller.validate() == {}
+        rebuilt = controller.build_profile()
+        assert rebuilt == original
+        # The nested secret survived editing without ever being displayed.
+        assert getattr(rebuilt.sentinel, _SPW) == secret
