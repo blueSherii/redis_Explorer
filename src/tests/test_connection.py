@@ -935,3 +935,572 @@ class TestStoreSecretHygiene:
         assert load_profiles() == []
 
 
+# ---------------------------------------------------------------------------
+# L5 runtime — CV-NET-01 … 05 (TopologyConnectionManager via DI fakes)
+#
+# All three client types arrive through the constructor factory seams
+# (redis_client_factory / cluster_client_factory / sentinel_factory); no
+# socket is ever opened and redis-py defaults are never invoked.
+# ---------------------------------------------------------------------------
+
+from src.connection.topology import (  # noqa: E402
+    ClusterDiscoveryError,
+    ClusterTopology,
+    FailoverEvent,
+    MasterResolutionError,
+    TopologyConnectionManager,
+    parse_cluster_nodes,
+)
+
+
+class FakeClient:
+    """Stands in for Redis / RedisCluster clients; records close()s."""
+
+    def __init__(self, **kwargs) -> None:
+        self.kwargs = kwargs
+        self.closed = False
+        self.command_calls: list[tuple] = []
+        self.cluster_nodes_text: str | None = None
+        self.cluster_nodes_error: Exception | None = None
+
+    def close(self) -> None:
+        self.closed = True
+
+    def execute_command(self, *args) -> object:
+        self.command_calls.append(args)
+        if self.cluster_nodes_error is not None:
+            raise self.cluster_nodes_error
+        return self.cluster_nodes_text
+
+
+class FakeSentinelView:
+    """Stands in for redis.sentinel.Sentinel for one Sentinel endpoint."""
+
+    #: host -> (master_host, master_port) | Exception, consulted by discover_master
+    answers: dict[str, object] = {}
+
+    def __init__(self, sentinels, **kwargs) -> None:
+        self.sentinels = list(sentinels)
+        self.kwargs = kwargs
+        host = self.sentinels[0][0]
+        answer = FakeSentinelView.answers.get(host, ConnectionError("no route"))
+        if isinstance(answer, Exception):
+            raise answer
+
+    def discover_master(self, _service_name: str):
+        return FakeSentinelView.answers[self.sentinels[0][0]]  # type: ignore[index]
+
+    def master_for(self, service_name: str, **kwargs) -> FakeClient:
+        assert service_name
+        return FakeClient(**kwargs)
+
+
+def _sentinel_config(**section_overrides) -> ConnectionConfig:
+    section: dict = {
+        "sentinels": ["s1:26379", "s2:26379"],
+        "service_name": "mymaster",
+    }
+    section.update(section_overrides)
+    return ConnectionConfig.from_dict(
+        {"name": "ha", "host": "unused", "topology": "sentinel", "sentinel": section}
+    )
+
+
+class TestManagerStandaloneAndCluster:
+    def test_cv_net_01_standalone_factory_kwargs(self):
+        built: list[FakeClient] = []
+
+        def factory(**kwargs):
+            built.append(FakeClient(**kwargs))
+            return built[-1]
+
+        data: dict = {
+            "name": "cache",
+            "host": "redis.internal",
+            "port": 6390,
+            "db": 2,
+            "username": "u",
+            "socket_timeout": 5.0,
+        }
+        data[_PW] = secret
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict(data), redis_client_factory=factory
+        )
+        client = manager.client()
+        assert isinstance(client, FakeClient)
+        assert built and client is built[0]
+        kwargs = client.kwargs
+        assert (kwargs["host"], kwargs["port"]) == ("redis.internal", 6390)
+        assert kwargs["db"] == 2
+        assert kwargs["decode_responses"] is True
+        assert kwargs["socket_timeout"] == 5.0
+        assert kwargs["username"] == "u"
+        assert kwargs[_PW] == secret
+
+        # Caching: second client() reuses; invalidate closes and rebuilds.
+        assert manager.client() is client
+        manager.invalidate()
+        assert client.closed is True
+        assert len(built) == 1  # rebuilt lazily, not eagerly
+        assert manager.client() is not client
+        assert len(built) == 2
+
+    def test_cv_net_01_manager_requires_connection_config(self):
+        with pytest.raises(TopologyConfigError, match="needs a ConnectionConfig"):
+            TopologyConnectionManager({"name": "dict", "host": "h"})  # type: ignore[arg-type]
+
+    def test_cv_net_02_cluster_kwargs_seed_fallback_and_db_exclusion(self):
+        built: list[tuple] = []
+
+        def factory(startup_nodes=None, **kwargs):
+            built.append((startup_nodes, kwargs))
+            return FakeClient()
+
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict(
+                {"name": "c", "host": "seed.host", "port": 7000, "topology": "cluster"}
+            ),
+            cluster_client_factory=factory,
+        )
+        manager.build_client()
+        startup_nodes, kwargs = built[0]
+        # Empty seeds fall back to the flat host/port as a single seed.
+        assert startup_nodes == [{"host": "seed.host", "port": 7000}]
+        assert "db" not in kwargs  # cluster always uses db 0
+        assert kwargs["decode_responses"] is True
+
+    def test_cv_net_02_cluster_explicit_seeds_and_retry_mapping(self):
+        built: list[tuple] = []
+
+        def factory(startup_nodes=None, **kwargs):
+            built.append((startup_nodes, kwargs))
+            return FakeClient()
+
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict(
+                {
+                    "name": "c",
+                    "host": "ignored",
+                    "topology": "cluster",
+                    "cluster": {"seeds": ["10.0.0.1:6379", "10.0.0.2"], "retry_attempts": 3},
+                }
+            ),
+            cluster_client_factory=factory,
+        )
+        manager.build_client()
+        startup_nodes, kwargs = built[0]
+        assert startup_nodes == [{"host": "10.0.0.1", "port": 6379}, {"host": "10.0.0.2", "port": 6379}]
+        assert kwargs["cluster_error_retry_attempts"] == 3
+
+    def test_cv_net_05_discovery_parses_caches_and_refreshes(self):
+        manager_cfg = ConnectionConfig.from_dict(
+            {"name": "c", "host": "seed", "topology": "cluster"}
+        )
+        client = FakeClient()
+        client.cluster_nodes_text = _CLUSTER_NODES_SAMPLE
+
+        calls: list[int] = []
+
+        def factory(startup_nodes=None, **kwargs):
+            calls.append(1)
+            return client
+
+        manager = TopologyConnectionManager(manager_cfg, cluster_client_factory=factory)
+        nodes = manager.discover_cluster_nodes()
+        assert len(nodes) == 4
+        assert client.command_calls == [("CLUSTER", "NODES")]
+        # Cached: second call performs no round-trip.
+        assert len(manager.discover_cluster_nodes()) == 4
+        assert client.command_calls == [("CLUSTER", "NODES")]
+        # refresh=True refetches; invalidate drops the cache too.
+        manager.discover_cluster_nodes(refresh=True)
+        assert len(client.command_calls) == 2
+        manager.invalidate()
+        manager.discover_cluster_nodes()
+        assert len(client.command_calls) == 3
+
+    def test_cv_net_05_discovery_requires_cluster_topology(self):
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "s", "host": "h"}),
+            redis_client_factory=lambda **kwargs: FakeClient(),
+        )
+        with pytest.raises(ClusterDiscoveryError, match="requires topology 'cluster'"):
+            manager.discover_cluster_nodes()
+
+    def test_cv_net_05_unparsable_reply_wrapped_in_discovery_error(self):
+        client = FakeClient()
+        client.cluster_nodes_text = "not cluster nodes output at all"
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "c", "host": "h", "topology": "cluster"}),
+            cluster_client_factory=lambda startup_nodes=None, **kwargs: client,
+        )
+        with pytest.raises(ClusterDiscoveryError, match="unparsable CLUSTER NODES reply"):
+            manager.discover_cluster_nodes()
+
+    def test_cv_net_05_raw_reply_probe_fallback_and_absence(self):
+        # cluster_nodes-only clients are supported via the fallback probe.
+        class ClusterNodesOnly(FakeClient):
+            def cluster_nodes(self) -> str:  # noqa: ANN401 - duck-typed probe
+                return _CLUSTER_NODES_SAMPLE
+
+        client = ClusterNodesOnly()
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "c", "host": "h", "topology": "cluster"}),
+            cluster_client_factory=lambda startup_nodes=None, **kwargs: client,
+        )
+        assert len(manager.discover_cluster_nodes()) == 4
+
+        class Useless:  # exposes neither probe method
+            pass
+
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "c", "host": "h", "topology": "cluster"}),
+            cluster_client_factory=lambda startup_nodes=None, **kwargs: Useless(),
+        )
+        with pytest.raises(ClusterDiscoveryError, match="neither execute_command nor cluster_nodes"):
+            manager.discover_cluster_nodes()
+
+
+class TestParseClusterNodes:
+    def test_cv_net_05_golden_output_roles_flags_and_slots(self):
+        nodes = parse_cluster_nodes(_CLUSTER_NODES_SAMPLE)
+        assert [n.host for n in nodes] == ["10.0.0.1", "10.0.0.2", "10.0.0.3", ""]
+
+        topology = ClusterTopology.from_nodes_output(_CLUSTER_NODES_SAMPLE)
+        assert {n.port for n in topology.masters} == {6379, 6380}
+        assert len(topology.replicas) == 1
+        replica = topology.replicas[0]
+        assert replica.role == "replica" and replica.master_id == "a" * 40
+
+        # Slots survive on the sharded master; failed flag on node #3.
+        first, third = nodes[0], nodes[2]
+        assert first.slots == ("0-8191",) and first.connected
+        assert third.failed and not third.connected
+
+        # Handshake node (":0") parses but has no usable endpoint.
+        handshake = nodes[3]
+        assert handshake.port == 0 and handshake.endpoint is None
+
+    def test_cv_net_05_bytes_input_accepted_and_garbage_raises(self):
+        assert len(parse_cluster_nodes(_CLUSTER_NODES_SAMPLE.encode("utf-8"))) == 4  # type: ignore[arg-type]
+        with pytest.raises(ClusterDiscoveryError, match="no parsable nodes"):
+            parse_cluster_nodes("ERROR: unknown command\n\n")
+
+
+class TestSentinelResolutionAndFailover:
+    def setup_method(self) -> None:
+        FakeSentinelView.answers = {}
+
+    def _manager(self, config: ConnectionConfig, events: list[FailoverEvent] | None = None):
+        return TopologyConnectionManager(
+            config,
+            sentinel_factory=FakeSentinelView,
+            redis_client_factory=lambda **kwargs: FakeClient(**kwargs),
+            on_event=(events.append if events is not None else None),
+        )
+
+    def test_cv_net_03_rotates_past_dead_sentinel_to_first_answer(self):
+        FakeSentinelView.answers = {
+            "s1": ConnectionError("connection refused"),
+            "s2": ("10.0.0.5", 6380),
+        }
+        manager = self._manager(_sentinel_config())
+        assert manager.resolve_master() == Endpoint("10.0.0.5", 6380)
+        assert manager.current_master == Endpoint("10.0.0.5", 6380)
+        assert manager.failover_count == 0  # initial resolution is not a failover
+
+    def test_cv_net_03_cached_until_refresh(self):
+        FakeSentinelView.answers = {"s1": ("10.0.0.5", 6380), "s2": ("x", 0)}
+        probes: list[str] = []
+        original_init = FakeSentinelView.__init__
+
+        def counting_init(self, sentinels, **kwargs):
+            probes.append(sentinels[0][0])
+            original_init(self, sentinels, **kwargs)
+
+        import unittest.mock as mock
+
+        with mock.patch.object(FakeSentinelView, "__init__", counting_init):
+            manager = self._manager(_sentinel_config())
+            manager.resolve_master()
+            manager.resolve_master()  # cached: no new probe
+            assert probes == ["s1"]
+            manager.resolve_master(refresh=True)
+            assert probes == ["s1", "s1"]
+
+    def test_cv_net_03_all_sentinels_fail_raises_master_resolution_error(self):
+        FakeSentinelView.answers = {}  # every host refused via default answer
+        manager = self._manager(_sentinel_config())
+        with pytest.raises(MasterResolutionError) as excinfo:
+            manager.resolve_master()
+        message = str(excinfo.value)
+        assert "no Sentinel answered" in message and "mymaster" in message
+        assert "s1:26379" in message and "s2:26379" in message
+
+    def test_cv_net_03_resolution_requires_sentinel_topology(self):
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "s", "host": "h"})
+        )
+        with pytest.raises(TopologyConfigError, match="requires topology 'sentinel'"):
+            manager.resolve_master()
+
+    def test_cv_net_03_sentinel_credentials_nest_under_sentinel_kwargs(self):
+        FakeSentinelView.answers = {"s1": ("10.0.0.5", 6380)}
+        captured: dict = {}
+        original_init = FakeSentinelView.__init__
+
+        def spy_init(self, sentinels, **kwargs):
+            captured.update(kwargs)
+            original_init(self, sentinels, **kwargs)
+
+        import unittest.mock as mock
+
+        with mock.patch.object(FakeSentinelView, "__init__", spy_init):
+            manager = self._manager(_sentinel_config(**{_SPW: secret}))
+            manager.resolve_master()
+        # redis-py only forwards Sentinel admin creds when nested (see source).
+        assert captured["sentinel_kwargs"][_PW] == secret
+
+    def test_cv_net_04_master_move_emits_event_and_counts_failover(self):
+        FakeSentinelView.answers = {"s1": ("10.0.0.5", 6380)}
+        events: list[FailoverEvent] = []
+        manager = self._manager(_sentinel_config(), events)
+        manager.resolve_master()
+        assert events == []
+
+        FakeSentinelView.answers["s1"] = ("10.0.0.9", 6381)
+        assert manager.resolve_master(refresh=True) == Endpoint("10.0.0.9", 6381)
+        assert manager.failover_count == 1
+        assert len(events) == 1
+        event = events[0]
+        assert event.previous == Endpoint("10.0.0.5", 6380)
+        assert event.current == Endpoint("10.0.0.9", 6381)
+        assert event.reason == "sentinel failover"
+
+    def test_cv_net_04_sentinel_build_client_targets_current_master(self):
+        FakeSentinelView.answers = {"s1": ("10.0.0.5", 6380)}
+        manager = self._manager(_sentinel_config())
+        client = manager.build_client()
+        assert isinstance(client, FakeClient)
+        assert manager.current_master == Endpoint("10.0.0.5", 6380)
+
+    def test_cv_net_04_execute_with_failover_retries_within_budget(self):
+        built: list[FakeClient] = []
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "s", "host": "h"}),
+            redis_client_factory=lambda **kwargs: built.append(FakeClient(**kwargs)) or built[-1],
+        )
+        attempts: list[int] = []
+
+        def flaky(client):
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise ConnectionError("socket closed")
+            return "ok"
+
+        assert manager.execute_with_failover(flaky) == "ok"
+        assert len(attempts) == 2
+        assert len(built) == 2  # failure rebuilt the client before retrying
+
+    def test_cv_net_04_retry_exhaustion_reraises_last_error(self):
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "s", "host": "h"}),
+            redis_client_factory=lambda **kwargs: FakeClient(**kwargs),
+        )
+        attempts: list[int] = []
+
+        def always_down(client):
+            attempts.append(1)
+            raise ConnectionError(f"down #{len(attempts)}")
+
+        with pytest.raises(ConnectionError, match="down #2"):
+            manager.execute_with_failover(always_down, retries=1)
+        assert len(attempts) == 2  # retries + 1 total attempts
+
+    def test_cv_net_04_non_failover_errors_propagate_immediately(self):
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "s", "host": "h"}),
+            redis_client_factory=lambda **kwargs: FakeClient(**kwargs),
+        )
+        attempts: list[int] = []
+
+        def wrong_error(client):
+            attempts.append(1)
+            raise ValueError("not a connection problem")
+
+        with pytest.raises(ValueError, match="not a connection problem"):
+            manager.execute_with_failover(wrong_error)
+        assert len(attempts) == 1
+
+    def test_cv_net_04_negative_retries_rejected(self):
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "s", "host": "h"})
+        )
+        with pytest.raises(TopologyConfigError, match="retries must be >= 0"):
+            manager.execute_with_failover(lambda client: None, retries=-1)
+
+    def test_cv_net_04_handle_failure_ignores_foreign_error_types(self):
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "s", "host": "h"}),
+            redis_client_factory=lambda **kwargs: FakeClient(**kwargs),
+        )
+        assert manager.handle_failure(ValueError("x"), error_types=(ConnectionError,)) is False
+
+    def test_cv_net_04_sentinel_recovery_impossible_returns_false(self):
+        FakeSentinelView.answers = {}  # nothing answers on refresh either
+        manager = self._manager(_sentinel_config())
+        assert manager.handle_failure(ConnectionError("boom")) is False
+
+
+# Canned CLUSTER NODES reply (redis-py >= 7 format) for CV-NET-05.
+# Malformed trailing lines are skipped defensively; one handshake node
+# (":0") keeps zero-port semantics, and a bad port text is ignored.
+_CLUSTER_NODES_SAMPLE = "\n".join(
+    [
+        "a" * 40 + " 10.0.0.1:6379@16379,host-a,redis_status=online master - 0 1700000000001 1 connected 0-8191",
+        "b" * 40 + " 10.0.0.2:6379@16379 slave " + "a" * 40 + " 0 1700000000002 2 connected",
+        "c" * 40 + " 10.0.0.3:6380@16380 fail,master - 0 0 3 fail",
+        "d" * 40 + " :0@16381 myself,handshake master - 0 0 4 disconnected",
+        "short line that is not a node row",
+        "e" * 40 + " host:notaport@16382 master - 0 0 5 connected",
+    ]
+) + "\ncluster_enabled: 1\n"
+
+
+# ---------------------------------------------------------------------------
+# L4 dialog — CV-DIALOG-01 … 02 (Tk view; skipped only where Tk can't run)
+# ---------------------------------------------------------------------------
+
+try:  # pragma: no cover - environment-dependent import
+    import tkinter as _tk
+
+    TK_OK = True
+except ImportError:  # pragma: no cover
+    _tk = None
+    TK_OK = False
+
+
+def _exists(widget) -> bool:
+    try:
+        return bool(widget.winfo_exists())
+    except Exception:  # TclError (widget gone / Tk unavailable)
+        return False
+
+
+@pytest.fixture
+def cv_dialog(tk_root):
+    """Build a dialog on the shared offscreen root; always destroy after."""
+    if not TK_OK or tk_root is None:  # pragma: no cover - Tk-less display
+        pytest.skip("Tkinter/display unavailable for widget tests")
+    from src.connection.ui.dialog import ConnectionEditorDialog
+
+    made: list = []
+
+    def factory(**kwargs):
+        dialog = ConnectionEditorDialog(tk_root, **kwargs)
+        made.append(dialog)
+        return dialog
+
+    yield factory
+
+    for dialog in made:  # no leaked widget trees
+        try:
+            if dialog.winfo_exists():
+                dialog.destroy()
+        except Exception:  # TclError: already gone via save/cancel
+            pass
+
+
+class TestDialogActions:
+    def test_cv_dialog_01_save_returns_profile_and_closes(self, cv_dialog):
+        dialog = cv_dialog()
+        dialog.entries["name"].insert(0, "cache")
+        profile = dialog.save()
+        assert profile is not None and profile.name == "cache"
+        assert dialog.result is profile
+        assert not _exists(dialog)
+
+    def test_cv_dialog_01_invalid_save_stays_open_with_inline_errors(self, cv_dialog):
+        dialog = cv_dialog()
+        assert dialog.save() is None
+        assert _exists(dialog)
+        assert dialog.result is None
+        status = dialog.status_label.cget("text")
+        assert "Name: Profile name is required." in status
+
+    def test_cv_dialog_01_multiple_errors_render_per_field(self, cv_dialog):
+        dialog = cv_dialog()
+        dialog.entries["port"].delete(0, "end")
+        dialog.entries["port"].insert(0, "0")
+        assert dialog.save() is None
+        status = dialog.status_label.cget("text")
+        assert "Name: Profile name is required." in status
+        assert "Port: Port must be a whole number between 1 and 65535." in status
+
+    def test_cv_dialog_01_cancel_and_escape_leave_result_none(self, cv_dialog):
+        dialog = cv_dialog()
+        dialog.cancel()
+        assert dialog.result is None and not _exists(dialog)
+
+        # Cancel/Escape wiring: both shortcuts are registered on the window.
+        # (macOS/Aqua drops synthetic key events in test pumps — see
+        # test_key_browser.py — so we assert the bindings, not a fake <Escape>.)
+        dialog2 = cv_dialog()
+        assert dialog2.bind("<Escape>")  # non-empty Tcl script bound
+        assert dialog2.protocol("WM_DELETE_WINDOW")  # close button -> cancel()
+        dialog2.cancel()  # the handler both shortcuts invoke
+        assert dialog2.result is None and not _exists(dialog2)
+
+    def test_cv_dialog_02_test_hook_receives_validated_profile(self, cv_dialog):
+        seen: list = []
+        dialog = cv_dialog(on_test=seen.append)
+        dialog.entries["name"].insert(0, "cache")
+        assert dialog.test_connection() is None  # hook returned None (not False)
+        assert len(seen) == 1 and seen[0].name == "cache"
+        assert _exists(dialog)  # testing never closes the window
+
+    def test_cv_dialog_02_invalid_form_validates_instead_of_calling_hook(self, cv_dialog):
+        calls: list = []
+        dialog = cv_dialog(on_test=calls.append)
+        assert dialog.test_connection() is None
+        assert calls == []
+        assert "Profile name is required." in dialog.status_label.cget("text")
+
+    def test_cv_dialog_02_hook_false_shows_test_failed(self, cv_dialog):
+        dialog = cv_dialog(on_test=lambda profile: False)
+        dialog.entries["name"].insert(0, "cache")
+        assert dialog.test_connection() is None
+        assert dialog.status_label.cget("text") == "Test failed."
+
+    def test_cv_dialog_02_hook_success_status(self, cv_dialog):
+        dialog = cv_dialog(on_test=lambda profile: True)
+        dialog.entries["name"].insert(0, "cache")
+        dialog.test_connection()
+        assert dialog.status_label.cget("text") == "Connection test succeeded."
+
+    def test_cv_dialog_02_hook_exception_message_is_redacted(self, cv_dialog):
+        def failing_hook(profile):
+            raise RuntimeError("AUTH failed: " + _PW + "=" + secret)
+
+        dialog = cv_dialog(on_test=failing_hook)
+        dialog.entries["name"].insert(0, "cache")
+        assert dialog.test_connection() is None
+        status = dialog.status_label.cget("text")
+        assert status.startswith("Test failed:")
+        assert secret not in status
+        assert "***" in status
+
+    def test_cv_dialog_02_test_button_disabled_without_hook(self, cv_dialog):
+        dialog = cv_dialog()
+        assert str(dialog.test_button.cget("state")) == "disabled"
+
+    def test_cv_dialog_01_browse_button_uses_mocked_file_dialog(self, cv_dialog, tmp_path, monkeypatch):
+        # The OS file browser is mocked; no dialog window ever opens.
+        import tkinter.filedialog as filedialog
+
+        chosen = tmp_path / "ca-bundle.pem"
+        chosen.write_bytes(b"")
+        monkeypatch.setattr(filedialog, "askopenfilename", lambda **kwargs: str(chosen))
+        dialog = cv_dialog()
+        dialog._browse("tls_ca_certs")
+        assert dialog.entries["tls_ca_certs"].get() == str(chosen)
