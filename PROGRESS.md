@@ -2993,3 +2993,14 @@ Delivered:
 - 🔒 Hermetic per the matrix contract: still zero sockets, real connections file untouched, dialog cases on the shared offscreen `tk_root`; no existing test modified.
 - ✅ Verification from ROOT after landing: `uv run python -m pytest --collect-only -q src/tests/test_connection.py` → **214 tests collected**; `uv run python -m pytest src/tests/test_connection.py -q` → **214 passed**, exit 0; full `uv run python -m pytest src/tests -q` → **1123 passed**, exit 0 (no regressions).
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched.
+
+## 2026-12-06 — t_21dc7592 · Connection manager config contract spec landed (core-development)
+
+**Card:** `t_21dc7592` — Audit connection manager config contract
+**Status:** ✅ Done — internal spec for the documentation worker landed on `main` as `src/connection/CONNECTION_CONFIG_SPEC.md`.
+
+- 📄 Replaces the stale 2026-12-02 card-thread spec (written before topology support): covers the three topologies (`standalone`/`cluster`/`sentinel`), every flat + section key with type/default/validation, TLS options (cert/key pairing, `tls_check_hostname`, existence-only path checks, no protocol pinning), ACL credentials incl. separate Sentinel-node auth (`sentinel_kwargs` forwarding), the versioned `connections.json` envelope (bare-list legacy form accepted), and example JSON per topology.
+- ✅ All five JSON snippets in the doc verified programmatically against the real code from ROOT: each example loads via `ConnectionConfig.from_dict`, round-trips `to_dict`/`from_dict` equality, and a 4-profile set survives `save_profiles`/`load_profiles` with `0600` file mode; headless `import src.connection` passes (26 exports, no Tk).
+- 📌 Gotchas pinned for docs: plaintext-at-rest by design (0600 + atomic write), case-insensitive name uniqueness at store level, unknown keys rejected, truthy-string `tls` coercion, TLS-off path stripping, per-entry skip on load, `db` ignored on cluster, dual socket timeouts.
+- ✅ Verification from ROOT after landing: `uv run python -m pytest src/tests -q` green (see card result); no source or test files touched — docs-only change plus this log entry.
+- ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched.
