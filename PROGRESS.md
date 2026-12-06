@@ -2523,3 +2523,55 @@ Downstream: the app shell places the console with one call —
 `setup = build_command_console(get_client, parent=frame)` — and flushes with
 `setup.close()` on exit; M9 theme switching overrides palettes via
 `resolve_tag_styles(style_name, dark=...)`.
+
+## 2026-12-06 · Command Runner chapter written from verified M4 contract (documentation)
+
+**Task:** `Add Command Runner section to user guide` (`t_8e8cac25`)
+
+- ✅ Replaced the four-line `### Command Runner` stub in
+  `docs/user_guide.md` with a full chapter: purpose, prerequisites,
+  command syntax (POSIX quoting, verb charset incl. `CLIENT|INFO`),
+  key bindings (Enter / ↑↓ with draft restore / Tab–Ctrl-Space
+  prefix-then-cycle completion), redis-cli-style reply rendering
+  (verified `HGETALL` field/value and nested-`LRANGE` shapes,
+  `(nil)`/`(empty array)`/`(empty reply)`, timing footers), history
+  semantics (200-cap, consecutive dedup, attempted-counts, JSON file
+  at `~/.redis_explorer/command_history.json`), and troubleshooting
+  with the seven verbatim client/server error messages. Every
+  behavioral claim spot-checked against `src/command_runner/`
+  @ `e817e93` (executor `_VERB_RE`, `default_tag_styles`,
+  `DEFAULT_TRANSCRIPT_CHUNK_LIMIT = 1000`, error strings) — no CLI
+  behavior documented; the uncommitted `integration.py` `_UNSET`
+  worktree diff is deliberately NOT described.
+- 🖼️ Three screenshots committed under
+  `docs/assets/command-runner/`: `first-commands.png`,
+  `completion-and-arrays.png`, `error-handling.png` (stable names from
+  the t_2823947f contract §9). Capture-method note: this host session
+  still has no screen-recording permission (`screencapture` exits 1,
+  "could not create image from rect"), so each PNG is a 2× raster of
+  the **actual transcript produced by `build_command_console().submit()`**
+  against a stub client — production `format_result()` chunks with
+  `default_tag_styles(dark=False)` colors and Menlo — plus the real
+  completion popup contents from `ConsoleSession.complete("HGETA", 5)`.
+  Text and styling are code-produced (vision-QA transcribed all three
+  correctly); window chrome is not shown. Scratch history paths used;
+  real `~/.redis_explorer` untouched.
+- 🔧 Fixed the pre-existing `mkdocs.yml` nav defect flagged by
+  t_2823947f: entries read `docs/x.md` but must be docs_dir-relative;
+  changed to `user_guide.md` / `developer_guide.md` /
+  `api_reference.md`. This cleared all 3 long-standing build warnings —
+  `mkdocs build --strict` now exits 0.
+- 🔧 `markdownlint-cli2` fix: pre-existing MD024 duplicate heading —
+  Data Visualisation's `#### Troubleshooting` collided with the
+  top-level `## Troubleshooting`; renamed to
+  `#### Data visualisation troubleshooting`, matching the Topology/
+  Monitoring chapter convention. My own subsection follows it
+  (`#### Command Runner prerequisites`).
+- ✅ Verified from ROOT: `npx -y markdownlint-cli2 docs/user_guide.md`
+  → **0 issues**; `uv run --with mkdocs mkdocs build --strict` →
+  exit 0, "Documentation built in … seconds", zero warnings; internal
+  link+anchor check over the built site → 122 refs, **0 broken** (all
+  three asset paths resolve under `site/assets/command-runner/`).
+
+Downstream: reviewers t_8d904886 / t_d84248c2 can now verify the
+chapter against this contract and the landed assets.
