@@ -96,9 +96,10 @@ defined in **MANIFEST §4**. Do not edit a directory you do not own —
 create a linked parent→child kanban task for the owning profile
 instead (see Contribution Process).
 
-> Current status: `command_runner/`, `visualization/`, `packaging/`,
-> and `tests/` exist; `connection/` and `key_browser/` land with
-> milestones M2–M3. The tree above is the contract, not a snapshot.
+> Current status: every directory in the tree above exists on `main` —
+> `connection/` landed with M2/M6 and `key_browser/` with M3; the
+> cross-cutting widgets (`src/ui/`) hold the topology selector and the
+> chart dashboard. The tree above is the contract, not a snapshot.
 
 ## Team and Directory Ownership (MANIFEST §4)
 

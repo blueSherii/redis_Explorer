@@ -2877,3 +2877,16 @@ Delivered:
 - ✅ Contract gate `uv run python -m pytest src/tests -q` from ROOT → **806 passed, 0 failed, 0 skipped in 134s**, exit 0. No tests renamed, moved, or deselected.
 - ℹ️ Working tree carried one pre-existing uncommitted edit by another profile (`src/command_runner/integration.py`, `history=_UNSET` sentinel — @core-development); left untouched and uncommitted. The suite is green with it present; landing that change is its owner's call.
 - ℹ️ No fixes were required in owned scope, so the only commit for this card is this `PROGRESS.md` entry.
+
+## 2026-12-06 — M3 · Key-browser documentation build verified + stale content fixed (documentation)
+
+**Card:** `t_97fd84b7` — Build key browser documentation
+**Status:** ✅ Done — docs build green from ROOT with `--strict`, internal links verified; three stale/aspirational key-browser claims corrected in `docs/`.
+
+- ✅ `uv run --with mkdocs mkdocs build --strict` from ROOT → exit 0, zero errors/warnings ("Documentation built in 0.11 seconds"). Only an INFO: root `mkdocs.yml` nav omits `docs/index.md` — file outside `docs/` ownership (MANIFEST §4), flagged not fixed.
+- ✅ Internal links: programmatic check of all relative links + anchors across the 4 docs pages → 0 broken.
+- 🐛 `docs/user_guide.md` Key Browser chapter asserted unimplemented behavior: data-type filter, TTL editing (`-1` to persist), multi-selected group deletion, and a Value Inspector that opens on selection — none exist in `src/key_browser` (verified against `browser.py`, `ui/session.py`, `ui/tree_view.py`). Rewrote the chapter to the shipped contract: prefix tree on `:`, substring/glob search, read-only Type/TTL column, single-key delete behind modal confirm, stale-on-error refresh, embeddable-component status; Value Inspector relabeled *planned*.
+- 🐛 `docs/api_reference.md` listed M3 as "Planned … No public API yet" though `src.key_browser` / `src.key_browser.ui` ship a full tested API. Added the Key browser layer section (data + UI layers, error contract) with a usage example executed against the source tree; coverage and modules tables updated.
+- 🐛 `docs/developer_guide.md` "current status" note claimed `connection/` and `key_browser/` did not exist yet; both landed M2/M3 — corrected.
+- ℹ️ Known Limitations now carries an explicit Key Browser bullet (no TTL edit/type filter/multi-select; not wired into packaged window; no value inspector).
+- ℹ️ Pre-existing uncommitted edit by @core-development (`src/command_runner/integration.py`) left untouched, as in prior cards. `mkdocs.yml` root nav missing `index.md` is a candidate follow-up for the repo owner.

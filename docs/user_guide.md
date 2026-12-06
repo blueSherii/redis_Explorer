@@ -115,22 +115,63 @@ first start and can be edited manually while the application is closed.
 
 ### Key Browser
 
-- Tree view of keys with folders representing prefixes.
-- Search by key name pattern and filter by data type.
-- Edit TTL directly on a key; set `-1` to remove the expiration.
-- Delete single keys or multi-selected groups after confirmation.
+The Key Browser lists every key in the connected database as a tree.
+Key names are split on `:` — the Redis namespace convention — so
+prefixes become folders: `user:1:name` appears under folder `user`,
+then subfolder `1`. Folders show how many keys they contain, start
+expanded, and stay collapsed if you collapsed them (a delete or search
+never re-expands your view). Keys that are also prefixes (for example
+`user:1` alongside `user:1:name`) render as real keys that have
+children — a key never disappears behind its folder. An empty result
+is shown with a `(no keys)` filler row, so an empty database looks
+different from a failed fetch.
 
-### Value Inspector
+#### Searching keys
 
-Selecting a key in the Key Browser opens its value in the inspector:
+Type in the search box and press Enter (or click **Apply**) to filter
+by key name. A mode dropdown next to the box chooses how the query is
+interpreted:
 
-- String values are shown in an editor matched to the data type and can
-  be edited directly.
-- Hashes, lists, sets, and sorted sets are listed field by field;
-  sorted sets also show each member's score.
-- Streams show their metadata (length, last id) alongside recent
-  entries.
-- The inspector header reports the key type and remaining TTL.
+- **substring** (default) — case-insensitive match anywhere in the key
+  name, so `name` finds `User:1:Name`.
+- **glob** — a Redis key pattern such as `user:*` or `cache:?7`, where
+  `*` matches any run of characters and `?` exactly one.
+
+Results are sorted and de-duplicated, and the status bar reports the
+outcome (for example `42 keys match 'user:' (substring)`). **Clear**
+drops the filter; **Refresh** re-fetches from the server. If the
+server can't be reached during a refresh, your current tree stays on
+screen and the status bar shows `Refresh failed: …` — transient
+network problems never blank the browser.
+
+The second column reports each key's data type and remaining TTL as
+read-only information (`string · persistent`, `hash · 90s`). Editing
+TTLs and filtering by data type are not implemented yet (see Known
+Limitations).
+
+#### Deleting keys
+
+Select one key and click **Delete Selected**. A confirmation dialog
+(`Permanently delete key 'user:1:name' from Redis?`) guards every
+deletion. On confirm, the key is removed from Redis and from the tree,
+and the status bar confirms it (`Deleted 'user:1:name' · 41 keys`).
+Only single-key deletion exists today — the tree takes one selection at
+a time, and deleting a key that vanished in the meantime is reported as
+`'…' did not exist` rather than an error.
+
+**Current state.** The Key Browser ships as an embeddable component
+(`src.key_browser.ui`); it is not wired into the packaged application
+window yet, and this chapter describes its behaviour once embedded. See
+the API Reference for its controller (`KeyBrowserSession`) and widget
+(`KeyBrowserTreeView`) contracts.
+
+### Value Inspector (planned)
+
+A value editor — strings in a type-aware editor, hashes/lists/sets/
+sorted sets field by field, streams with their metadata — is planned
+as part of the MANIFEST scope but has **not shipped yet**. Today key
+selection stays inside the Key Browser, whose `Type / TTL` column is
+the only per-key inspection available.
 
 ### Command Runner
 
@@ -795,6 +836,13 @@ partial import. Existing keys with the same names are overwritten.
 - Export/import handles string values only; keys holding other Redis
   types (lists, sets, sorted sets, hashes, streams) cannot be included
   in a snapshot yet.
+- The Key Browser lists, searches, and deletes keys only: TTL editing
+  and data-type filtering (MANIFEST §5 M3) are not implemented, the
+  `Type / TTL` column is read-only, deletion works on one selected key
+  at a time (no multi-select), and the tree view is an embeddable
+  component (`src.key_browser.ui`) not yet wired into the packaged
+  application window. The value inspector described in MANIFEST §1 has
+  no implementation yet.
 - The real-time monitoring dashboard opens as its own window (via
   `python -m src.visualization.dashboard`) and is not yet integrated
   into the main application menu.

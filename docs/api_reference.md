@@ -22,7 +22,8 @@ each feature group to its public API and current status on `main`:
 | Real-time monitoring: slow log (M7)                        | `src.visualization.slowlog_widget.SlowLogWidget`                 | Implemented, contract in `MANIFEST_CONTRACTS_M7.md` |
 | Packaging / distribution entry point (M12)                 | `src/packaging/launcher.py`                                      | Implemented (PyInstaller entry script)              |
 | Connection manager GUI, TLS/ACL, Cluster/Sentinel (M2, M6) | `src.connection.topology`, `src.ui.topology_selector`            | Implemented, pytest-covered                         |
-| Key browser and value inspector (M3)                       | Planned under `src/key_browser/`                                 | No public API yet                                   |
+| Key browser: list, search, delete keys (M3)                | `src.key_browser`, `src.key_browser.ui`                          | Implemented, pytest-covered                         |
+| Value inspector (M3)                                       | None yet                                                         | Planned; no public API yet                          |
 | Interactive command console with history (M4)              | `src/command_runner/`: export/import only today, console planned | No public API yet                                   |
 | Data visualisation charts: memory, distribution, TTL (M5)  | `src/visualization/`: monitoring widgets today, charts planned   | No public API yet                                   |
 | Theme switching (M9)                                       | Fixtures only in `src/tests/test_theme.py`                       | No production module or public API yet              |
@@ -60,6 +61,8 @@ the same change that introduces it.
 | Module                                | Owner (MANIFEST section 4) | Public API                                                                            |
 | ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------- |
 | `src/connection/topology.py`          | core-development           | `ConnectionConfig`, `TopologyConnectionManager`, config + manager API                 |
+| `src/key_browser/browser.py`          | core-development           | `KeyBrowser`, `KeyInfo`, `SearchMode`, error hierarchy                                |
+| `src/key_browser/ui/`                 | core-development           | `KeyBrowserSession`, `build_tree()`, `TreeNode`, `KeyBrowserTreeView`                 |
 | `src/command_runner/export_import.py` | core-development           | `export_selected_keys()`, `import_snapshot()`, `validate_snapshot()`                  |
 | `src/visualization/pubsub_widget.py`  | data-visualization         | `PubSubWidget` (subscribe/poll API)                                                   |
 | `src/visualization/slowlog_widget.py` | data-visualization         | `SlowLogWidget` (poll/filter API)                                                     |
@@ -201,6 +204,128 @@ Output (executed from the repository root with `uv run python`):
 PING on client->10.0.0.5:6379 -> PONG
 10.0.0.9:6379 1
 10.0.0.5:6379 -> 10.0.0.9:6379 (sentinel failover)
+```
+
+## Key browser layer — `src.key_browser`
+
+The M3 key-level operations and tree UI in two layers: a deterministic,
+dependency-injected backend facade (`KeyBrowser`) that never touches
+Tkinter, and an observable UI stack (`KeyBrowserSession` controller,
+pure `tree_model`, Tk `KeyBrowserTreeView` widget) built exclusively on
+that facade. Nothing connects or creates a Tk root at import time, so
+both layers are headless-safe; `redis` is imported lazily inside
+`KeyBrowser.connect`.
+
+### Data layer — `src.key_browser.browser`
+
+- `KeyBrowser(client, *, scan_count=100)` — wraps any redis-py-shaped
+  client (dependency injection; tests and the UI use fakes). Also
+  constructible against a live server with
+  `KeyBrowser.connect(host="localhost", port=6379, *, db=0, username=None,
+  password=None, socket_connect_timeout=5.0, scan_count=100)`, which
+  PINGs fail-fast. Both forms are context managers; `close()` is
+  idempotent and never raises, and using a closed browser raises
+  `KeyBrowserConnectionError`.
+- `.list_keys(pattern="*") -> list[str]` — every key matching the Redis
+  glob *pattern*, collected with a `SCAN` cursor loop (never `KEYS`),
+  returned de-duplicated and sorted.
+- `.search_keys(query, mode="substring"|"glob", *, limit=None) -> list[str]`
+  — `substring` is a case-insensitive match anywhere in the key name;
+  `glob` runs *query* as a Redis key pattern server-side. Sorted like
+  `list_keys`; `limit` (positive int) keeps a deterministic top-N.
+- `.describe_key(key) -> KeyInfo(name, key_type, ttl)` — snapshot for
+  tree rendering; `ttl` is seconds or `None` for persistent keys. A
+  missing key raises `InvalidKeyOperationError`.
+- `.delete_key(key) -> bool` — deletes the **literal** key (never a
+  glob); `True` if removed, `False` if it did not exist.
+
+Errors: `KeyBrowserError` base; `KeyBrowserConnectionError` (also a
+`ConnectionError`) for unreachable servers or mid-call link failures;
+`InvalidKeyOperationError` (also a `ValueError`) for bad arguments and
+missing keys. Client-side redis-py failures are always translated to
+these three classes before surfacing, so UI layers never see raw
+redis-py exceptions on documented paths.
+
+### UI layer — `src.key_browser.ui`
+
+- `KeyBrowserSession(browser=None, *, delimiter=":", limit=None,
+  include_metadata=False, on_update=None)` — the listing/search/
+  filter/delete controller. `.attach()` swaps the browser (reconnect
+  flow keeps filters and observers), `.refresh()` re-fetches honouring
+  the active filter, `.search(query, mode)` applies a filter (an empty
+  query clears it; bad input returns `False` and keeps the last view),
+  `.delete_key(key)` / `.delete_selected()` remove a key from Redis and
+  refresh the tree either way. Reads: `.visible_keys`, `.tree`,
+  `.key_info`, `.selected_key`, `.status`. Every state change notifies
+  observers, so "delete updates the UI" holds without manual repaints;
+  a failed refresh keeps the last good tree and reports
+  `Refresh failed: …` in `.status`. `include_metadata` opts into one
+  `TYPE`/`TTL` round-trip per visible key.
+- `build_tree(keys, delimiter=":") -> list[TreeNode]` (plus `flatten`)
+  — pure hierarchy building: a key that is also a prefix stays a real
+  node *and* gains children; segments round-trip exactly (including
+  empty ones like `a::b`). `DEFAULT_DELIMITER = ":"`.
+- `KeyBrowserTreeView(master, session=None, *, confirm_deletion=True,
+  dark=False)` — the Tk widget: search entry + substring/glob mode
+  combo, Apply/Clear/Refresh, **Delete Selected** behind a modal
+  confirmation (`messagebox.askyesno`), a read-only `Type / TTL` column,
+  and a status bar. Single selection (`selectmode="browse"`); folders
+  default to expanded and keep the user's collapse state across
+  repaints; an empty tree renders a `(no keys)` filler. Defined only
+  when `tkinter` imports; never calls `mainloop()`.
+
+### Usage example (verified)
+
+```python
+from src.key_browser import InvalidKeyOperationError, KeyBrowser, SearchMode
+from src.key_browser.ui import KeyBrowserSession
+
+
+class FakeRedis:  # minimal redis-py-shaped client for a demo keyspace
+    def __init__(self):
+        self.data = {
+            "user:1:name": "string", "user:1:email": "string",
+            "user:2:name": "string", "session:alpha": "hash",
+            "config:maxmemory": "string",
+        }
+
+    def scan(self, cursor=0, match="*", count=10):
+        import fnmatch
+        return 0, sorted(k for k in self.data if fnmatch.fnmatchcase(k, match))
+
+    def type(self, key):
+        return self.data.get(key, "none")
+
+    def ttl(self, key):
+        return 90 if key == "session:alpha" else -1
+
+    def delete(self, key):
+        return 1 if self.data.pop(key, None) is not None else 0
+
+
+with KeyBrowser(FakeRedis()) as browser:
+    browser.list_keys(pattern="user:*")
+    # ['user:1:email', 'user:1:name', 'user:2:name']
+    browser.search_keys("NAME", limit=2)          # case-insensitive substring
+    # ['user:1:name', 'user:2:name']
+    browser.search_keys("session:*", mode=SearchMode.GLOB)
+    # ['session:alpha']
+    info = browser.describe_key("session:alpha")
+    # KeyInfo(name='session:alpha', key_type='hash', ttl=90)
+    browser.delete_key("user:2:name")             # True
+    browser.delete_key("user:2:name")             # False (already gone)
+    try:
+        browser.describe_key("nope")
+    except InvalidKeyOperationError as exc:
+        ...  # key does not exist: 'nope'
+
+    session = KeyBrowserSession(browser, include_metadata=True)
+    session.refresh()                             # status: '4 keys'
+    session.search("user:", "substring")          # status: "2 keys match 'user:' (substring)"
+    [node.label for node in session.tree]         # ['user']
+    session.select("user:1:name")
+    session.delete_selected()                     # True
+    # status now: "Deleted 'user:1:name' · 1 keys match 'user:' (substring)"
 ```
 
 ## Export/Import backend — `src.command_runner.export_import`
