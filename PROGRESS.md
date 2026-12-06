@@ -2575,3 +2575,42 @@ Downstream: the app shell places the console with one call —
 
 Downstream: reviewers t_8d904886 / t_d84248c2 can now verify the
 chapter against this contract and the landed assets.
+
+## 2026-12-06 · M4 Command Runner docs VERIFIED complete (verification)
+
+**Task:** `Verify docs and update PROGRESS.md` (`t_d84248c2`) — verification
+lane for **[M4] Document command runner** (`t_8d904886`), whose work landed
+as `8d1700c` (chapter + 3 screenshots), `3fcd279` (mkdocs nav fix) and
+`930bee4` (author's PROGRESS entry); all pushed to `redis_Explorer/main`.
+
+- ✅ Chapter verified line-by-line against MANIFEST §§1–§4, the M4 milestone
+  line (auto-completion, history, syntax highlighting — all documented), and
+  the landed code: verb charset (`executor.py _VERB_RE`), 200-entry history
+  cap (`DEFAULT_HISTORY_LIMIT`), `~/.redis_explorer/command_history.json`,
+  1,000-line transcript cap (`DEFAULT_TRANSCRIPT_CHUNK_LIMIT`), key bindings
+  Return/↑/↓/Tab/Ctrl-Space with popup accept/dismiss, and all seven error
+  strings quoted in the chapter match `executor.py` verbatim.
+- ✅ t_2823947f's caveat honored: the chapter does NOT describe the
+  uncommitted `_UNSET` sentinel on `integration.py`; that worktree diff
+  belongs to the still-open implementation lane `t_b4b329f1`, was left
+  untouched, and full-suite verification below ran from a CLEAN checkout of
+  main without it.
+- 🖼️ Screenshots confirmed as valid PNGs referenced 3× in the built site;
+  vision-QA transcribed all three (`first-commands`,
+  `completion-and-arrays`, `error-handling`) and each matches its caption —
+  commands, replies, popup contents, red error lines and `failed after`
+  footers verbatim.
+- ✅ Verified from ROOT at final tip (this commit's parent chain):
+  `npx -y markdownlint-cli2 docs/user_guide.md` → **0 issues**;
+  `uv run --with mkdocs mkdocs build --strict` → exit 0, zero warnings,
+  "Documentation built in 0.10 seconds"; built-site internal link+anchor
+  check → 76 refs, **0 broken** across content pages (4 residual rows are
+  the theme's `404.html` root-absolute hrefs, valid when served);
+  `uv run python -m pytest src/tests -q` from a clean worktree of main @
+  `930bee4` → **643 passed**, exit 0.
+- ⚠️ Carry-forward (out of scope here): `docs/api_reference.md` and
+  `docs/developer_guide.md` carry 84 pre-existing MD013 line-length issues
+  (untouched since pre-M4 commits) — flag for the documentation profile's
+  next docs-wide sweep.
+
+**Verdict: t_8d904886 ACCEPTED — M4 documentation gate green.**
