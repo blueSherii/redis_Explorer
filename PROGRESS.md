@@ -2614,3 +2614,32 @@ as `8d1700c` (chapter + 3 screenshots), `3fcd279` (mkdocs nav fix) and
   next docs-wide sweep.
 
 **Verdict: t_8d904886 ACCEPTED — M4 documentation gate green.**
+
+## 2026-12-06 · M4 · Command-runner test-suite gate re-run (testing — t_219c613d)
+
+- ✅ Scope per MANIFEST §4: command-runner suites = `test_command_runner.py`,
+  `test_command_executor_history.py`, `test_console_integration.py`,
+  `test_console_widget.py`, `test_export_import*.py` (4 files) and
+  `test_integration_contracts.py` — every test importing `command_runner`.
+- ➕ Test-side fix (permitted, owned dir `src/tests/`): added
+  `src/tests/test_command_executor_format.py` (8 tests) covering the
+  remaining `format_reply`/`_format_element` branch gaps in `executor.py`
+  (nil/bool/number elements inside arrays, nested set/dict RESP2-map
+  rendering, unknown-object fallbacks at element and top level, plus an
+  end-to-end `CommandRunner.execute` shape check). Lifted
+  `src/command_runner/executor.py` coverage **89% → 100%**. No source files
+  touched.
+- ✅ Command-runner suites (verbose): **290 passed**, exit 0, with
+  `--cov=src/command_runner`: every module ≥92%, **TOTAL 98%**
+  (`executor.py 100%`, `__init__/completion/export_import/ui/__init__/widget
+  100%`, `console.py 97%`, `results.py 96%`, `integration.py 95%`,
+  `history.py 92%`).
+- ⚠️ Pre-existing worktree diff on `src/command_runner/integration.py`
+  (`_UNSET` sentinel, owned by open lane t_b4b329f1) was left untouched and
+  uncommitted — all verification below ran from a CLEAN checkout of main
+  without it, same convention as t_8d904886.
+- ✅ Full repository suite from ROOT: `uv run python -m pytest src/tests -q`
+  → **651 passed**, exit 0.
+
+**Verdict: t_219c613d PASSED — M4 command-runner test gate green with
+executor.py at 100% coverage.**
