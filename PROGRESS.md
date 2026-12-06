@@ -2699,3 +2699,42 @@ Both parent lanes done with ROOT commit SHAs verified on `redis_Explorer/main`:
 **Verdict: M4 COMMAND RUNNER GATE PASSED — tests green (651 passed, TOTAL
 98% coverage, executor.py 100%) and docs build strict-clean at main @
 `3c96892`; recorded by this commit.**
+
+## 2026-12-06 — M3 · Key browser data layer (core-development)
+
+**Task:** `Implement key browser Redis data layer` (`t_9e68c32a`)
+
+- ✅ Landed `src/key_browser/` (backend only; the tree-view UI is child card
+  `t_6f9e116a`, integration tests are child card `t_058c0781`) — commit
+  `f2488de`. Attempt 1 (2026-12-02) never landed; this is a fresh
+  implementation on main.
+- ✅ **API contract** (`src/key_browser/browser.py`, re-exported from
+  `src/key_browser/__init__.py`) for the UI/test children:
+  - `KeyBrowser(client=...)` — DI seam, any redis-py-shaped client (unit-test
+    and reuse path); `KeyBrowser.connect(host, port, db, username, password,
+    ...)` — fail-fast real connection (PING before return), context manager.
+  - `list_keys(pattern="*") -> list[str]` — SCAN-based (never KEYS),
+    de-duplicated, **sorted** → deterministic tree order.
+  - `search_keys(query, mode=SUBSTRING|GLOB, limit=None) -> list[str]` —
+    case-insensitive substring or Redis glob; sorted; `limit` = deterministic
+    top-N.
+  - `describe_key(key) -> KeyInfo(name, key_type, ttl)` — TTL `None` means
+    persistent; missing key raises.
+  - `delete_key(key) -> bool` — **literal key only, never a glob**; `True`
+    removed / `False` absent (idempotent delete for refresh flows).
+  - Errors: `KeyBrowserError` base; `KeyBrowserConnectionError` (also
+    `ConnectionError`) on connect/IO failures incl. mid-call;
+    `InvalidKeyOperationError` (also `ValueError`) on argument misuse /
+    missing key. Import-safe + headless (`redis` lazily imported).
+- ✅ Tests: `src/tests/test_key_browser_backend.py` — **59 passed**, two
+  layers: hermetic fakes through the DI seam (sorting, glob-vs-substring,
+  limits, multi-page SCAN cursor loop + stuck-cursor guard, validation,
+  close idempotency, error wrapping) and a live layer against an ephemeral
+  per-session `redis-server` on a private port (real connect/SCAN/DEL,
+  fail-fast connect failure; no-skip contract, same fixture pattern as
+  `test_monitoring.py`).
+- ✅ `uvx ruff@0.8.6 check --select E4,E7,E9,F` clean; headless
+  `import src.key_browser` OK (no Tk, no network at import).
+
+Next up: `t_6f9e116a` (tree-view UI on this API), then `t_058c0781`
+(integration tests).
