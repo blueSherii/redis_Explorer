@@ -116,6 +116,11 @@ Gate passed; PROGRESS updated.
 - ✅ Documentation build succeeded (site generated) – confirmed by parent task `t_d9865907`.
 - ✅ Gate passed; PROGRESS updated.
 
+> ⚠️ Superseded 2026-12-06: this early entry was recorded against a stale
+> tree (the "21 tests" figure predates the entire M2 connection module,
+> validation matrix and UI suites). The authoritative M2 gate record is the
+> CLOSED entry at the end of this file (card `t_7026882d`).
+
 ## 2026-12-02 — Packaging spec finalized
 **Task:** `Finalize PyInstaller spec for redis_explorer` (`t_744a6120`)
 - ✅ Built executable `dist/redis_explorer`
@@ -3051,3 +3056,22 @@ Delivered:
 - 📄 `docs/index.md` renders to `site/index.html` correctly despite being absent from the explicit nav tree (mkdocs 1.6 renders all docs pages; nav controls navigation only). Fix would be one line in root `mkdocs.yml`, which is outside `documentation`'s MANIFEST §4 ownership (`docs/`) — flagging, not editing, per standing convention.
 - 🧾 MANIFEST.md present at ROOT and read (§1–§4) before building; no changes needed in `docs/` this run, so this PROGRESS entry is the landing change.
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched — core-development's working tree.
+
+## 2026-12-06 — M2 · Connection Manager GATE CLOSED (project-lead)
+
+**Card:** `t_7026882d` — Update PROGRESS.md and close M2 gate
+**Status:** ✅ PASSED — both parent lanes completed green with ROOT SHAs on `redis_Explorer/main`; every check independently re-run from ROOT at gate-close time.
+
+**Parent lane evidence (contract #5):**
+- Test lane `t_b2f4ed2b` @ `41e31bf` — `uv run python -m pytest src/tests -q` → **1123 passed**, exit 0 (133.8s), and full-root `uv run python -m pytest -q` → **1123 passed**, exit 0; zero failures/skips, verified green with the pre-existing uncommitted `src/command_runner/integration.py` edit present.
+- Docs lane `t_d9865907` @ `1f1d171` — `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings; all 27 internal file/anchor refs across `docs/*.md` verified resolving (build report attached to the card).
+
+**Upstream M2 implementation/quality work already on `main` (evidence in entries above):** profiles schema + 0600 atomic JSON persistence (`t_c01a2621`); add/edit dialog UI with Test-Connection hook (`t_a1d1a6f4`); validation matrix contract `2a00983` (`t_e7fe9748`); validation suite — 169 hermetic tests, commits `851eb22`/`0068b24`/`acfe784`/`02b4802` (`t_553e2c71`); coverage supplement to 100% @ `9b968ad` (`t_8d09f560`); config contract spec `CONNECTION_CONFIG_SPEC.md` (`t_21dc7592`); user-guide chapter `a74ddbe` review-ACCEPTED vs MANIFEST §1–§4 (`t_7a8d7fe4`).
+
+**Independent gate re-verification from ROOT (`main` = `1f1d171`, in sync with `redis_Explorer/main`, 2026-12-06):**
+- ✅ Connection-Manager suites: `uv run python -m pytest src/tests/test_connection.py src/tests/test_connection_profiles.py src/tests/test_connection_editor.py src/tests/test_topology.py -q` → **400 passed**, exit 0.
+- ✅ Coverage: `uv run python -m pytest src/tests/test_connection.py --cov=src/connection --cov-report=term-missing -q` → **TOTAL 100%** (997/997 stmts; every file in `src/connection/` at 100%), 214 passed.
+- ✅ Contract gate: `uv run python -m pytest src/tests -q` → **1123 passed in 127.58s**, exit 0 — zero skips, renames or deselects.
+- ✅ Docs: `uv run --with mkdocs mkdocs build --strict` → exit 0 ("Documentation built in 0.13 seconds"); sole output is the pre-existing INFO that root-level `index.md` is absent from `mkdocs.yml` nav (cosmetic, root config outside MANIFEST §4 `docs/` ownership; already flagged for its owner).
+
+**Verdict:** M2 Connection Manager milestone gate is CLOSED. Known residuals — Connection-Manager screenshots still a 📷 placeholder pending macOS screen-recording access (tracked as `t_0f3a34c3`), and the dialog is documented as not yet wired into a packaged app menu — both are honest as-is and not gate blockers.
