@@ -115,16 +115,41 @@ first start and can be edited manually while the application is closed.
 
 ### Key Browser
 
-The Key Browser lists every key in the connected database as a tree.
-Key names are split on `:` — the Redis namespace convention — so
-prefixes become folders: `user:1:name` appears under folder `user`,
-then subfolder `1`. Folders show how many keys they contain, start
-expanded, and stay collapsed if you collapsed them (a delete or search
-never re-expands your view). Keys that are also prefixes (for example
-`user:1` alongside `user:1:name`) render as real keys that have
-children — a key never disappears behind its folder. An empty result
-is shown with a `(no keys)` filler row, so an empty database looks
-different from a failed fetch.
+The Key Browser lists, searches, and deletes the keys of the connected
+Redis database as a tree. Key names are split on `:` — the Redis
+namespace convention — so prefixes become folders: `user:1:name`
+appears under folder `user`, then subfolder `1`. Folders show how many
+keys they contain (`user/ (42)`), start expanded, and stay collapsed
+if you collapsed them (a delete or search never re-expands your view).
+Keys that are also prefixes (for example `user:1` alongside
+`user:1:name`) render as real keys that have children — a key never
+disappears behind its folder. An empty result is shown with a
+`(no keys)` filler row, so an empty database looks different from a
+failed fetch.
+
+![Placeholder for the Key Browser tree view screenshot](assets/key-browser/tree.png)
+
+*Placeholder — to be replaced with a screenshot: folders with key
+counts, a selected leaf key, and its `Type / TTL` column.*
+
+#### Opening the Key Browser
+
+**Current state.** The Key Browser ships as an embeddable component
+(`src.key_browser.ui`); it is not wired into the packaged application
+window yet. Embed `KeyBrowserTreeView` in any Tk parent and attach a
+`KeyBrowserSession` backed by a connected `KeyBrowser`; the API
+Reference documents both contracts (`KeyBrowserSession`,
+`KeyBrowserTreeView`) with a wiring example. Everything below
+describes the component's behaviour once embedded.
+
+Once opened, the browser shows:
+
+- A toolbar with a **Search:** entry, a **substring / glob** mode
+  dropdown, and **Apply**, **Clear**, and **Refresh** buttons;
+  **Delete Selected** sits at the right-hand end.
+- The key tree in two columns: `Keys` and a read-only `Type / TTL`.
+- A status bar along the bottom reporting the outcome of every action
+  (key counts, confirmations, errors).
 
 #### Searching keys
 
@@ -144,10 +169,24 @@ server can't be reached during a refresh, your current tree stays on
 screen and the status bar shows `Refresh failed: …` — transient
 network problems never blank the browser.
 
-The second column reports each key's data type and remaining TTL as
-read-only information (`string · persistent`, `hash · 90s`). Editing
-TTLs and filtering by data type are not implemented yet (see Known
-Limitations).
+![Placeholder for the Key Browser search screenshot](assets/key-browser/search.png)
+
+*Placeholder — to be replaced with a screenshot: a glob query applied,
+the filtered tree, and the `… keys match '…' (glob)` status line.*
+
+#### Viewing key details
+
+Select a key row to inspect it. The second column reports the key's
+data type and remaining TTL as read-only information
+(`string · persistent`, `hash · 90s`). Only one key can be selected
+at a time, and selecting a folder clears the selection — folders group
+keys, they are not keys themselves.
+
+There is no detail pane: today the `Type / TTL` column is all the
+per-key inspection the browser offers. A value editor for the
+selected key (the Value Inspector, described below) is planned as
+part of the MANIFEST scope but has **not shipped yet**, and filtering
+by data type is likewise not implemented (see Known Limitations).
 
 #### Deleting keys
 
@@ -155,15 +194,60 @@ Select one key and click **Delete Selected**. A confirmation dialog
 (`Permanently delete key 'user:1:name' from Redis?`) guards every
 deletion. On confirm, the key is removed from Redis and from the tree,
 and the status bar confirms it (`Deleted 'user:1:name' · 41 keys`).
-Only single-key deletion exists today — the tree takes one selection at
-a time, and deleting a key that vanished in the meantime is reported as
+Only single-key deletion exists today — the tree takes one selection
+at a time; pressing **Delete Selected** with only a folder selected
+prompts `Select a key to delete first.` instead of removing anything;
+and deleting a key that vanished in the meantime is reported as
 `'…' did not exist` rather than an error.
 
-**Current state.** The Key Browser ships as an embeddable component
-(`src.key_browser.ui`); it is not wired into the packaged application
-window yet, and this chapter describes its behaviour once embedded. See
-the API Reference for its controller (`KeyBrowserSession`) and widget
-(`KeyBrowserTreeView`) contracts.
+![Placeholder for the delete confirmation screenshot](assets/key-browser/delete-confirm.png)
+
+*Placeholder — to be replaced with a screenshot: the modal
+confirmation dialog guarding a delete.*
+
+#### Common usage examples
+
+All three walkthroughs assume a connected database holding 42 keys,
+among them `user:1:name`, `user:1:email`, `session:87:token`,
+`cache:a7`, and `cache:b7`.
+
+**Browse a namespaced dataset.**
+
+1. Click **Refresh**. The tree fills with every key and the status
+   bar reads `42 keys`.
+2. Click the twisty beside `session/` to collapse that folder. It
+   stays collapsed through later searches, deletes, and refreshes.
+3. Expand `user/`, then its subfolder `1/`, and click the row `name`
+   (the full key `user:1:name`). The second column shows its type and
+   TTL — for example `string · persistent`.
+
+**Find keys by substring, then by glob.**
+
+1. Type `name` in the search box, leave the mode at **substring**,
+   and press Enter. The tree narrows to every key whose name contains
+   that text (`User:1:Name` included — matching ignores case) and the
+   status bar reports the count, for example
+   `5 keys match 'name' (substring)`.
+2. Switch the mode dropdown to **glob**, replace the query with
+   `cache:?7`, and click **Apply**. `?` matches exactly one
+   character, so the tree shows `cache:a7` and `cache:b7` — status
+   bar: `2 keys match 'cache:?7' (glob)`.
+3. Click **Clear** to drop the filter and show the full keyspace
+   again.
+
+**Locate and delete a stale key.**
+
+1. Search `token` in **substring** mode and select
+   `session:87:token`.
+2. Click **Delete Selected**. The dialog asks
+   `Permanently delete key 'session:87:token' from Redis?` — click
+   **No** to abort with nothing touched.
+3. Click **Delete Selected** again and confirm with **Yes**. The key
+   disappears from the tree and the status bar confirms
+   `Deleted 'session:87:token' · 41 keys`.
+4. If someone else already deleted the key, the same flow ends with
+   `'session:87:token' did not exist` in the status bar instead of an
+   error, and the tree updates to what the server actually holds.
 
 ### Value Inspector (planned)
 
