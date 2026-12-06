@@ -2867,3 +2867,13 @@ Delivered:
 - ✅ CI-equivalent full run `uv run python -m pytest src/tests -q --cov=src/key_browser --cov-report=term-missing` from ROOT → **806 passed, 0 failed, 0 skipped**, exit 0. Module coverage line: `TOTAL src/key_browser 421 stmts / 22 miss / 95%`; every file ≥90% (`browser.py` 99%, `ui/session.py` 90%, `ui/tree_model.py` 99%, `__init__` files and `ui/tree_view.py` 100%).
 - ✅ Gate COVERAGE ≥90% met for the whole `src/key_browser` package under test (all four suites: `test_key_browser_backend.py`, `test_key_browser_ui.py`, `test_key_browser_integration.py`, `test_key_browser.py`).
 - ℹ️ No product-bug or seam failures surfaced; no changes outside `PROGRESS.md` made this card.
+
+## 2026-12-06 — M3 · Key-browser full test-suite run green (testing)
+
+**Card:** `t_3cd6b74d` — Run key browser test suite
+**Status:** ✅ Done — full key-browser suite and CI-equivalent full run green from ROOT on `main` (`a524b2c`); no code changes needed.
+
+- ✅ Key-browser suites (all four layers, one run): `uv run python -m pytest src/tests/test_key_browser.py src/tests/test_key_browser_backend.py src/tests/test_key_browser_integration.py src/tests/test_key_browser_ui.py -q` → **155 passed, 0 failed, 0 skipped** (backend 59 / tree-view GUI 27 / live integration 22 / hermetic UI 47).
+- ✅ Contract gate `uv run python -m pytest src/tests -q` from ROOT → **806 passed, 0 failed, 0 skipped in 134s**, exit 0. No tests renamed, moved, or deselected.
+- ℹ️ Working tree carried one pre-existing uncommitted edit by another profile (`src/command_runner/integration.py`, `history=_UNSET` sentinel — @core-development); left untouched and uncommitted. The suite is green with it present; landing that change is its owner's call.
+- ℹ️ No fixes were required in owned scope, so the only commit for this card is this `PROGRESS.md` entry.
