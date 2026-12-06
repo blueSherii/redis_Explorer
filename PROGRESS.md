@@ -2907,3 +2907,12 @@ Delivered:
 - ✅ Docs: `uv run --with mkdocs mkdocs build --strict` → exit 0 (sole output is the pre-existing INFO about root-level `index.md` missing from nav — not an error/warning; owner follow-up already flagged in `t_97fd84b7`).
 
 **Verdict:** M3 key browser milestone gate is CLOSED. Remaining known gaps are documented-as-planned (Value Inspector, TTL edit / type filter / multi-select delete, packaged-window wiring) and tracked in `docs/user_guide.md` Known Limitations — not gate blockers.
+
+## 2026-12-06 — t_bd60f322 · Key Browser chapter outline landed (documentation)
+
+**Card:** `t_bd60f322` — Outline Key Browser chapter from MANIFEST
+**Status:** ✅ Done — outline produced and committed as `KEY_BROWSER_OUTLINE.md` (repo root).
+
+- 📝 Outline built from MANIFEST §1–§4 (goal/scope, architecture ownership of `src/key_browser/`, file-based contracts, docs ownership) and verified against the shipped implementation (`browser.py`, `ui/session.py`) — covers purpose, opening, tree browsing, substring/glob search, key details, deletion, usage examples, and `docs/assets/` screenshot placement.
+- ℹ️ Card body honoured: `docs/user_guide.md` not edited. The chapter drafted from this outline already ships there and was corrected to the shipped contract during the M3 gate (`9f26fb4`, gate closed `t_e0f18c69`); this file is its standing outline for future redrafts.
+- ✅ Verification from ROOT after landing: `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings (sole pre-existing INFO: root nav omits `index.md`, outside docs ownership). No docs files touched by this card; prior link check (0 broken) stands.
