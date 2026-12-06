@@ -2819,3 +2819,41 @@ Next up: `t_058c0781` (key-browser integration tests against live Redis).
   ROOT **779 passed**, exit 0 (baseline 757 + 22).
 
 Next up: `t_debdb31c` (child card downstream of this coverage).
+
+## 2026-12-06 — M3 · Key-browser pytest UI tests (testing)
+
+**Card**: `t_280bbbd3` — Write pytest-qt UI tests for key browser
+**Status**: ✅ Done — hermetic UI suite landed, full suite green from ROOT.
+
+Delivered:
+
+- ✅ `src/tests/test_key_browser.py` — **27 tests**, black-box over the
+  public surfaces only (`KeyBrowser` + injected redis-py-shaped fake,
+  `KeyBrowserSession`, `KeyBrowserTreeView`). No network, no live Redis;
+  deterministic seed fixture (mixed-case keys so case behaviour is
+  observable at the widget level).
+- ✅ Harness: this app's GUI is Tkinter (MANIFEST §1), not Qt, so
+  `pytest-qt` is inapplicable; per the card's "or equivalent" clause the
+  repo's already-configured GUI harness is used — the session-scoped
+  offscreen `tk_root` from `src.tests.test_theme` (plugin-registered via
+  top-level `conftest.py`), same as the other Tk suites.
+- ✅ Coverage: initial listing/population (sorted, delimiter-grouped tree,
+  folder leaf-counts, refresh-after-out-of-band-write, waiting / not-
+  connected banners); search filtering incl. case behaviour (SUBSTRING
+  case-insensitive vs case-sensitive Redis GLOB — pinned both directions),
+  `<Return>` binding present (Aqua drops synthetic keys → command invoked
+  directly), Clear / whitespace-clears-filter; empty DB + no-match
+  `(no keys)` filler and exact status lines; delete removes the key from
+  Redis *and* the tree (literal-key DEL, selection cleared, folder rows and
+  empty selection refuse with the hint, filter survives the delete refresh,
+  last-key delete falls back to the filler); confirmation gate (`askyesno`
+  No keeps the key with zero DEL calls, Yes deletes) and error degradation
+  (failed scan → `Refresh failed:` + last-good tree stays; failed DEL →
+  `Delete failed:` + row stays).
+- ✅ Tk pitfall re-used (already in PROGRESS): `tree.selection_set()` queues
+  `<<TreeviewSelect>>` at the event-loop tail — every selection site pumps
+  `view.update()` before acting.
+- ✅ Gates: `--collect-only -q src/tests/test_key_browser.py` lists 27;
+  file green with `-rs` (zero skips); full suite
+  `uv run python -m pytest src/tests -q` from ROOT **806 passed**, exit 0
+  (baseline 779 + 27).
