@@ -2738,3 +2738,50 @@ Both parent lanes done with ROOT commit SHAs verified on `redis_Explorer/main`:
 
 Next up: `t_6f9e116a` (tree-view UI on this API), then `t_058c0781`
 (integration tests).
+
+## 2026-12-06 — M3 · Key browser tree view UI (core-development)
+
+Card: t_6f9e116a. Built strictly on the t_9e68c32a backend API
+(`src.key_browser.KeyBrowser`) — no second Redis client, never `KEYS`, and
+the Tk layer imports headless-clean (no `mainloop()`, no display needed).
+
+- ✅ `src/key_browser/ui/tree_model.py` — pure key→tree projection:
+  `build_tree(keys, delimiter=":")` nests Redis keys into
+  `TreeNode(label, path, is_key, children, key_count)` with bottom-up
+  subtree counts; a key that is also a folder prefix (`user:1` +
+  `user:1:name`) renders as one expandable key node. `flatten()` yields
+  the depth-first visible rows given a collapsed-set — the view paints
+  from this model instead of hiding Treeview nodes.
+- ✅ `src/key_browser/ui/session.py` — headless controller
+  (`KeyBrowserSession`): attaches to a `KeyBrowser`; `refresh()`,
+  `search(query, mode)`, `clear_filter()`, `delete_key(key)`,
+  `select(path)`/`delete_selected()`; observer fan-out repaints views
+  after every mutation — the "UI updates after delete/filter" acceptance
+  is provable without Tk. Filtering rebuilds from backend
+  `search_keys()` (single source of truth, identical ordering to
+  `list_keys`). Stale-on-error: `KeyBrowserError` lands in
+  `session.status`, last good tree stays visible.
+- ✅ `src/key_browser/ui/tree_view.py` — `KeyBrowserTreeView(ttk.Frame)`:
+  toolbar (query Entry + substring/glob Combobox + Apply/Clear/Refresh),
+  Treeview (Key/Info columns) with type·TTL metadata when enabled,
+  status bar; Delete acts only on the selected key (folder selection
+  clears the target first); confirmation dialog injectable for tests.
+  **No tkinter Variable objects anywhere** — house convention from
+  `command_runner/ui/console.py`; dangling named Tcl variables whose
+  wrappers outlive a destroyed widget fire GC-time `__del__` Tcl calls on
+  arbitrary threads and were empirically bleeding into the full-suite run
+  (unraisable warnings + a PubSubWidget timing failure; zero after this
+  change). Colouring via Treeview tags only — M9 theming owns palettes.
+- ✅ Tests: `src/tests/test_key_browser_ui.py` — **47 passed**, three
+  layers: pure model (nesting/counts/collapse/flatten), session over a
+  redis-py-shaped `FakeRedis` (filter semantics, delete removes from
+  store + tree, observer fires, stale-on-error status), real offscreen Tk
+  view on the shared `tk_root` fixture (search filters visible tree,
+  Delete removes from Redis + widget, repaint after backend change,
+  destroy unhooks observer). No live Redis here by design — the live
+  end-to-end matrix is t_058c0781's job.
+- ✅ Gates: full suite `uv run python -m pytest src/tests -q` from ROOT
+  **757 passed**, exit 0 (baseline 710 + 47); `env -u DISPLAY` import of
+  `src.key_browser.ui` OK; ruff clean.
+
+Next up: `t_058c0781` (key-browser integration tests against live Redis).
