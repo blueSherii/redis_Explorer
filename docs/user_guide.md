@@ -75,41 +75,278 @@ published with a SHA-256 checksum file; verify the checksum before use.
 ### First launch
 
 Run `redis-explorer` from a terminal, or open the application shortcut
-created by your package manager. On first start the connection list is
-empty; add your first server with **Connections → Add New**.
+created by your package manager. On first start no connections are
+saved yet; add your first server with the
+[Connection Manager](#connection-manager).
 
 ## Configuration
 
-Settings and saved connections live in the user configuration file at
-`~/.redis_explorer/config.json`. The file is created automatically on
-first start and can be edited manually while the application is closed.
+The only persistent user settings this application owns are saved
+connections: a versioned JSON file at
+`~/.redis_explorer/connections.json`, created automatically on the
+first save and written atomically with owner-only permissions (`0600`)
+because profiles may contain passwords. Command history is kept
+separately in `~/.redis_explorer/command_history.json`.
 
 ### Connection Manager
 
-- Open **Connections → Add New**.
-- Choose the topology: **Standalone**, **Cluster**, or **Sentinel**
-  (see [Topology Support](#topology-support)).
-- Provide host and port (defaults to `6379` for standalone instances).
-- Optionally configure TLS and ACL credentials, as described below.
-- Click **Test Connection**; a green indicator confirms success.
-- Saved connections appear in the sidebar. Select one and click
-  **Connect** to open it, **Edit** to change it, or **Remove** to
-  delete it.
+The Connection Manager creates, edits, and tests connections: a modal
+dialog titled **Add Redis Connection** (or **Edit Redis Connection —
+`<name>`** when editing an existing profile) covering the three
+supported topologies plus TLS and ACL credentials. Every form field maps
+one-to-one to the JSON keys documented in
+[saved connection profiles](#saved-connection-profiles), and both paths
+— dialog or hand-edited file — run through exactly the same validation,
+so a profile that saves from the UI is byte-equivalent to the JSON you
+could write yourself.
 
-### TLS
+> **Current state.** The dialog ships as `src.connection.ui.dialog` and
+> is covered by the connection test suite, but it is not yet wired into
+> a menu of the packaged application window. It runs standalone with:
+>
+> ```bash
+> uv run python -m src.connection.ui.dialog
+> ```
+>
+> Run this way it prints the validated profile instead of persisting it
+> (the standalone entry point does not write `connections.json`). The
+> rest of this section describes the shipped dialog and store;
+> [Topology Support](#topology-support) covers how saved profiles are
+> used at runtime.
 
-- Enable **Use TLS** in the connection dialog.
-- Specify `ca.pem`, `cert.pem`, and `key.pem` as required by your
-  server. Client certificates are optional for CA-only verification.
-- Use the test button to confirm the handshake before saving.
+> 📷 **Screenshot placeholder** — *Connection editor:* Standalone
+> topology with host/port/database filled in, ACL fields, TLS enabled,
+> and a green `Connection test succeeded.` status line. Capture target:
+> `docs/assets/connection-manager/editor.png` via
+> `scripts/capture_connection_manager.py` (pending macOS screen-recording
+> access for unattended sessions; see `PROGRESS.md`).
 
-### ACL authentication
+#### Editor layout
 
-- Enter the **Username** and **Password** fields. The UI masks
-  passwords.
-- Leave the username empty for legacy `requirepass`-only servers.
-- Insufficient key or command permissions are reported as server errors
-  while you use the application.
+The dialog groups its fields as follows:
+
+- **Connection** — *Profile name* (must be non-empty and unique,
+  ignoring case) and a *Topology* selector: **Standalone**, **Cluster**,
+  or **Sentinel**. Switching topology swaps the server panel below;
+  values you typed into the other panels are kept while you compare.
+- **Standalone server** — *Host* (default `localhost`), *Port* (default
+  `6379`), and *Database (db)* (default `0`). See
+  [Topology Support](#topology-support) for what is valid per topology.
+- **Cluster server** — comma-separated *Seed nodes* and *Retry
+  attempts*. An empty seed list falls back to the Standalone panel's
+  host and port, so a single-node address is enough to join a cluster.
+- **Sentinel** — comma-separated *Sentinels* endpoints, *Service name*
+  (required, e.g. `mymaster`), and optional credentials for the Sentinel
+  nodes themselves, distinct from the master's. See
+  [Topology Support](#topology-support).
+- **ACL credentials** — masked *Password* and *Username*, with a show
+  toggle. See [ACL credentials](#acl-credentials).
+- **TLS** — a *Use TLS* enablement, *Verify server hostname* (on by
+  default), and file pickers for the CA certificate, client
+  certificate, and client key. See [TLS](#tls).
+- **Timeouts (seconds, blank = default)** — *Socket timeout* and
+  *Connect timeout* for data-plane clients.
+
+Along the bottom are **Test Connection**, **Save**, and **Cancel**. The
+dialog itself never touches disk and never opens a socket — connecting
+happens only when you click **Test Connection**, and host applications
+can disable that button where there is nothing to test against.
+
+#### Adding or editing a connection
+
+1. Open the editor as described above.
+2. Pick the **Topology**, then fill its server panel: host and port for
+   standalone, seed nodes for a cluster, sentinels plus service name
+   for Sentinel.
+3. If the server authenticates, enter the **Username** and **Password**
+   ([ACL credentials](#acl-credentials)).
+4. If the endpoint speaks TLS, enable **Use TLS** and supply the
+   certificate paths ([TLS](#tls)); use **Test Connection** to confirm
+   the handshake before saving.
+5. Leave the timeouts blank unless the defaults do not suit you (for
+   example, a server across a WAN).
+6. Click **Test Connection**. Success shows `Connection test succeeded.`
+   in the status line; failure shows the error in red and keeps your
+   values editable. Network-level failures (`ConnectionError: …`) mean
+   the server could not be reached — host, port, or firewall — rather
+   than a complaint from the server itself.
+7. Click **Save**. An invalid form is refused with a red list of
+   `Field: message` lines — fix and save again. A valid form yields a
+   validated profile which the application persists to
+   `~/.redis_explorer/connections.json`.
+
+**Cancel**, Escape, or closing the window always means *discard* — a
+partially built profile is never produced.
+
+#### TLS
+
+TLS is off unless you enable **Use TLS**. When enabled:
+
+- **CA certificate** — used to verify the server; required for private
+  certificate authorities.
+- **Client certificate / Client key** — mutual TLS. The two must be set
+  as a pair; setting only one is rejected with
+  `tls certfile and keyfile must be provided together`. Client
+  certificates are optional when CA-only verification suffices.
+- **Verify server hostname** — on by default. Disable it only for a
+  self-signed lab server whose certificate does not match the address
+  you connect to; never in production.
+
+The dialog checks that the chosen files exist but not that they parse —
+an unreadable or malformed certificate surfaces at connect time (during
+**Test Connection**) rather than in the form. With TLS off, any stale
+certificate paths are stripped from the saved profile. There is no
+control for pinning TLS versions or cipher suites; the installed
+redis-py's defaults apply.
+
+#### ACL credentials
+
+- Enter the Redis **Username** and **Password**; leave both blank for
+  servers that require no authentication.
+- For legacy `requirepass`-only servers (no named users), fill in just
+  the password — the username is omitted independently, which
+  authenticates as the server's `default` user.
+- The password is masked in the UI (with an explicit show toggle) and
+  is redacted in logs, status lines, and exception messages. It is
+  stored verbatim in `connections.json` — an explicit choice for a
+  local desktop tool whose store enforces `0600` permissions; disk-level
+  encryption remains your operating system's responsibility.
+- The application manages *using* credentials, not Redis ACL rules
+  themselves: provision the user with `ACL SETUSER` or an `aclfile`.
+  Insufficient key or command permissions surface as server errors
+  while you work, not at save time.
+- For Sentinel deployments, credentials for the Sentinel nodes
+  (Sentinel panel) are separate from those of the discovered master
+  (ACL credentials panel); both can be set independently.
+
+#### Saved connection profiles
+
+Every saved profile is a single JSON object; the file itself is a
+versioned envelope:
+
+```json
+{
+  "version": 1,
+  "profiles": [ ... one object per connection ... ]
+}
+```
+
+A legacy bare-list file (top-level `[ ... ]`) still loads and is
+normalised to the envelope on the next save; any other `version` value
+fails with a typed error naming the path. The four snippets below are
+the shapes that validation accepts — shown per topology:
+
+Standalone, minimal — every key except `name` has a default:
+
+```json
+{"name": "local", "host": "localhost", "port": 6379}
+```
+
+Standalone with TLS and ACL, plus explicit timeouts:
+
+```json
+{
+  "name": "prod-us",
+  "topology": "standalone",
+  "host": "redis.internal",
+  "port": 6380,
+  "db": 2,
+  "username": "explorer",
+  "password": "<secret>",
+  "tls": true,
+  "tls_ca_certs": "/etc/ssl/certs/redis-ca.pem",
+  "tls_certfile": "/etc/ssl/clients/explorer-cert.pem",
+  "tls_keyfile": "/etc/ssl/clients/explorer-key.pem",
+  "tls_check_hostname": true,
+  "socket_timeout": 5.0,
+  "socket_connect_timeout": 2.5
+}
+```
+
+Cluster — the same flat credentials and TLS keys apply to the seeds and
+to every cluster node discovered from them:
+
+```json
+{
+  "name": "prod-cluster",
+  "topology": "cluster",
+  "host": "10.0.0.1",
+  "port": 6379,
+  "username": "explorer",
+  "password": "<secret>",
+  "tls": true,
+  "tls_ca_certs": "/ca.pem",
+  "cluster": {
+    "seeds": ["10.0.0.1:6379", "10.0.0.2:6379"],
+    "retry_attempts": 3
+  }
+}
+```
+
+Sentinel — flat credentials authenticate to the discovered master; the
+`sentinel_username`/`sentinel_password` pair authenticates only the
+Sentinel RPCs:
+
+```json
+{
+  "name": "ha-main",
+  "topology": "sentinel",
+  "username": "appuser",
+  "password": "<secret>",
+  "tls": true,
+  "tls_ca_certs": "/ca.pem",
+  "sentinel": {
+    "sentinels": ["10.0.0.1:26379", "10.0.0.2:26379"],
+    "service_name": "mymaster",
+    "sentinel_username": "sentinel-ro",
+    "sentinel_password": "<secret>"
+  }
+}
+```
+
+Key rules — identical whether a profile came from the dialog or a
+hand-edited file, since both go through `ConnectionConfig` validation:
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `name` | — | Non-empty and unique ignoring case (enforced by the store) |
+| `topology` | `"standalone"` | `standalone` / `cluster` / `sentinel`, case-insensitive |
+| `host`, `port` | `localhost`, `6379` | Port 1–65535; also the cluster seed fallback |
+| `db` | `0` | Standalone and Sentinel only — never sent to cluster clients |
+| `username`, `password` | omitted | Each optional independently; see [ACL credentials](#acl-credentials) |
+| `tls` | `false` | Gates every `tls_*` key below |
+| `tls_ca_certs` | omitted | CA bundle used to verify the server |
+| `tls_certfile`, `tls_keyfile` | omitted | Required as a pair (mutual TLS) |
+| `tls_check_hostname` | `true` | Disable only for self-signed lab servers |
+| `socket_timeout`, `socket_connect_timeout` | library defaults | Seconds; data-plane clients |
+| `cluster.seeds` | `[]` | `host[:port]` strings; empty falls back to host/port |
+| `cluster.retry_attempts` | library default | Maps to redis-py's `cluster_error_retry_attempts` |
+| `cluster.require_full_coverage` | library default | Cluster read consistency |
+| `sentinel.sentinels` | required for Sentinel | At least one endpoint when the topology is Sentinel |
+| `sentinel.service_name` | required for Sentinel | Monitored master name |
+| `sentinel.sentinel_username`, `sentinel.sentinel_password` | omitted | Sentinel-node auth, forwarded as `sentinel_kwargs` |
+| `sentinel.socket_timeout` | `1.0` | Per-Sentinel RPC timeout — distinct from the flat key |
+
+The file is written atomically (temp file plus rename), so an interrupted
+save never corrupts previously saved profiles. Loading is forgiving: a
+missing or empty file simply means *no connections*, and one bad profile
+entry is skipped with a warning while the rest stay usable; a malformed
+envelope raises a typed `CorruptConnectionsFileError` naming the path.
+**Unknown keys are rejected loudly** — a typo like `"pasword"` in a
+hand-edited file fails that profile's validation instead of being
+silently ignored (at load time, the offending entry is the one skipped).
+
+#### Connection Manager troubleshooting
+
+| Symptom | Cause / fix |
+| --- | --- |
+| `unknown connection profile keys: pasword` | Key typo in hand-edited JSON — the valid names are in the table above. At load time the bad entry is skipped with a warning. |
+| `tls certfile and keyfile must be provided together` | Set both client certificate paths, or clear both. |
+| `port must be an integer in 1..65535` | Port left blank-but-nonnumeric or out of range in the form or file. |
+| `invalid endpoint '...' (expected host or host:port)` | Seed/Sentinel list item malformed — use `host`, `host:port`, or `[::1]:6379` for IPv6, separated by commas. |
+| `TopologyConnectionManager needs a ConnectionConfig` | Programming error in host code calling the manager directly — pass a validated config. |
+| Test fails with `ConnectionError: ...` | The server was unreachable (host, port, firewall, TLS mismatch) — not a server-side complaint. |
+| Saved profile vanishes after restart | Its entry failed load-time validation and was skipped — check its keys against the table, or re-create it in the dialog. |
 
 ## Core Features
 
