@@ -74,6 +74,11 @@ All chart‑related test criteria are satisfied; downstream UI refresh tasks can
 - ✅ All command runner tests passed (17)
 - ✅ Documentation build succeeded (site generated)
 
+> ⚠️ Superseded 2026-12-06: this early entry was recorded against a stale
+> tree (the "17 tests" figure predates the full M4 console/executor suites).
+> The authoritative M4 gate record is the consolidated 2026-12-06 entry at
+> the end of this file.
+
 ## 2026-12-02 — M5 · Visualisation gate
 
 **Task:** `[M5-Gate] Verify visualisation core tests and documentation build` (`t_c02fb2e4`)
@@ -2668,3 +2673,29 @@ executor.py at 100% coverage.**
 
 **Verdict: t_f8b2fa0b COMPLETE — command-runner docs build succeeds with
 zero errors and all internal links verified.**
+
+## 2026-12-06 · M4 · Command Runner gate — consolidated verdict (project-lead — t_98325c97)
+
+Both parent lanes done with ROOT commit SHAs verified on `redis_Explorer/main`:
+
+- ✅ **Test lane** (`t_219c613d`, commit `99a3dc8`): command-runner suites
+  **290 passed**; full repository suite **651 passed**, exit 0; coverage
+  **TOTAL 98%** (`executor.py` **100%**, all `command_runner` modules ≥92%).
+- ✅ **Docs lane** (`t_f8b2fa0b`, commit `3c96892`):
+  `uv run --with mkdocs mkdocs build --strict` → exit **0**, zero errors;
+  Command Runner chapter pages generated (`command-runner`, `-prerequisites`,
+  `-troubleshooting` anchors); built-site internal link check 28 refs /
+  **0 broken**.
+- ✅ **Live re-verification from ROOT at gate time** (2026-12-06 03:32 CET,
+  main @ `3c96892`): `uv run python -m pytest src/tests -q` → **651 passed
+  in 128.63s**, exit 0; `uv run --with mkdocs mkdocs build --strict` →
+  "Documentation built in 0.11 seconds", exit 0 (only the known non-fatal
+  INFO that `docs/index.md` is absent from `nav:`).
+- ℹ️ Notes: the pre-existing uncommitted worktree diff on
+  `src/command_runner/integration.py` (open lane `t_b4b329f1`) was left
+  untouched and excluded from this commit; the stale 2026-12-02 "M4 ·
+  Command Runner gate" entry above has been marked superseded.
+
+**Verdict: M4 COMMAND RUNNER GATE PASSED — tests green (651 passed, TOTAL
+98% coverage, executor.py 100%) and docs build strict-clean at main @
+`3c96892`; recorded by this commit.**
