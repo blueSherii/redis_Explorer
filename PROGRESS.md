@@ -2982,3 +2982,14 @@ Delivered:
 - ⚠️ Aqua quirk honoured: synthetic `<Escape>` key events are dropped by the macOS Tk test pump (same finding as `src/tests/test_key_browser.py`), so CV-DIALOG-01 asserts the `<Escape>` + `WM_DELETE_WINDOW` bindings are registered and drives the shared `cancel()` handler directly.
 - ✅ Verification from ROOT: `uv run python -m pytest --collect-only -q src/tests/test_connection.py` → **169 tests collected**; `uv run python -m pytest src/tests/test_connection.py -q` → **169 passed**, exit 0; full `src/tests` suite → **1078 passed**, exit 0 (no regressions).
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched; CI test-job remains red on the known missing-`redis-sentinel`-binary coverage cascade (owned by `t_48006781`).
+
+## 2026-12-06 — t_8d09f560 · Connection module coverage verified & raised to 100% (testing)
+
+**Card:** `t_8d09f560` — Verify coverage and update progress
+**Status:** ✅ Done — supplement landed on `main` as `9b968ad` (`src/tests/test_connection.py`, +45 tests, no module code touched).
+
+- 📊 Coverage command (per card): `uv run python -m pytest src/tests/test_connection.py --cov=src/connection --cov-report=term-missing -q` → **TOTAL 100%** (997/997 stmts). Per file: `topology.py` 458/458, `profiles.py` 113/113, `ui/dialog.py` 212/212, `ui/editor.py` 207/207, both `__init__.py` 100%. Starting point was TOTAL 92% (topology 90%, barely over the gate).
+- 🧪 New CV-COV-01…10 supplement (169 → 214 tests in the file): Endpoint/TLS/options helper branches, `from_dict` section error wrapping (dict-required, TypeError translation, TopologyError pass-through), `ClusterNode` flag properties + `healthy_masters`, the three default redis/cluster/sentinel factories behind the DI seams exercised with fake modules via `monkeypatch.setitem(sys.modules, …)`, manager `close()`/`_close_quietly` lifecycle and the Sentinel branch of `handle_failure()` (same-master rebuild, master move, no-quorum), store read-OSError + defensive parse belt arms, editor coercion helpers (`parse_endpoint_list`, `_maybe_int/_maybe_float`, `_check_port` sentinel-optional, `_check_endpoints` short-circuit), validate model-backstop both arms, and dialog widget callbacks (topology combobox, password show/hide toggle, `ConnectionEditorDialog.show()` with the modal wait stubbed).
+- 🔒 Hermetic per the matrix contract: still zero sockets, real connections file untouched, dialog cases on the shared offscreen `tk_root`; no existing test modified.
+- ✅ Verification from ROOT after landing: `uv run python -m pytest --collect-only -q src/tests/test_connection.py` → **214 tests collected**; `uv run python -m pytest src/tests/test_connection.py -q` → **214 passed**, exit 0; full `uv run python -m pytest src/tests -q` → **1123 passed**, exit 0 (no regressions).
+- ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched.
