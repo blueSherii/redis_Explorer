@@ -127,10 +127,13 @@ disappears behind its folder. An empty result is shown with a
 `(no keys)` filler row, so an empty database looks different from a
 failed fetch.
 
-![Placeholder for the Key Browser tree view screenshot](assets/key-browser/tree.png)
+![The Key Browser tree over a 42-key demo database: folders show key
+counts, and the selected leaf key `user > 1 > name` reports
+`string · persistent` in the `Type / TTL`
+column](assets/key-browser/tree.png)
 
-*Placeholder — to be replaced with a screenshot: folders with key
-counts, a selected leaf key, and its `Type / TTL` column.*
+*Captured from the shipped component over a live Redis holding 42
+demo keys; the status bar reads `42 keys`.*
 
 #### Opening the Key Browser
 
@@ -169,10 +172,12 @@ server can't be reached during a refresh, your current tree stays on
 screen and the status bar shows `Refresh failed: …` — transient
 network problems never blank the browser.
 
-![Placeholder for the Key Browser search screenshot](assets/key-browser/search.png)
+![The Key Browser narrowed by a glob query `cache:*` (mode dropdown on
+`glob`): six matching keys under `cache/ (6)`, and the status bar
+reading `6 keys match 'cache:*' (glob)`](assets/key-browser/search.png)
 
-*Placeholder — to be replaced with a screenshot: a glob query applied,
-the filtered tree, and the `… keys match '…' (glob)` status line.*
+*Captured from the shipped component over the same 42-key live demo
+database.*
 
 #### Viewing key details
 
@@ -200,10 +205,12 @@ prompts `Select a key to delete first.` instead of removing anything;
 and deleting a key that vanished in the meantime is reported as
 `'…' did not exist` rather than an error.
 
-![Placeholder for the delete confirmation screenshot](assets/key-browser/delete-confirm.png)
+![The modal confirmation dialog guarding a delete: `Permanently delete
+key 'user:1:name' from Redis?` with **No** / **Yes** buttons, over the
+key browser tree](assets/key-browser/delete-confirm.png)
 
-*Placeholder — to be replaced with a screenshot: the modal
-confirmation dialog guarding a delete.*
+*Captured from the shipped component; confirming **Yes** removes the
+key from Redis and refreshes the tree.*
 
 #### Common usage examples
 

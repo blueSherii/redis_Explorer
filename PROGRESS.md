@@ -2926,3 +2926,13 @@ Delivered:
 - 🖼️ Three clearly labeled *SCREENSHOT PLACEHOLDER* PNGs added at `docs/assets/key-browser/{tree,search,delete-confirm}.png` (outline §8 placement) so `mkdocs --strict` stays green until real captures land; each names its subject and target path.
 - ✅ Verification from ROOT after landing: `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings ("Documentation built in 0.14 seconds"; sole pre-existing INFO: root nav omits `index.md`, outside docs ownership). Internal links/assets: 16 checked across 4 pages, 0 broken.
 - ℹ️ Pre-existing uncommitted edit by @core-development (`src/command_runner/integration.py`) left untouched, as in prior cards. Attempt 1's attached draft (fabricated `redis-browser` TUI CLI) was never landed and is superseded by this commit.
+
+## 2026-12-06 — t_10969015 · Real Key Browser screenshots replace placeholders (documentation)
+
+**Card:** `t_10969015` — Prepare Key Browser screenshots
+**Status:** ✅ Done — the three *SCREENSHOT PLACEHOLDER* PNGs from `ae01d99` replaced with authentic captures of the shipped component.
+
+- 📸 `docs/assets/key-browser/{tree,search,delete-confirm}.png` are now real screenshots: `KeyBrowserTreeView` + `KeyBrowserSession(include_metadata=True)` rendered over a live throwaway Redis (127.0.0.1:6399) seeded with the chapter's 42-key demo dataset. States match the prose exactly — tree with selected leaf `user:1:name` (`string · persistent`) and status `42 keys`; glob search `cache:*` with status `6 keys match 'cache:*' (glob)`; the real modal confirmation `Permanently delete key 'user:1:name' from Redis?` with **No**/**Yes**. Each image verified by vision inspection.
+- 🔧 `scripts/capture_key_browser.py` — reproducible capture tool (seed → drive component → per-window `screencapture -l <CGWindowID>` via Quartz; modal shot taken by a companion `--helper` process while `delete_selected()` blocks, reaped by the documented `timeout` wrapper). Regenerated all three shipped assets end-to-end from ROOT. macOS-only tooling; capture works even while the console is locked — full-screen/`-R` captures are unusable there (black or rejected), per-window surface capture is not. No new runtime dependencies (Quartz supplied ad hoc via `uv run --with pyobjc-framework-quartz`).
+- ✏️ `docs/user_guide.md`: three placeholder image blocks replaced with descriptive alt text + caption lines matching the captured states; no behavioural prose changed.
+- ✅ Verification from ROOT after landing: `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings ("Documentation built in 0.13 seconds"; sole pre-existing INFO: root nav omits `index.md`, outside docs ownership). All three `assets/key-browser/*.png` referenced from `user_guide.md` resolve on disk.
