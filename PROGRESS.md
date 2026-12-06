@@ -2643,3 +2643,28 @@ as `8d1700c` (chapter + 3 screenshots), `3fcd279` (mkdocs nav fix) and
 
 **Verdict: t_219c613d PASSED — M4 command-runner test gate green with
 executor.py at 100% coverage.**
+
+## 2026-12-06 · M4 · Command-runner documentation build verified (documentation — t_f8b2fa0b)
+
+- ✅ Sources confirmed on `main`: Command Runner chapter lives in
+  `docs/user_guide.md` (*Command Runner* + *prerequisites*, *Writing
+  Commands*, *Key Bindings*, *Reading Replies*, *Command History*,
+  *Troubleshooting*, lines 135–287), delivered by t_8e8cac25; MANIFEST.md
+  present at repo root.
+- ✅ Docs build from ROOT (`uv run --with mkdocs mkdocs build --strict` on
+  main @ `99a3dc8`): exit **0**, zero warnings, zero errors — "Documentation
+  built in 0.12 seconds". The historical `mkdocs.yml` nav `docs/`-prefix
+  defect no longer reproduces (fixed by `3fcd279`).
+- ✅ Command-runner pages generated: `site/user_guide/index.html` contains
+  anchors `command-runner`, `command-runner-prerequisites`,
+  `command-runner-troubleshooting`.
+- ✅ Built-site internal link+anchor check: 28 internal refs, **0 broken**
+  (root-absolute hrefs resolved against site root).
+- ℹ️ Pre-existing worktree diff on `src/command_runner/integration.py`
+  (open lane t_b4b329f1) left untouched — docs build reads only `docs/` +
+  `mkdocs.yml`. Only remaining build note is an INFO that `docs/index.md`
+  is absent from `nav:` (`mkdocs.yml` is outside docs/ ownership; non-fatal,
+  strict passes).
+
+**Verdict: t_f8b2fa0b COMPLETE — command-runner docs build succeeds with
+zero errors and all internal links verified.**
