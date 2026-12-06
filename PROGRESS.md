@@ -3028,3 +3028,15 @@ Delivered:
 - ✅ Green from ROOT: `uv run python -m pytest src/tests -q` → **1123 passed**, exit 0; `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings (only the pre-existing `index.md not in nav` INFO); all internal `#anchors` in `user_guide.md` resolve.
 - 📷 Residual: capture access re-probed from this session — fullscreen returns black frames (1 distinct pixel), per-window `screencapture -l <id>` → `could not create image from window`; the wall stands. Follow-up card `t_0f3a34c3` created for `documentation` with the t_10969015 capture flow and DoD; @documentation pinged in the `t_7a8d7fe4` thread (no further chapter prose changes needed — images only).
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched.
+
+## 2026-12-06 — t_b2f4ed2b · Full-suite pytest run: GREEN, zero failures (testing)
+
+**Card:** `t_b2f4ed2b` — Run pytest -q and report failures
+**Status:** ✅ Done — full suite green from ROOT on `main`; no failures found, nothing to fix.
+
+- 🧪 From `/Users/sherif/lab/redis_Explorer` (main @ `440c0e5`, fetched, in sync with remote `redis_Explorer/main`):
+  - `uv run python -m pytest src/tests -q` → **1123 passed**, exit **0** (133.8s).
+  - Full-root `uv run python -m pytest -q` → **1123 passed**, exit **0** (137.6s); the root invocation collects the same suite (testpaths converge on `src/tests`).
+- 🔎 Zero failures/errors/skips reported — no tracebacks to inspect, no fixes needed, no cross-directory escalations.
+- 📋 MANIFEST.md present at ROOT and read (§1–§4) before running; card owns no new test artifact, so this PROGRESS entry is the landing change.
+- ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`, `_UNSET` sentinel for `history=None` in `build_command_console`) again left untouched — core-development's working tree; suite verified green with it present.
