@@ -49,10 +49,18 @@ jobs:
       # hard-fail without a binary ("fail loudly, never skip"). GitHub ubuntu
       # runner images no longer ship one, so install the distro package. This
       # provisions the test environment — nothing is skipped or deselected.
-      - name: Install redis-server (live-Redis test fixtures)
+      # redis-sentinel (t_0929405c) is a *separate* Ubuntu package and the
+      # live-sentinel fixtures need it: they invoke `[bin, conf,
+      # "--daemonize", "no"]`, relying on argv[0] auto-detection of sentinel
+      # mode. That works for /usr/bin/redis-sentinel but NOT for pointing
+      # REDIS_SENTINEL_BIN at redis-server (no way to inject --sentinel), so
+      # the package is the only fixture-compatible provisioning. Verified on
+      # ubuntu:noble: both packages coexist, sentinel answers PING and
+      # resolves the monitored master.
+      - name: Install redis-server + redis-sentinel (live-Redis test fixtures)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends redis-server
+          sudo apt-get install -y --no-install-recommends redis-server redis-sentinel
 
       # `python -m pytest` (not bare pytest): the suite imports via
       # `from src... import ...`, which needs the repo root on sys.path —
@@ -64,9 +72,22 @@ jobs:
       - name: Run tests with coverage gate
         run: >
           uv run python -m pytest src/tests -q
+          --junitxml=pytest-junit.xml
           --cov=src --cov=src/packaging
           --cov-report=term-missing --cov-report=xml
           --cov-config=.coveragerc --cov-fail-under=90
+
+      # Per-test pass/skip/fail truth survives the run (t_0929405c): `-q`
+      # output only lists failures, so "passed, not skipped" acceptance for
+      # specific tests is otherwise unauditable. if:always() — the coverage
+      # gate failing must not hide which tests ran.
+      - name: Upload pytest JUnit report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pytest-junit-${{ matrix.python-version }}
+          path: pytest-junit.xml
+          if-no-files-found: error
 
       # if-no-files-found:error makes the artifact a hard requirement —
       # "uploads visible in the run summary" is part of this workflow's contract.
