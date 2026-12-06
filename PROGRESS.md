@@ -2890,3 +2890,20 @@ Delivered:
 - 🐛 `docs/developer_guide.md` "current status" note claimed `connection/` and `key_browser/` did not exist yet; both landed M2/M3 — corrected.
 - ℹ️ Known Limitations now carries an explicit Key Browser bullet (no TTL edit/type filter/multi-select; not wired into packaged window; no value inspector).
 - ℹ️ Pre-existing uncommitted edit by @core-development (`src/command_runner/integration.py`) left untouched, as in prior cards. `mkdocs.yml` root nav missing `index.md` is a candidate follow-up for the repo owner.
+
+## 2026-12-06 — M3 · Key browser GATE CLOSED (project-lead)
+
+**Card:** `t_e0f18c69` — Close M3 key browser gate
+**Status:** ✅ PASSED — both verification lanes done with ROOT SHAs on `redis_Explorer/main`; all checks independently re-run from ROOT at gate-close time and green.
+
+**Child lane evidence (contract #5):**
+- Test lane `t_3cd6b74d` @ `9f77964` — key-browser suites 155 passed; full suite 806 passed, 0 skipped. Report artifact: `attachments/t_3cd6b74d/test_report_2026-12-06_run3.txt`.
+- Docs lane `t_97fd84b7` @ `9f26fb4` — `mkdocs build --strict` green; three stale key-browser doc claims corrected to the shipped contract.
+- Supporting coverage card `t_1d4b13c9` @ `a524b2c` — `src/key_browser` package coverage **95%** (421 stmts / 22 miss), every file ≥90%.
+
+**Independent gate re-verification from ROOT (`main` = `9f26fb4`, 2026-12-06):**
+- ✅ Key-browser all four layers: `uv run python -m pytest src/tests/test_key_browser.py src/tests/test_key_browser_backend.py src/tests/test_key_browser_integration.py src/tests/test_key_browser_ui.py -q` → **155 passed**, exit 0.
+- ✅ Contract gate: `uv run python -m pytest src/tests -q` → **806 passed in 137.14s**, exit 0, zero skips/deselects.
+- ✅ Docs: `uv run --with mkdocs mkdocs build --strict` → exit 0 (sole output is the pre-existing INFO about root-level `index.md` missing from nav — not an error/warning; owner follow-up already flagged in `t_97fd84b7`).
+
+**Verdict:** M3 key browser milestone gate is CLOSED. Remaining known gaps are documented-as-planned (Value Inspector, TTL edit / type filter / multi-select delete, packaged-window wiring) and tracked in `docs/user_guide.md` Known Limitations — not gate blockers.
