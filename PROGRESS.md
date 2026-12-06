@@ -2785,3 +2785,37 @@ the Tk layer imports headless-clean (no `mainloop()`, no display needed).
   `src.key_browser.ui` OK; ruff clean.
 
 Next up: `t_058c0781` (key-browser integration tests against live Redis).
+
+## 2026-12-06 — M3 · Key-browser integration tests (testing)
+
+**Task:** `Add key browser integration tests` (`t_058c0781`)
+
+- ✅ `src/tests/test_key_browser_integration.py` — **22 tests**, the live
+  end-to-end matrix the parent cards deliberately left out: a *private*
+  session-scoped ephemeral `redis-server` (own fixture, free port, flushed
+  + reseeded per test; missing binary fails loudly, no-skip contract) under
+  two layers.
+- ✅ Layer 1 — real `KeyBrowser` over the live instance: sorted listing,
+  glob narrowing, case-insensitive substring vs anchored-glob search,
+  deterministic top-N limit, delete-through-to-server (independent raw
+  client confirms `EXISTS == 0`), idempotent delete of a missing key, and a
+  contract guard that `delete_key` never treats its argument as a glob.
+- ✅ Layer 2 — GUI end-to-end on the shared offscreen `tk_root`: real
+  `KeyBrowserTreeView` + `KeyBrowserSession` + real `KeyBrowser.connect`,
+  driven through the user paths (attach flow, entry+Apply/Clear, substring/
+  glob combo switch, row selection + Delete-button invoke, Refresh after an
+  out-of-band write). Assertions are exact iid sets and status lines, plus
+  server truth via a separate raw client; folder-row delete is refused
+  without touching Redis; filters survive the delete refresh.
+- ⚙️ Aqua Tk pitfall recorded: synthetic key events (`event_generate
+  "<Return>"`) are silently dropped on macOS even for mapped widgets, so the
+  Enter-to-Apply path is covered by asserting the `<Return>` binding exists
+  and driving the wrapped command instead of faking a keystroke.
+- ✅ Regression-sensitivity proven (acceptance): temporary mutations —
+  `list_keys` → 12 failed, case-sensitive substring → 1 failed, `delete_key`
+  no-op → 7 failed; each reverted.
+- ✅ Gates: `--collect-only -q` lists 22 tests; file green run twice incl.
+  `-p no:randomly`; full suite `uv run python -m pytest src/tests -q` from
+  ROOT **779 passed**, exit 0 (baseline 757 + 22).
+
+Next up: `t_debdb31c` (child card downstream of this coverage).
