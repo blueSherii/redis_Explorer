@@ -4,8 +4,24 @@
 manager for Standalone / Cluster / Sentinel (MANIFEST M2 + M6), including TLS
 and ACL support, cluster node discovery, Sentinel master resolution and
 failover handling. See :mod:`src.connection.topology` for the full contract.
+
+``profiles`` provides the persistence layer for saved connection profiles:
+atomic load/save of ``~/.redis_explorer/connections.json`` (schema v1) with
+validation, graceful malformed-file handling and secret-safe logs/reprs
+(card t_c01a2621). See :mod:`src.connection.profiles`.
 """
 
+from src.connection.profiles import (
+    ConnectionProfile,
+    CorruptConnectionsFileError,
+    PROFILES_FILE_VERSION,
+    ProfileStoreError,
+    ProfileValidationError,
+    default_connections_path,
+    load_profiles,
+    redact,
+    save_profiles,
+)
 from src.connection.topology import (
     AuthOptions,
     ClusterDiscoveryError,
@@ -33,15 +49,24 @@ __all__ = [
     "ClusterOptions",
     "ClusterTopology",
     "ConnectionConfig",
+    "ConnectionProfile",
+    "CorruptConnectionsFileError",
     "Endpoint",
     "FailoverEvent",
     "MasterResolutionError",
+    "PROFILES_FILE_VERSION",
+    "ProfileStoreError",
+    "ProfileValidationError",
     "SentinelOptions",
     "TlsOptions",
     "TopologyConfigError",
     "TopologyConnectionManager",
     "TopologyError",
     "TopologyKind",
+    "default_connections_path",
     "failover_error_types",
+    "load_profiles",
     "parse_cluster_nodes",
+    "redact",
+    "save_profiles",
 ]

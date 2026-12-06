@@ -225,10 +225,15 @@ class TlsOptions:
 
 @dataclass(frozen=True)
 class AuthOptions:
-    """ACL credentials; ``None`` fields are omitted from redis-py kwargs."""
+    """ACL credentials; ``None`` fields are omitted from redis-py kwargs.
+
+    ``password`` is excluded from the generated repr (card t_c01a2621: no
+    secret leakage in logs/reprs — a stray ``repr()`` in a debug log or
+    traceback frame must never surface credentials).
+    """
 
     username: str | None = None
-    password: str | None = None
+    password: str | None = field(default=None, repr=False)
 
     def to_redis_kwargs(self) -> dict:
         kwargs: dict = {}
@@ -271,7 +276,7 @@ class SentinelOptions:
     service_name: str = ""
     socket_timeout: float | None = 1.0  # per-Sentinel RPC timeout
     sentinel_username: str | None = None
-    sentinel_password: str | None = None
+    sentinel_password: str | None = field(default=None, repr=False)  # masked (t_c01a2621)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "sentinels", _endpoints(self.sentinels))
@@ -285,7 +290,7 @@ class SentinelOptions:
         return AuthOptions(**creds)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)  # custom masked __repr__ below (t_c01a2621)
 class ConnectionConfig:
     """Typed connection profile for any supported topology.
 
@@ -348,6 +353,25 @@ class ConnectionConfig:
         if self.topology is TopologyKind.SENTINEL:
             return None
         return Endpoint(self.host, self.port)
+
+    def __repr__(self) -> str:
+        """Secret-masked debug repr: the password never appears (t_c01a2621).
+
+        ``to_dict()`` remains the full-fidelity serialisation (it must carry
+        the password for round-trip persistence); reprs land in logs and
+        tracebacks, so they show only a masked marker (quoted stars when set, None otherwise).
+        """
+        masked = "'***'" if self.password else "None"
+        return (
+            f"{type(self).__name__}(name={self.name!r}, "
+            f"topology={self.topology.value!r}, host={self.host!r}, "
+            f"port={self.port}, db={self.db}, username={self.username!r}, "
+            f"password={masked} tls={self.tls!r}, "
+            f"socket_timeout={self.socket_timeout!r}, "
+            f"socket_connect_timeout={self.socket_connect_timeout!r}, "
+            f"decode_responses={self.decode_responses!r}, "
+            f"cluster={self.cluster!r}, sentinel={self.sentinel!r})"
+        )
 
     # -- (de)serialisation ---------------------------------------------------
 
