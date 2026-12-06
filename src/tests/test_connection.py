@@ -1504,3 +1504,501 @@ class TestDialogActions:
         dialog = cv_dialog()
         dialog._browse("tls_ca_certs")
         assert dialog.entries["tls_ca_certs"].get() == str(chosen)
+
+
+# ---------------------------------------------------------------------------
+# Coverage supplement (t_8d09f560) — CV-COV-01…08
+#
+# Line-coverage gaps that the CV matrix does not pin directly: option-model
+# helpers, from_dict section error wrapping, ClusterNode flag properties,
+# the default (non-injected) client factories, manager close lifecycle, and
+# the Sentinel branch of handle_failure(). All hermetic — fake modules are
+# injected via monkeypatch.setitem(sys.modules, ...); no sockets, no disk.
+# ---------------------------------------------------------------------------
+
+import sys  # noqa: E402
+import types as _types  # noqa: E402
+
+from src.connection import topology as topology_module  # noqa: E402
+from src.connection.topology import ClusterNode  # noqa: E402
+
+
+class TestCovModelHelpers:
+    """CV-COV-01: Endpoint/Tls/options helpers not exercised by the CV matrix."""
+
+    def test_cv_cov_01_endpoint_single_element_sequence(self):
+        assert Endpoint.parse(["solo"]) == Endpoint("solo", 6379)
+        assert Endpoint.parse(("pair", 6390)) == Endpoint("pair", 6390)
+        assert Endpoint.parse({"host": "dict.host"}) == Endpoint("dict.host", 6379)  # type: ignore[arg-type]
+
+    def test_cv_cov_01_endpoint_string_branches(self):
+        assert Endpoint.parse("plain-host") == Endpoint("plain-host", 6379)
+        assert Endpoint.parse("h:6390") == Endpoint("h", 6390)
+        assert Endpoint.parse("[::1]") == Endpoint("::1", 6379)
+
+    def test_cv_cov_01_tls_to_redis_kwargs_branches(self):
+        assert TlsOptions().to_redis_kwargs() == {}
+        assert TlsOptions(enabled=True).to_redis_kwargs() == {
+            "ssl": True,
+            "ssl_check_hostname": True,
+        }
+        assert TlsOptions(enabled=True, check_hostname=False).to_redis_kwargs() == {
+            "ssl": True,
+            "ssl_check_hostname": False,
+        }
+        assert TlsOptions(
+            enabled=True, ca_certs="/ca.pem", certfile="/c.pem", keyfile="/k.pem"
+        ).to_redis_kwargs() == {
+            "ssl": True,
+            "ssl_check_hostname": True,
+            "ssl_ca_certs": "/ca.pem",
+            "ssl_certfile": "/c.pem",
+            "ssl_keyfile": "/k.pem",
+        }
+
+    @pytest.mark.parametrize("bad", [-1, 0.5, "3", True])
+    def test_cv_cov_01_cluster_retry_attempts_rejected(self, bad):
+        with pytest.raises(TopologyConfigError, match="retry_attempts"):
+            ClusterOptions(retry_attempts=bad)
+
+    def test_cv_cov_01_sentinel_options_direct_errors(self):
+        with pytest.raises(TopologyConfigError, match="service_name"):
+            SentinelOptions(sentinels=["s:26379"], service_name="   ")
+        with pytest.raises(TopologyConfigError, match="at least one"):
+            SentinelOptions(sentinels=[], service_name="mymaster")
+
+    def test_cv_cov_01_config_name_type_rejected(self):
+        with pytest.raises(TopologyConfigError, match="name must be a string"):
+            ConnectionConfig(name=5, host="h")  # type: ignore[arg-type]
+
+    def test_cv_cov_01_endpoint_property_per_topology(self):
+        standalone = ConnectionConfig.from_dict({"name": "s", "host": "redis.internal", "port": 6390})
+        assert standalone.endpoint() == Endpoint("redis.internal", 6390)
+        assert _sentinel_config().endpoint() is None
+
+    def test_cv_cov_01_endpoint_uninterpret_able_type(self):
+        with pytest.raises(TopologyConfigError, match="cannot interpret int"):
+            Endpoint.parse(42)  # type: ignore[arg-type]
+
+
+class TestCovFromDictSections:
+    """CV-COV-02: from_dict section-level error wrapping."""
+
+    def test_cv_cov_02_section_must_be_dict(self):
+        with pytest.raises(TopologyConfigError, match="'cluster' section must be a dict"):
+            ConnectionConfig.from_dict(
+                {"name": "c", "host": "h", "topology": "cluster", "cluster": "oops"}
+            )
+
+    def test_cv_cov_02_type_error_wrapped_as_config_error(self):
+        # seeds=5 is non-iterable -> raw TypeError must surface translated.
+        with pytest.raises(TopologyConfigError, match="invalid 'cluster' options"):
+            ConnectionConfig.from_dict(
+                {"name": "c", "host": "h", "topology": "cluster", "cluster": {"seeds": 5}}
+            )
+
+    def test_cv_cov_02_topology_error_passes_through_unwrapped(self):
+        # A TopologyError from the options model must keep its own message,
+        # not be re-wrapped as "invalid 'cluster' options: ...".
+        with pytest.raises(TopologyConfigError, match="retry_attempts must be >= 0"):
+            ConnectionConfig.from_dict(
+                {
+                    "name": "c",
+                    "host": "h",
+                    "topology": "cluster",
+                    "cluster": {"retry_attempts": -1},
+                }
+            )
+
+    def test_cv_cov_02_nested_tls_dict_forward_compat(self):
+        config = ConnectionConfig.from_dict(
+            {"name": "t", "host": "h", "tls": {"enabled": True, "check_hostname": False}}
+        )
+        assert config.tls.enabled is True
+        assert config.tls.check_hostname is False
+
+
+class TestCovClusterNodeFlags:
+    """CV-COV-03: ClusterNode derived flags and ClusterTopology views."""
+
+    def _node(self, **over) -> ClusterNode:
+        base = {"node_id": "n1", "host": "10.0.0.1", "port": 6379,
+                "flags": "master", "role": "master", "link_state": "connected"}
+        base.update(over)
+        return ClusterNode(**base)
+
+    def test_cv_cov_03_flag_properties(self):
+        myself = self._node(flags="myself,master")
+        assert myself.is_myself is True and myself.endpoint == Endpoint("10.0.0.1", 6379)
+        failed = self._node(flags="master,fail")
+        assert failed.failed is True
+        assert self._node(link_state="fail").failed is True
+        assert self._node(link_state="").connected is False
+
+    def test_cv_cov_03_topology_healthy_masters_filters(self):
+        healthy, failed, down = (
+            self._node(node_id="h"),
+            self._node(node_id="f", flags="master,fail"),
+            self._node(node_id="d", link_state="disconnected"),
+        )
+        replica = self._node(node_id="r", role="replica", flags="slave")
+        topology = ClusterTopology(nodes=(healthy, failed, down, replica))
+        assert [n.node_id for n in topology.healthy_masters] == ["h"]
+        assert [n.node_id for n in topology.masters] == ["h", "f", "d"]
+
+
+class TestCovDefaultFactories:
+    """CV-COV-04: the non-injected redis factories behind the DI seams.
+
+    Fake ``redis`` modules are injected into sys.modules, so these run with
+    or without redis-py installed and never touch a socket.
+    """
+
+    def test_cv_cov_04_standalone_factory_builds_via_redis(self, monkeypatch):
+        recorded: dict = {}
+
+        class FakeRedis:
+            def __init__(self, **kwargs):
+                recorded.update(kwargs)
+
+        fake = _types.ModuleType("redis")
+        fake.Redis = FakeRedis  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "redis", fake)
+
+        client = topology_module._default_standalone_factory(host="h", port=6390, db=1)
+        assert isinstance(client, FakeRedis)
+        assert recorded == {"host": "h", "port": 6390, "db": 1}
+
+    def test_cv_cov_04_cluster_factory_converts_dict_startup_nodes(self, monkeypatch):
+        captured: dict = {}
+
+        class FakeClusterNode:
+            def __init__(self, host, port):
+                self.host, self.port = host, port
+
+        class FakeRedisCluster:
+            def __init__(self, startup_nodes=None, **kwargs):
+                captured["startup_nodes"] = list(startup_nodes or [])
+                captured.update(kwargs)
+
+        fake_pkg = _types.ModuleType("redis")
+        fake_cluster_mod = _types.ModuleType("redis.cluster")
+        fake_cluster_mod.ClusterNode = FakeClusterNode  # type: ignore[attr-defined]
+        fake_cluster_mod.RedisCluster = FakeRedisCluster  # type: ignore[attr-defined]
+        fake_pkg.cluster = fake_cluster_mod  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "redis", fake_pkg)
+        monkeypatch.setitem(sys.modules, "redis.cluster", fake_cluster_mod)
+
+        nodes = [{"host": "a", "port": 7001}, ("b", 7002), FakeClusterNode("c", 7003)]
+        client = topology_module._default_cluster_factory(
+            startup_nodes=nodes, decode_responses=True
+        )
+        assert isinstance(client, FakeRedisCluster)
+        converted = captured["startup_nodes"]
+        assert [(converted[0].host, converted[0].port)] == [("a", 7001)]
+        assert converted[1] is nodes[1] and converted[2] is nodes[2]
+        assert captured["decode_responses"] is True
+
+        # None startup_nodes degrades to an empty list (not a crash).
+        topology_module._default_cluster_factory(startup_nodes=None)
+        assert captured["startup_nodes"] == []
+
+    def test_cv_cov_04_sentinel_factory_builds_via_redis(self, monkeypatch):
+        captured: dict = {}
+
+        class FakeSentinel:
+            def __init__(self, sentinels, **kwargs):
+                captured["sentinels"] = list(sentinels)
+                captured.update(kwargs)
+
+        fake_pkg = _types.ModuleType("redis")
+        fake_sentinel_mod = _types.ModuleType("redis.sentinel")
+        fake_sentinel_mod.Sentinel = FakeSentinel  # type: ignore[attr-defined]
+        fake_pkg.sentinel = fake_sentinel_mod  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "redis", fake_pkg)
+        monkeypatch.setitem(sys.modules, "redis.sentinel", fake_sentinel_mod)
+
+        client = topology_module._default_sentinel_factory(
+            [("s1", 26379)], socket_timeout=1.0
+        )
+        assert isinstance(client, FakeSentinel)
+        assert captured == {"sentinels": [("s1", 26379)], "socket_timeout": 1.0}
+
+
+class TestCovManagerLifecycle:
+    """CV-COV-05/06: topology_kind, cluster kwarg pass-through, close()."""
+
+    def test_cv_cov_05_topology_kind_property(self):
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict({"name": "s", "host": "h"})
+        )
+        assert manager.topology_kind is TopologyKind.STANDALONE
+
+    def test_cv_cov_05_cluster_require_full_coverage_passthrough(self):
+        built: list[tuple] = []
+
+        def factory(startup_nodes=None, **kwargs):
+            built.append((startup_nodes, kwargs))
+            return FakeClient()
+
+        manager = TopologyConnectionManager(
+            ConnectionConfig.from_dict(
+                {
+                    "name": "c",
+                    "host": "seed.host",
+                    "port": 7001,
+                    "topology": "cluster",
+                    "cluster": {"retry_attempts": 3, "require_full_coverage": False},
+                }
+            ),
+            cluster_client_factory=factory,
+        )
+        manager.build_client()
+        startup_nodes, kwargs = built[0]
+        # No seeds configured -> fallback to the host/port endpoint.
+        assert startup_nodes == [{"host": "seed.host", "port": 7001}]
+        assert kwargs["cluster_error_retry_attempts"] == 3
+        assert kwargs["require_full_coverage"] is False
+        assert "db" not in kwargs
+
+    def test_cv_cov_06_close_releases_client_master_and_view(self):
+        FakeSentinelView.answers = {"s1": ("10.0.0.5", 6380)}
+        try:
+            clients: list[FakeClient] = []
+            standalone = TopologyConnectionManager(
+                ConnectionConfig.from_dict({"name": "s", "host": "h"}),
+                redis_client_factory=lambda **kwargs: (
+                    clients.append(FakeClient(**kwargs)) or clients[-1]
+                ),
+            )
+            client = standalone.client()
+            assert isinstance(client, FakeClient)
+            standalone.close()
+            assert client.closed is True
+            assert standalone.client() is not client  # reusable after close
+
+            sentinel = TopologyConnectionManager(
+                _sentinel_config(),
+                sentinel_factory=FakeSentinelView,
+            )
+            sentinel_client = sentinel.client()
+            assert isinstance(sentinel_client, FakeClient)
+            assert sentinel.current_master == Endpoint("10.0.0.5", 6380)
+            sentinel.close()
+            assert sentinel_client.closed is True
+            assert sentinel.current_master is None
+            assert sentinel._sentinel_view is None
+        finally:
+            FakeSentinelView.answers = {}
+
+    def test_cv_cov_06_close_quietly_tolerates_missing_clients(self):
+        TopologyConnectionManager._close_quietly(None)  # no-op, must not raise
+
+        class NoCloseMethod:
+            pass
+
+        TopologyConnectionManager._close_quietly(NoCloseMethod())  # also a no-op
+
+
+class TestCovHandleFailureSentinel:
+    """CV-COV-07: handle_failure()'s Sentinel branch (same-master, move, dead)."""
+
+    def setup_method(self) -> None:
+        FakeSentinelView.answers = {}
+
+    def _manager(self) -> TopologyConnectionManager:
+        return TopologyConnectionManager(
+            _sentinel_config(), sentinel_factory=FakeSentinelView
+        )
+
+    def test_cv_cov_07_same_master_rebuilds_socket(self):
+        FakeSentinelView.answers = {"s1": ("10.0.0.5", 6380)}
+        manager = self._manager()
+        client = manager.client()
+        assert isinstance(client, FakeClient)
+        assert manager.handle_failure(ConnectionError("socket reset")) is True
+        assert client.closed is True  # old socket closed, new one built lazily
+        assert manager.current_master == Endpoint("10.0.0.5", 6380)
+        assert manager.client() is not client
+
+    def test_cv_cov_07_master_move_invalidates_for_new_target(self):
+        FakeSentinelView.answers = {"s1": ("10.0.0.5", 6380)}
+        manager = self._manager()
+        client = manager.client()
+        assert isinstance(client, FakeClient)
+        FakeSentinelView.answers["s1"] = ("10.0.0.9", 6381)
+        assert manager.handle_failure(ConnectionError("moved")) is True
+        assert client.closed is True
+        assert manager.current_master == Endpoint("10.0.0.9", 6381)
+        # The freshly resolved master is used on the next build.
+        manager.client()
+        assert manager.current_master == Endpoint("10.0.0.9", 6381)
+
+    def test_cv_cov_07_no_sentinel_answered_returns_false(self):
+        manager = self._manager()  # empty answers -> every probe refuses
+        assert manager.handle_failure(ConnectionError("down")) is False
+
+
+class TestCovStoreDefensivePaths:
+    """CV-COV-08: profiles.py read error + defensive parse belt."""
+
+    def test_cv_cov_08_oserror_on_read_raises_store_error(self, tmp_path):
+        # A directory path hits the OSError arm (IsADirectoryError).
+        with pytest.raises(store.ProfileStoreError, match="cannot read connections file"):
+            load_profiles(tmp_path)
+
+    @pytest.mark.parametrize("exc", [ValueError("belt-value"), TypeError("belt-type")])
+    def test_cv_cov_08_parse_belt_redacts_raw_errors(self, monkeypatch, exc):
+        from src.connection import profiles as profiles_module
+
+        class Exploding:
+            @staticmethod
+            def from_dict(entry):
+                raise exc
+
+        monkeypatch.setattr(profiles_module, "ConnectionProfile", Exploding)
+        profile, reason = profiles_module._entry_to_profile({"name": "x"})
+        assert profile is None
+        assert reason == str(exc)
+
+
+class TestCovEditorHelpers:
+    """CV-COV-09: editor controller guards and coercion helper branches."""
+
+    def test_cv_cov_09_parse_endpoint_list_input_shapes(self):
+        assert editor_module.parse_endpoint_list(None) == []
+        assert editor_module.parse_endpoint_list([" a:1 ", "", "b:2"]) == ["a:1", "b:2"]
+        assert editor_module.parse_endpoint_list(("x:1",)) == ["x:1"]
+        # String form splits on the , ; whitespace separators.
+        assert editor_module.parse_endpoint_list("a:1, b:2;c:3 d:4") == [
+            "a:1", "b:2", "c:3", "d:4",
+        ]
+
+    def test_cv_cov_09_clean_none_collapses(self):
+        assert editor_module._clean(None) is None
+        assert editor_module._clean("  ") is None
+        assert editor_module._clean(" ok ") == "ok"
+
+    def test_cv_cov_09_maybe_int_branches(self):
+        assert editor_module._maybe_int(True) is True   # bool passes through
+        assert editor_module._maybe_int(3) == 3         # int passes through
+        assert editor_module._maybe_int("7") == 7       # digit string coerces
+        assert editor_module._maybe_int("x") == "x"     # model reports the rest
+
+    def test_cv_cov_09_maybe_float_unparseable_collapses(self):
+        assert editor_module._maybe_float("nope") is None
+        assert editor_module._maybe_float("") is None
+        assert editor_module._maybe_float("1.5") == 1.5
+
+    def test_cv_cov_09_check_port_sentinel_optional(self):
+        errors: dict[str, str] = {}
+        editor_module._check_port("", TopologyKind.SENTINEL, errors)
+        assert errors == {}  # sentinel dials sentinels; plain port optional
+        editor_module._check_port("", TopologyKind.STANDALONE, errors)
+        assert "port" in errors
+
+    def test_cv_cov_09_check_endpoints_short_circuits_on_field_error(self):
+        errors = {"sentinel_endpoints": "already bad"}
+        editor_module._check_endpoints(["nonsense!!"], "Sentinel", errors, "sentinel_endpoints")
+        assert errors == {"sentinel_endpoints": "already bad"}
+
+    def test_cv_cov_09_controller_rejects_non_profile(self):
+        with pytest.raises(TypeError, match="profile must be a ConnectionProfile or None"):
+            ConnectionEditorController(profile=object())  # type: ignore[arg-type]
+
+    def test_cv_cov_09_field_access_validates_names(self):
+        controller = ConnectionEditorController()
+        with pytest.raises(KeyError, match="unknown editor field 'nope'"):
+            controller.set_field("nope", "x")
+        with pytest.raises(KeyError, match="unknown editor field 'nope'"):
+            controller.get_field("nope")
+
+    def test_cv_cov_09_topology_setters(self):
+        controller = ConnectionEditorController()
+        controller.topology = "cluster"
+        assert controller.topology is TopologyKind.CLUSTER
+        controller.set_topology("sentinel")
+        assert controller.topology is TopologyKind.SENTINEL
+        with pytest.raises(TopologyConfigError):
+            controller.topology = "bogus"
+
+    def test_cv_cov_09_cluster_coverage_bool_passes_into_profile(self, tls_files):
+        controller = ConnectionEditorController()
+        controller.topology = "cluster"
+        controller.set_field("name", "cov-cluster")
+        controller.set_field("host", "h")
+        controller.set_field("port", "7001")
+        controller.set_field("cluster_retry_attempts", "3")
+        controller.set_field("cluster_require_full_coverage", False)
+        cluster = controller.profile_dict()["cluster"]
+        assert cluster["retry_attempts"] == 3
+        assert cluster["require_full_coverage"] is False
+
+    @pytest.mark.parametrize(
+        "exc",
+        [TopologyConfigError("editor model backstop"), ValueError("editor backstop boom")],
+    )
+    def test_cv_cov_09_validate_model_backstop_wraps_model_errors(self, monkeypatch, exc):
+        class Exploding:
+            @staticmethod
+            def from_dict(_data: dict):
+                raise exc
+
+        monkeypatch.setattr(editor_module, "ConnectionProfile", Exploding)
+        controller = ConnectionEditorController()
+        controller.set_field("name", "cov")
+        controller.set_field("host", "h")
+        errors = controller.validate()
+        assert errors == {"_model": str(exc)}
+
+
+class TestCovDialogWidgetPaths:
+    """CV-COV-10: dialog widget callbacks (topology switch, password peek, show())."""
+
+    def test_cv_cov_10_topology_selection_switches_controller(self, cv_dialog):
+        from src.connection.ui.dialog import TOPOLOGY_LABELS
+
+        dialog = cv_dialog()
+        cluster_label = next(k for k, v in TOPOLOGY_LABELS.items() if v is TopologyKind.CLUSTER)
+        dialog.topology_box.set(cluster_label)
+        dialog._topology_selected()
+        assert dialog.controller.topology is TopologyKind.CLUSTER
+        assert dialog.status_label.cget("text") == ""
+
+        # Unknown combobox text is ignored (defensive branch).
+        dialog.topology_box.set("__no_such_topology__")
+        dialog._topology_selected()
+        assert dialog.controller.topology is TopologyKind.CLUSTER
+
+    def test_cv_cov_10_toggle_password_visible_flips_mask(self, cv_dialog):
+        dialog = cv_dialog()
+        masked = dialog.password_entry.cget("show")
+        dialog.toggle_password_visible()
+        assert dialog.password_entry.cget("show") != masked
+        dialog.toggle_password_visible()
+        assert dialog.password_entry.cget("show") == masked
+
+    def test_cv_cov_10_show_runs_on_supplied_master(self, tk_root, monkeypatch):
+        from src.connection.ui.dialog import ConnectionEditorDialog
+
+        opened: list = []
+        real_deiconify = ConnectionEditorDialog.deiconify
+
+        def spy(self, *args, **kwargs):
+            opened.append(self)
+            return real_deiconify(self, *args, **kwargs)
+
+        # The modal wait is stubbed out: no event loop, window never maps.
+        monkeypatch.setattr(ConnectionEditorDialog, "deiconify", spy)
+        monkeypatch.setattr(tk_root, "wait_window", lambda window=None: None)
+        try:
+            assert ConnectionEditorDialog.show(tk_root) is None  # cancelled -> None
+            assert len(opened) == 1
+        finally:
+            for dialog in opened:
+                try:
+                    if dialog.winfo_exists():
+                        dialog.destroy()
+                except Exception:  # TclError: already gone
+                    pass
+
