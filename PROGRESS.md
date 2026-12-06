@@ -2857,3 +2857,13 @@ Delivered:
   file green with `-rs` (zero skips); full suite
   `uv run python -m pytest src/tests -q` from ROOT **806 passed**, exit 0
   (baseline 779 + 27).
+
+## 2026-12-06 — M3 · Key-browser test coverage validated (testing)
+
+**Card:** `t_1d4b13c9` — Validate key browser test coverage and update PROGRESS.md
+**Status:** ✅ Done — quality gates verified against landed suites; no code changes needed.
+
+- ✅ Targeted run `uv run python -m pytest src/tests/test_key_browser.py -q --cov=src/key_browser` → **27 passed** (file alone drives 71% of the module — expected; the UI card's hermetic suite is one of four key-browser layers).
+- ✅ CI-equivalent full run `uv run python -m pytest src/tests -q --cov=src/key_browser --cov-report=term-missing` from ROOT → **806 passed, 0 failed, 0 skipped**, exit 0. Module coverage line: `TOTAL src/key_browser 421 stmts / 22 miss / 95%`; every file ≥90% (`browser.py` 99%, `ui/session.py` 90%, `ui/tree_model.py` 99%, `__init__` files and `ui/tree_view.py` 100%).
+- ✅ Gate COVERAGE ≥90% met for the whole `src/key_browser` package under test (all four suites: `test_key_browser_backend.py`, `test_key_browser_ui.py`, `test_key_browser_integration.py`, `test_key_browser.py`).
+- ℹ️ No product-bug or seam failures surfaced; no changes outside `PROGRESS.md` made this card.
