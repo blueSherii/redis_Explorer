@@ -32,7 +32,6 @@ import re
 import pytest
 
 from src.connection.profiles import (
-    ConnectionProfile,
     CorruptConnectionsFileError,
     ProfileValidationError,
     redact,
@@ -1978,27 +1977,41 @@ class TestCovDialogWidgetPaths:
         dialog.toggle_password_visible()
         assert dialog.password_entry.cget("show") == masked
 
-    def test_cv_cov_10_show_runs_on_supplied_master(self, tk_root, monkeypatch):
+    def test_cv_cov_10_show_runs_on_supplied_master(self, monkeypatch):
+        """show(master) builds on the given master, deiconifies, waits, returns result.
+
+        Hermetic by design (t_df63c588): the dialog instance is a widget-less
+        stand-in and the master is a fake recording ``wait_window``, so this
+        covers the whole ``show`` orchestration unchanged on headless Linux
+        runners that can import tkinter but have no display to open a root
+        on. Real widget-tree paths stay in the ``cv_dialog`` tests above.
+        """
         from src.connection.ui.dialog import ConnectionEditorDialog
 
-        opened: list = []
-        real_deiconify = ConnectionEditorDialog.deiconify
+        events: list[tuple[str, object]] = []
 
-        def spy(self, *args, **kwargs):
-            opened.append(self)
-            return real_deiconify(self, *args, **kwargs)
+        class _StandIn:
+            """Instance behaviour of a cancelled dialog; no Tk widget built."""
 
-        # The modal wait is stubbed out: no event loop, window never maps.
-        monkeypatch.setattr(ConnectionEditorDialog, "deiconify", spy)
-        monkeypatch.setattr(tk_root, "wait_window", lambda window=None: None)
-        try:
-            assert ConnectionEditorDialog.show(tk_root) is None  # cancelled -> None
-            assert len(opened) == 1
-        finally:
-            for dialog in opened:
-                try:
-                    if dialog.winfo_exists():
-                        dialog.destroy()
-                except Exception:  # TclError: already gone
-                    pass
+            def __init__(self, master=None, **kwargs):
+                self.master = master
+                self.result = None  # user cancels -> show() must return None
+
+            def deiconify(self):
+                events.append(("deiconify", self))
+
+        class _FakeMaster:
+            def wait_window(self, window=None):
+                events.append(("wait_window", window))
+
+        monkeypatch.setattr(ConnectionEditorDialog, "__init__", _StandIn.__init__)
+        monkeypatch.setattr(ConnectionEditorDialog, "deiconify", _StandIn.deiconify)
+
+        master = _FakeMaster()
+        assert ConnectionEditorDialog.show(master) is None  # cancelled -> None
+
+        assert [name for name, _ in events] == ["deiconify", "wait_window"]
+        built = events[0][1]
+        assert getattr(built, "master", None) is master  # ran on the supplied master
+        assert events[1][1] is built  # waited on exactly the dialog it built
 
