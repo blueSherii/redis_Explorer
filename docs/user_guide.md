@@ -134,10 +134,156 @@ Selecting a key in the Key Browser opens its value in the inspector:
 
 ### Command Runner
 
-- Interactive console with auto-completion and syntax highlighting.
-- History navigation via ↑/↓ arrows.
-- Results are rendered in an output pane that preserves the raw reply
-  structure.
+The Command Runner is an interactive console for talking to the
+connected Redis instance directly. Type one Redis command at the
+`redis>` prompt and press Enter; each exchange renders below in a
+transcript styled after `redis-cli`, showing the command you typed,
+its reply in full structure, and a timing footer.
+
+![The Command Runner console with three exchanges: PING answered by
+PONG, SET demo:greeting "hello world" answered by OK, and
+GET demo:missing answered by (nil), each followed by an italic
+timing footer](assets/command-runner/first-commands.png)
+
+*Three commands at the prompt: status replies, a quoted argument
+sent as one value, and a missing key rendered as `(nil)`.*
+
+#### Command Runner prerequisites
+
+- An open connection to a Redis instance. Set one up in the
+  Connection Manager first; the runner executes commands against the
+  connection you have active. Commands typed while disconnected are
+  reported as errors instead of being queued (see troubleshooting
+  below).
+- Whatever command permissions your user has on the server apply
+  unchanged. The runner sends commands through without deciding what
+  is safe; anything the server rejects is reported verbatim.
+
+#### Writing Commands
+
+- Enter one command per press of Enter: the verb comes first,
+  followed by its arguments, for example `SET demo:greeting "hello
+  world"`.
+- The verb is case-insensitive — `get key` and `GET key` run the same
+  command. It is dispatched as written, with no client-side
+  interpretation of what the command does.
+- Arguments use POSIX shell quoting. Wrap values that contain spaces
+  in double quotes and they arrive at the server as a single
+  argument. Quote characters and escapes such as `\n` and `\t`
+  survive the round trip and are re-escaped in the display.
+- A command name must start with a letter and may contain letters,
+  digits, `_`, `.`, `-`, and `|`. The pipe is allowed deliberately so
+  forms like `CLIENT|INFO` parse as one command name.
+- As you type, the input line is syntax-highlighted: the verb,
+  ALL-CAPS subcommands and flags, quoted strings, and numbers each
+  get their own colour.
+
+#### Key Bindings
+
+- **Enter** — execute the current line.
+- **↑ / ↓** — recall previous and next commands from your history.
+  Moving past the newest entry restores the draft you were typing.
+- **Tab or Ctrl-Space** — complete the word under the cursor. The
+  first press inserts the longest common prefix of the available
+  candidates; further presses cycle through them in place. The
+  candidate popup accepts on Enter or double-click and dismisses on
+  Escape or when focus leaves the input.
+
+![The completion popup open over the partial verb HGETA at the
+prompt, with rendered replies above: HGETALL demo:user:1 as numbered
+field/value lines and LRANGE demo:list as a numbered list containing
+a nested array](assets/command-runner/completion-and-arrays.png)
+
+*Tab completion in progress, next to the numbered reply shape:
+`HGETALL` renders field/value alternation, and nested arrays indent
+three spaces per level.*
+
+#### Reading Replies
+
+Replies keep the structure Redis sent, rendered redis-cli style:
+
+- Status replies and strings print as-is (`OK`, `PONG`).
+- A key that does not exist prints `(nil)`; integers print bare.
+- Arrays and sets appear as numbered lines (`1) "alpha"`) with string
+  elements quoted so their type stays visible, nested arrays indented
+  three spaces per level, empty collections shown as `(empty array)`,
+  and set members sorted for a stable display.
+- A hash read with `HGETALL` renders as flat numbered field/value
+  alternation:
+
+```text
+redis> HGETALL demo:user:1
+1) "name"
+2) "sherif"
+3) "role"
+4) "admin"
+```
+
+- Every exchange ends with an italic timing footer such as
+  `0.1 ms`; failed commands read `failed after 0.1 ms`. A successful
+  command whose reply is blank shows `(empty reply)`.
+- The transcript keeps the most recent 1,000 lines; older output is
+  evicted automatically so the console stays responsive in long
+  sessions.
+
+#### Command History
+
+- Every command you attempt is recorded — including ones the server
+  rejected — so ↑ can bring a failing command back for a
+  fix-and-retry. Blank lines and input that never parsed as a command
+  are not recorded, and repeating the same command twice in a row
+  stores it only once.
+- History holds the last 200 commands; the oldest are evicted as new
+  ones arrive.
+- History is saved to `~/.redis_explorer/command_history.json` and
+  restored at startup, so the previous session's commands are ready
+  to recall. Saves happen in the background shortly after each
+  command and once more when you close the application; a missing or
+  corrupted history file simply starts you with an empty history
+  instead of blocking the console.
+
+#### Command Runner Troubleshooting
+
+Every failure is reported inline in the transcript, in red, followed
+by its timing footer. The console stays open and usable no matter
+what the command did — failures never pop up dialogs and never
+interrupt your session.
+
+![Two failures rendered in red inside the console: a GET typed on a
+disconnected console showing Not connected to Redis dot Open a
+connection first, then retry and a wrong-arity SET showing the raw
+server error ERR wrong number of arguments, each closed by a failed
+after footer](assets/command-runner/error-handling.png)
+
+*Client-side complaints on top, a raw server `-ERR` reply below —
+both stay in the transcript with a `failed after` footer.*
+
+The messages you will see most often:
+
+- `Empty command — type a Redis command (e.g. PING) and press
+  Enter.` — Enter was pressed on an empty prompt.
+- `Could not parse command: No closing quotation.` — a double quote
+  was left open somewhere on the line; close it and try again.
+- `Invalid command name '...': must start with a letter and contain
+  only letters, digits, '_', '.', '-' or '|'.` — the first word of
+  the line is not a legal Redis command name, for example because it
+  starts with a digit. Nothing was sent to the server.
+- `Not connected to Redis. Open a connection first, then retry.` —
+  there is no active connection. Reconnect in the Connection Manager
+  and press ↑ to rerun the command.
+- Messages that quote the server's own text (for example `ERR wrong
+  number of arguments for 'set' command`) mean the command reached
+  Redis and was rejected there. The wording is exactly what redis-cli
+  would show; fix the command syntax or permissions and resend.
+- Messages that begin with an exception class name (for example
+  `ConnectionError: ...`) are local or network failures rather than
+  server complaints — check connectivity and the connection's
+  settings in the Connection Manager.
+
+If ↑/↓ stops recalling commands across sessions, the application
+could not read or write its history file; command execution is
+unaffected, and a failed save at shutdown is reported without
+closing the console.
 
 ### Data Visualisation
 
@@ -245,7 +391,7 @@ shapes from the first second. Live polling of a real Redis instance
 it is, treat on-screen values as illustrative rather than as
 measurements of your instance. See Known Limitations.
 
-#### Troubleshooting
+#### Data visualisation troubleshooting
 
 - **The window does not open.** Both Tkinter and Matplotlib must be
   installed; if either is missing the command exits with an import or
