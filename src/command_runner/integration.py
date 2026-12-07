@@ -31,6 +31,7 @@ Tk ``parent`` reaches for the widget layer (guarded by ``TK_AVAILABLE``).
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -41,6 +42,8 @@ from .history import DEFAULT_HISTORY_LIMIT, HistoryStore, JsonFileHistoryStore, 
 from .results import CommandResult
 from .ui.console import TK_AVAILABLE, ConsoleSession, default_tag_styles
 from .widget import CommandRunnerUI
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "ConsoleSetup",
@@ -101,8 +104,15 @@ def resolve_tag_styles(
         from pygments.styles import get_style_by_name
 
         style = get_style_by_name(style_name)
-    except Exception:
-        return base  # StyleNotFound (pygments.util.ClassNotFound), ImportError, ...
+    except Exception as exc:
+        # StyleNotFound (pygments.util.ClassNotFound), ImportError, ...
+        logger.warning(
+            "Pygments style %r unavailable (%s); falling back to the "
+            "built-in console palette",
+            style_name,
+            exc,
+        )
+        return base
 
     try:
         token_map = _style_token_map()
@@ -111,7 +121,13 @@ def resolve_tag_styles(
             colour = colours.get("color")
             if colour:
                 base[tag] = {**base.get(tag, {}), "foreground": f"#{colour}"}
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "Pygments style %r could not be introspected (%s); falling "
+            "back to the built-in console palette",
+            style_name,
+            exc,
+        )
         return default_tag_styles(dark)
     return base
 
@@ -167,8 +183,14 @@ class ConsoleSetup:
             else:  # exotic store without close(): best-effort save
                 store.save()
         except OSError as exc:
+            logger.warning("command history could not be saved: %s", exc)
             return f"Command history could not be saved: {exc}"
         except Exception as exc:  # a foreign store's failure must not kill shutdown
+            logger.warning(
+                "command history could not be saved: %s: %s",
+                type(exc).__name__,
+                exc,
+            )
             return f"Command history could not be saved: {type(exc).__name__}: {exc}"
         return None
 
@@ -219,10 +241,15 @@ def build_command_console(
                 history_path if history_path is not None else default_history_path(),
                 limit=history_limit,
             )
-        except Exception:
+        except Exception as exc:
             # Unwritable/odd history location: a console without durable
             # history beats no console at all. Recall degrades to no-op and
             # close() reports nothing — execution is unaffected either way.
+            logger.warning(
+                "command history store could not be opened (%s); "
+                "continuing without persistent history",
+                exc,
+            )
             history = None
 
     runner = CommandRunner(get_client, history=history)

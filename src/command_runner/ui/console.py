@@ -40,6 +40,7 @@ Ownership split this card honours (backend interfaces consumed, not built):
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Callable
@@ -55,6 +56,8 @@ from ..completion import (
 from ..executor import CommandExecutor
 from ..history import HistoryStore
 from ..results import CommandResult
+
+logger = logging.getLogger(__name__)
 
 try:  # optional GUI binding (absent on headless/CI interpreters)
     import tkinter as tk
@@ -176,6 +179,8 @@ class RedisHighlighter:
         try:
             raw = list(self._lexer.get_tokens_unprocessed(text))
         except Exception:  # pragma: no cover - lexer paranoia
+            logger.debug("highlighting failed for input; degrading to plain text",
+                         exc_info=True)
             return ()
         merged: list[HighlightSpan] = []
         for start, token_type, value in raw:
@@ -267,7 +272,10 @@ class HistoryRecall:
         try:
             return self._store.commands()
         except Exception:
-            return ()  # a flaky store must never break the input
+            # A flaky store must never break the input; ↑/↓ silently no-ops.
+            logger.debug("history store failed to list commands; recall "
+                         "degrades to a no-op", exc_info=True)
+            return ()
 
 
 # ---------------------------------------------------------------------------
@@ -440,7 +448,11 @@ class InlineCompleter:
                 self._provider.candidates(token, limit=self._limit)  # type: ignore[union-attr]
             )
         except Exception:
-            candidates = ()  # provider contract says never raises; be paranoid
+            # Provider contract says never raises; be paranoid — a broken
+            # provider means "no popup", never a keystroke-path crash.
+            logger.debug("completion provider failed for prefix %r; no popup",
+                         token, exc_info=True)
+            candidates = ()
         if not candidates:
             self.reset()
         return candidates
@@ -609,6 +621,8 @@ class ConsoleSession:
             try:
                 result = self._executor.execute(line)
             except Exception as exc:  # a buggy executor must not kill the app
+                logger.warning("executor raised on %r; surfacing as a "
+                               "console error", line, exc_info=True)
                 result = CommandResult.failure(
                     line, f"Executor error: {type(exc).__name__}: {exc}"
                 )
@@ -770,12 +784,22 @@ if TK_AVAILABLE:  # pragma: no cover - class body needs a real display
             self._paint(chunks)
 
         def _paint(self, chunks: tuple[RenderedChunk, ...]) -> None:
-            """Append already-formatted chunks (oldest first) to the pane."""
-            self.output.configure(state="normal")
-            for chunk in chunks:
-                self.output.insert("end", chunk.text + "\n", (chunk.kind,))
-            self.output.see("end")
-            self.output.configure(state="disabled")
+            """Append already-formatted chunks (oldest first) to the pane.
+
+            A destroyed output pane (tab torn down mid-render) costs the
+            paint only — the chunks already live in the session transcript —
+            and the ``TclError`` never reaches Tk's mainloop.
+            """
+            try:
+                self.output.configure(state="normal")
+                for chunk in chunks:
+                    self.output.insert("end", chunk.text + "\n", (chunk.kind,))
+                self.output.see("end")
+                self.output.configure(state="disabled")
+            except tk.TclError:
+                logger.debug("console output pane destroyed before paint; "
+                             "chunks kept in transcript state only",
+                             exc_info=True)
 
         # -- input handlers ---------------------------------------------------
         def _line_and_cursor(self) -> tuple[str, int]:  # pragma: no cover
@@ -790,10 +814,16 @@ if TK_AVAILABLE:  # pragma: no cover - class body needs a real display
             self._refresh_input_highlighting()
 
         def _on_submit(self, event) -> str:  # pragma: no cover - needs display
-            line = self.input.get("1.0", "end-1c").strip()
-            self.input.delete("1.0", "end")
-            self._dismiss_popup()
-            self.submit(line)
+            try:
+                line = self.input.get("1.0", "end-1c").strip()
+                self.input.delete("1.0", "end")
+                self._dismiss_popup()
+                self.submit(line)
+            except tk.TclError:
+                # Input widget destroyed between event dispatch and handler
+                # (e.g. tab teardown): drop the keystroke, keep the app alive.
+                logger.debug("console input destroyed during submit",
+                             exc_info=True)
             return "break"
 
         def _on_history_previous(self, event) -> str:  # pragma: no cover
@@ -826,7 +856,10 @@ if TK_AVAILABLE:  # pragma: no cover - class body needs a real display
 
         # -- highlighting ------------------------------------------------------
         def _refresh_input_highlighting(self) -> None:  # pragma: no cover
-            text = self.input.get("1.0", "end-1c")
+            try:
+                text = self.input.get("1.0", "end-1c")
+            except tk.TclError:
+                return  # input widget gone; nothing left to highlight
             for tag in self._styles:
                 self.input.tag_remove(tag, "1.0", "end")
             for span in self.highlight_spans(text):

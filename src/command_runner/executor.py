@@ -13,6 +13,7 @@ by the connection layer, so reconnects are picked up without re-wiring.
 
 from __future__ import annotations
 
+import logging
 import re
 import shlex
 import time
@@ -21,6 +22,8 @@ from typing import Any, Callable, Protocol, runtime_checkable
 
 from .history import HistoryStore
 from .results import CommandResult
+
+logger = logging.getLogger(__name__)
 
 
 @runtime_checkable
@@ -196,6 +199,16 @@ class CommandRunner:
     Like the protocol demands: :meth:`execute` never raises for expected
     failure modes; one call performs exactly one ``execute_command`` call,
     no retries, and fills ``duration_ms`` from a monotonic clock.
+
+    Every handled failure is also *logged* (card t_1ef3856b), under the
+    ``src.command_runner.executor`` logger, with a deliberate level policy:
+
+    * ``debug`` — user-caused, high-frequency, already shown verbatim in the
+      transcript: empty input, parse errors, invalid verbs, the disconnected
+      state, and server ``-ERR`` replies;
+    * ``warning`` — environment breakage the user cannot fix by typing
+      differently: the client provider raising, transport exceptions during
+      execution, and history-append trouble.
     """
 
     def __init__(
@@ -206,6 +219,9 @@ class CommandRunner:
     ) -> None:
         self._get_client = get_client if get_client is not None else (lambda: None)
         self._history = history
+        # Failure-episode flag: a store that raises on *every* append must
+        # not spam one warning per command; reset once an append succeeds.
+        self._history_append_warned = False
 
     @property
     def history(self) -> HistoryStore | None:
@@ -226,11 +242,13 @@ class CommandRunner:
             return round((time.perf_counter() - started) * 1000.0, 3)
 
         if not isinstance(command, str):
+            logger.debug("non-string command input rejected: %r", command)
             return CommandResult.failure(
                 str(command), "Command must be a string.", timestamp=timestamp
             )
         line = command.strip()
         if not line:
+            logger.debug("empty command line rejected")
             return CommandResult.failure(
                 "",
                 "Empty command — type a Redis command (e.g. PING) and press Enter.",
@@ -239,12 +257,14 @@ class CommandRunner:
         try:
             tokens = shlex.split(line, posix=True)
         except ValueError as exc:  # e.g. "No closing quotation"
+            logger.debug("command line failed to parse: %r (%s)", line, exc)
             return CommandResult.failure(
                 line, f"Could not parse command: {exc}.", timestamp=timestamp
             )
         verb_raw, *args = tokens if tokens else [""]
         verb = verb_raw.upper()
         if not _VERB_RE.fullmatch(verb):
+            logger.debug("invalid command name rejected: %r", verb_raw)
             return CommandResult.failure(
                 line,
                 f"Invalid command name {verb_raw!r}: must start with a letter "
@@ -256,22 +276,45 @@ class CommandRunner:
         if self._history is not None:
             try:
                 self._history.append(line)
+                self._history_append_warned = False
             except Exception:
-                pass  # history trouble must never block execution
+                # History trouble must never block execution — but a store
+                # that raises on append is broken infrastructure, so say so
+                # (once per failure episode, not once per command).
+                if not self._history_append_warned:
+                    logger.warning(
+                        "history append failed for %r; execution continues "
+                        "without it",
+                        line,
+                        exc_info=True,
+                    )
+                    self._history_append_warned = True
 
         try:
             client = self._get_client()
         except Exception as exc:
+            logger.warning(
+                "connection provider raised while resolving client: %s", exc,
+                exc_info=True,
+            )
             return CommandResult.failure(
                 line, _error_text(exc), duration_ms=elapsed_ms(), timestamp=timestamp
             )
         if client is None:
+            logger.debug("command %r rejected: not connected to Redis", line)
             return CommandResult.failure(
                 line, _NOT_CONNECTED, duration_ms=elapsed_ms(), timestamp=timestamp
             )
         try:
             reply = client.execute_command(verb, *args)
         except Exception as exc:
+            if type(exc).__name__ == "ResponseError":
+                # Server-side complaint: expected, shown raw in the transcript.
+                logger.debug("server rejected %r: %s", line, exc)
+            else:
+                logger.warning(
+                    "transport error executing %r: %s", line, exc, exc_info=True
+                )
             return CommandResult.failure(
                 line, _error_text(exc), duration_ms=elapsed_ms(), timestamp=timestamp
             )

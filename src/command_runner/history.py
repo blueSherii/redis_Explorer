@@ -14,10 +14,13 @@ different order in a custom store and the console history inverts.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 from pathlib import Path
 from typing import Protocol, runtime_checkable
+
+logger = logging.getLogger(__name__)
 
 #: Default cap on retained entries (oldest evicted first). Implementations
 #: accept an override; consumers must not assume a larger cap is honoured.
@@ -110,6 +113,9 @@ class JsonFileHistoryStore:
         self._timer: threading.Timer | None = None
         self._dirty = False
         self._commands: list[str] = []
+        # Last autosave failure message (dedup: a broken disk must not log
+        # one warning per debounce cycle); cleared on the next success.
+        self._last_save_error: str | None = None
         self._load()
 
     # -- introspection ------------------------------------------------------
@@ -176,6 +182,7 @@ class JsonFileHistoryStore:
             raise
         with self._lock:
             self._dirty = False
+            self._last_save_error = None  # a success ends any failure episode
 
     def clear(self) -> None:
         """Forget all entries; the clearing is persisted through the same
@@ -212,24 +219,47 @@ class JsonFileHistoryStore:
             self._timer = None
         try:
             self.save()
-        except OSError:
+        except OSError as exc:
             # A background write must never crash the app; state stays
-            # dirty so the next append/save/close retries the flush.
-            pass
+            # dirty so the next append/save/close retries the flush. Log
+            # once per distinct failure — a broken disk retries every
+            # debounce cycle and must not spam the log.
+            message = str(exc)
+            if message != self._last_save_error:
+                logger.warning(
+                    "command history autosave to %s failed: %s", self._path, exc
+                )
+                self._last_save_error = message
 
     def _load(self) -> None:
         """Best-effort startup load; any problem yields empty history."""
         try:
             raw = self._path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            return  # missing/unreadable -> fresh history
+        except FileNotFoundError:
+            return  # first run: no history file yet is the normal state
+        except (OSError, UnicodeDecodeError) as exc:
+            # Unreadable/corrupt file: the user loses recall, never the
+            # session — but losing persisted history is worth a log line.
+            logger.warning(
+                "command history file %s could not be read (%s); "
+                "starting with empty history",
+                self._path,
+                exc,
+            )
+            return
         try:
             payload = json.loads(raw)
             entries = payload["commands"] if isinstance(payload, dict) else payload
             if not isinstance(entries, list):
-                return
-        except (ValueError, TypeError, KeyError):
-            return  # corrupt file -> start empty rather than raise into the GUI
+                raise ValueError("payload has no 'commands' list")
+        except (ValueError, TypeError, KeyError) as exc:
+            logger.warning(
+                "command history file %s is corrupt (%s); "
+                "starting with empty history",
+                self._path,
+                exc,
+            )
+            return
         restored: list[str] = []
         for item in entries:
             if not isinstance(item, str):

@@ -89,9 +89,18 @@ Use a disposable dev Redis and namespaced demo keys:
 | local/transport exception | `<ExceptionClassName>: <message>` — class name distinguishes environment breakage from server complaints | `failed after … ms` |
 | no executor wired (headless session) | `No backend wired: attach a CommandExecutor to run commands.` | n/a |
 
-## 9. Degradation contract
+## 9. Degradation contract (revised, t_1ef3856b)
 
-A disconnected client provider, an unwritable history file, an unknown Pygments style name, and foreign entries in the history file all **degrade silently**: the console keeps working; durability/recall/palette are lost, never the session. `CommandResult.failure` guarantees a non-empty user-facing error; renderers keep a single failure path (`SUCCESS` vs `ERROR` — `-MOVED`/`-ASK` redirects handled by redis-py count as success).
+A disconnected client provider, an unwritable history file, an unknown Pygments style name, and foreign entries in the history file all **degrade gracefully**: the console keeps working; durability/recall/palette are lost, never the session. `CommandResult.failure` guarantees a non-empty user-facing error; renderers keep a single failure path (`SUCCESS` vs `ERROR` — `-MOVED`/`-ASK` redirects handled by redis-py count as success).
+
+**Every degradation is logged** (card t_1ef3856b closed the silent-degradation gap). Loggers follow the repo convention `logging.getLogger(__name__)`: `src.command_runner.executor`, `.history`, `.integration`, `.ui.console`. Level policy:
+
+| Level | When | Examples |
+|---|---|---|
+| `debug` | user-caused, high-frequency, already rendered verbatim in the transcript | empty line, shlex parse error, invalid verb, not-connected, server `-ERR` reply |
+| `warning` | environment breakage the user cannot fix by typing differently | connection provider raising, transport exceptions, history append/autosave trouble, corrupt/unreadable history file, unknown Pygments style, executor raising, Tk pane destroyed mid-render |
+
+Failure **episodes are deduplicated**: a wedged history store or broken disk logs one warning, not one per command/debounce cycle (the executor's append guard and `JsonFileHistoryStore._last_save_error` both reset on the next success). A missing history file on first run is the normal state and stays silent; only unreadable/corrupt files log. Tk paint/submit paths guard `TclError` so a torn-down tab never leaks an exception into the mainloop. Pinned by `src/tests/test_command_runner_error_handling.py` (caught / logged / handled / displayed matrix per condition).
 
 ## 10. Integration API appendix (developer-guide material)
 
