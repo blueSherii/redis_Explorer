@@ -113,13 +113,21 @@ could write yourself.
 > rest of this section describes the shipped dialog and store;
 > [Topology Support](#topology-support) covers how saved profiles are
 > used at runtime.
->
-> 📷 **Screenshot placeholder** — *Connection editor:* Standalone
-> topology with host/port/database filled in, ACL fields, TLS enabled,
-> and a green `Connection test succeeded.` status line. Capture target:
-> `docs/assets/connection-manager/editor.png` via
-> `scripts/capture_connection_manager.py` (pending macOS screen-recording
-> access for unattended sessions; see `PROGRESS.md`).
+
+![The Add Redis Connection dialog on Standalone topology: profile name
+`local-demo`, host `127.0.0.1`, port `6399`, and database `0` filled in,
+the ACL credential fields beneath, and a green `Connection test
+succeeded.` status line after pressing **Test Connection**](assets/connection-manager/editor.png)
+
+*Captured from the shipped dialog with **Test Connection** wired to a
+live PING against a throwaway Redis; the green line is the real result.*
+
+![The same dialog with **Use TLS** enabled: the CA certificate, client
+certificate, and client key rows are filled in and **Verify server
+hostname** is on, alongside an ACL username and a masked password](assets/connection-manager/tls-acl.png)
+
+*Captured from the shipped dialog; the certificate path rows and hostname
+verification only enable while **Use TLS** is checked.*
 
 #### Editor layout
 
