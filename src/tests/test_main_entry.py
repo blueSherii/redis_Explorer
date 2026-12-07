@@ -21,6 +21,7 @@ one (see workflow for t_0abe3723).
 from __future__ import annotations
 
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -182,5 +183,56 @@ def test_connect_callback_selects_keys_tab(tk_root, monkeypatch):
         assert app.notebook.tab(app.notebook.select(), "text") == "Keys"
         assert app._manager is not None and app._browser is not None
         assert "Connected to local" in app._status_var.get()
+    finally:
+        app.disconnect(quiet=True)
+
+
+def test_app_close_flushes_pending_command_history(tk_root, monkeypatch, tmp_path):
+    """Shutdown must flush pending command history (t_74da9136 acceptance).
+
+    The history store autosaves on a ~0.5 s debounced *daemon* timer, so a
+    command typed just before the window closes would be lost when the
+    process exits — unless ``_on_close`` flushes via ``ConsoleSetup.close()``
+    before destroying the window. The file must not exist before the flush
+    (autosave has not fired), which makes the assertion sharp: only the
+    shutdown flush can put it there.
+    """
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.command_runner.integration as integration
+    import src.main as m
+
+    history_file = tmp_path / "command_history.json"
+    monkeypatch.setattr(integration, "default_history_path", lambda: history_file)
+    # The shared offscreen root must survive for later tests in the session.
+    monkeypatch.setattr(tk_root, "destroy", lambda: None)
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        assert app._console_setup is not None
+        app.console.submit("PING")  # attempted command → history append
+        # Autosave (0.5 s debounce) has not fired; only the flush can save it.
+        assert not history_file.exists()
+
+        app._on_close()  # must flush before destroying the window
+
+        assert history_file.exists(), "shutdown lost pending command history"
+        payload = json.loads(history_file.read_text(encoding="utf-8"))
+        assert payload["commands"] == ["PING"]
+    finally:
+        if app._console_setup is not None:
+            app._console_setup.close()  # idempotent; cancels any autosave timer
+
+
+def test_flush_console_history_is_noop_without_setup(tk_root, monkeypatch):
+    """A missing console setup (tab build failed) must not break shutdown."""
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.main as m
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        app._console_setup = None
+        app._flush_console_history()  # must not raise
     finally:
         app.disconnect(quiet=True)

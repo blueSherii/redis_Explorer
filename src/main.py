@@ -109,6 +109,7 @@ if TK_AVAILABLE:
         def __init__(self, root: "tk.Misc") -> None:
             self.root = root
             self.theme_menu = None  # built in _build_menu; ThemeManager owns state
+            self._console_setup = None  # built in _build_console_tab (history flush)
             self._manager: TopologyConnectionManager | None = None
             self._browser: KeyBrowser | None = None
             self.session = KeyBrowserSession()
@@ -198,6 +199,11 @@ if TK_AVAILABLE:
             self.notebook.add(frame, text="Console")
             setup = build_command_console(self._get_client, parent=frame)
             self.console = setup.console
+            # Kept so _on_close can flush pending command history before the
+            # window goes away (t_74da9136): the autosave timer is a daemon
+            # thread, so without this flush a command typed within the
+            # debounce window would be lost on restart.
+            self._console_setup = setup
             with contextlib.suppress(Exception):
                 setup.console.pack(fill="both", expand=True)
 
@@ -410,7 +416,24 @@ if TK_AVAILABLE:
 
         def _on_close(self) -> None:
             self.disconnect(quiet=True)
+            self._flush_console_history()
             self.root.destroy()
+
+        def _flush_console_history(self) -> None:
+            """Flush pending command history before the window is destroyed.
+
+            ``ConsoleSetup.close()`` never raises — it returns an actionable
+            error string when persistence failed. Per the command-runner
+            degradation contract an unwritable history file costs durability,
+            never the session, so the message is surfaced on stderr only and
+            shutdown proceeds regardless.
+            """
+            setup = getattr(self, "_console_setup", None)
+            if setup is None:
+                return
+            message = setup.close()
+            if message:
+                print(f"{APP_NAME}: {message}", file=sys.stderr)
 
 
 def main() -> int:
