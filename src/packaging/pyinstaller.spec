@@ -118,9 +118,17 @@ _hiddenimports = [
     "matplotlib.backends.backend_tkagg",
     "matplotlib.pyplot",                # visualization layer entry point
 ] + collect_submodules("tkinter") + collect_submodules("redis")
-# (src/ code is on pathex, so once src/main.py exists its imports are graphed
-# too; redis/matplotlib are pinned here to keep the bundle deterministic
-# before core code lands, and for builds where CI packages ahead of merges.)
+# The core GUI entry (MANIFEST §4 contract; t_26aa883e) is probed dynamically
+# via importlib in launcher.launch_gui(), so static analysis cannot see it —
+# add it as an explicit root when present. pathex gains the repo root because
+# src/main.py imports its packages under the ``src.*`` namespace (the same
+# layout pytest resolves via the root conftest).
+_MAIN_ENTRY = REPO_ROOT / "src" / "main.py"
+if _MAIN_ENTRY.is_file():
+    _hiddenimports.append("main")
+    a_pathex = [str(REPO_ROOT / "src"), str(REPO_ROOT), _version_dir]
+else:
+    a_pathex = [str(REPO_ROOT / "src"), _version_dir]
 
 # Dev-group packages from pyproject.toml must never ship in the bundle.
 _excludes = [
@@ -134,7 +142,7 @@ _excludes = [
 
 a = Analysis(
     [str(REPO_ROOT / "src" / "packaging" / "launcher.py")],
-    pathex=[str(REPO_ROOT / "src"), _version_dir],
+    pathex=a_pathex,
     binaries=[],
     datas=_datas,
     hiddenimports=_hiddenimports,

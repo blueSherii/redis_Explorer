@@ -49,10 +49,18 @@ launcher = _load_launcher()
 
 
 @pytest.fixture(autouse=True)
-def _no_cached_entry_modules():
-    """Keep candidate probing hermetic across tests in this file."""
-    for name in ("main", "src.main"):
-        sys.modules.pop(name, None)
+def _no_cached_entry_modules(monkeypatch):
+    """Keep candidate probing hermetic across tests in this file.
+
+    ``src`` must be purged alongside the entry modules: it is a namespace
+    package already in ``sys.modules`` (the root conftest registers
+    ``src.tests.test_theme`` as a plugin), so ``importlib.import_module(
+    "src.main")`` would resolve through its cached ``__path__`` and run the
+    REAL src/main.py despite the replaced sys.path — poisoning Tk-availability
+    module caches (t_26aa883e). monkeypatch restores it after each test.
+    """
+    for name in ("main", "src.main", "src"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
     yield
     for name in ("main", "src.main"):
         sys.modules.pop(name, None)
@@ -147,6 +155,13 @@ def test_missing_pyproject_returns_none(tmp_path):
 
 # ---------------------------------------------------------------------------
 # GUI entry candidate probing (packaging <-> core-development contract)
+#
+# Since t_26aa883e the repo *does* contain src/main.py, and launch_gui()
+# re-seeds sys.path with the repo root and src/ when unfrozen — which would
+# shadow these fakes (or run the real mainloop). Candidate probing is
+# therefore exercised with ``sys.frozen`` set (seeding skipped, fakes win);
+# unfrozen path seeding is covered separately by
+# test_unfrozen_launcher_uses_repo_entry_candidate.
 # ---------------------------------------------------------------------------
 
 
@@ -165,7 +180,7 @@ def test_first_entry_candidate_wins_and_int_return_is_exit_code(tmp_path, monkey
         "def main():\n    raise AssertionError('second candidate must not run')\n",
     )
     monkeypatch.setattr(sys, "path", [str(winner), str(loser.parent)])
-    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
     assert launcher.launch_gui() == 7
     assert sys.modules["main"].CALLED == ["main"]
 
@@ -174,7 +189,7 @@ def test_non_int_entry_return_becomes_zero(tmp_path, monkeypatch):
     entry = tmp_path / "gui"
     _write_fake_entry(entry, "main.py", "def main():\n    return None\n")
     monkeypatch.setattr(sys, "path", [str(entry)])
-    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
     assert launcher.launch_gui() == 0
 
 
@@ -182,7 +197,7 @@ def test_candidate_without_callable_main_falls_through_then_exit_3(tmp_path, mon
     entry = tmp_path / "gui"
     _write_fake_entry(entry, "main.py", 'MODULE_ONLY = True\n')
     monkeypatch.setattr(sys, "path", [str(entry)])
-    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
     assert launcher.launch_gui() == 3
     err = capsys.readouterr().err
     assert "GUI entry point not found" in err
@@ -191,14 +206,30 @@ def test_candidate_without_callable_main_falls_through_then_exit_3(tmp_path, mon
 
 
 def test_no_candidates_at_all_exits_3_with_contract_diagnostic(capsys, monkeypatch):
-    # Repo state: src/main.py does not exist yet (M-something pending), so an
-    # unfrozen launcher must degrade to the documented exit-3 diagnostic.
-    assert not (_ROOT / "src" / "main.py").exists()
+    # No candidate resolvable on sys.path (frozen probe mode, empty search
+    # dir): the launcher must degrade to the documented exit-3 diagnostic.
     monkeypatch.setattr(sys, "path", [str(pathlib.Path(__file__).parent)])
-    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
     assert launcher.launch_gui() == 3
     err = capsys.readouterr().err
     assert "redis_explorer: GUI entry point not found." in err
+
+
+def test_unfrozen_launcher_uses_repo_entry_candidate(monkeypatch):
+    """Unfrozen launch finds the shipped src/main.py contract (t_26aa883e).
+
+    ``src/main.py`` now exists, so an unfrozen launcher must resolve the
+    first candidate instead of printing the exit-3 diagnostic. A stub is
+    pre-seeded under ``main`` so the probe can be exercised without opening
+    a Tk mainloop; import machinery prefers sys.modules over the path scan.
+    """
+    assert (_ROOT / "src" / "main.py").exists()
+
+    stub = types.ModuleType("main")
+    stub.main = lambda: 42  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "main", stub)
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    assert launcher.launch_gui() == 42
 
 
 # ---------------------------------------------------------------------------

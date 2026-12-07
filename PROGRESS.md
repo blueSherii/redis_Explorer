@@ -3159,3 +3159,64 @@ Delivered:
   CI lint gate `uvx ruff@0.8.6 check --select E4,E7,E9,F .` → All checks passed.
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) left
   untouched — this lane stages only `src/visualization/theme_manager.py` + `PROGRESS.md`.
+
+
+## 2026-12-07 — M12 · GUI entry contract fulfilled: src/main.py::main() (core-development · t_26aa883e)
+
+**Task:** `Expose src/main.py::main() GUI entry — packaged binaries exit rc=3 on all three platforms` (`t_26aa883e`)
+
+- ✅ Landed `src/main.py` — the MANIFEST §4 packaging↔core-development entry
+  contract. Module-level `main() -> int` builds `RedisExplorerApp`, runs the Tk
+  mainloop, returns an exit code (no `sys.exit` inside: the launcher propagates
+  the return value). Composition-only by design: it wires existing owned
+  components (`src/connection` editor + `TopologyConnectionManager`,
+  `src/key_browser/ui` tree/session, `build_command_console(parent=…)` from
+  `src/command_runner.integration`, `ServerDashboard(master=…)` from
+  `src/visualization`) into a four-tab shell (Connections / Keys / Console /
+  Monitoring) with File/View menus, theme toggle via View→Switch Theme
+  (`ThemeManager.get_current_theme` + `apply_theme`), and status bar. No new
+  widget layer, so every component stays in its §4 lane; `src/main.py` itself
+  is the integration seam.
+- ✅ Headless-safe: all tkinter imports sit under the same try/except pattern
+  used across the codebase — importing `main`/`src.main` on a Tk-less
+  interpreter succeeds and `main()` returns 1 with a clear stderr line (never
+  rc=3, which is reserved for the missing-entry contract diagnostic). The Tk
+  module also exposes `main(app_cls=RedisExplorerApp)` — the exact
+  `ServerDashboard.main()` pattern (`--isolated`/`--profile` argv are accepted
+  and routed to the connection editor; unknown flags ignored).
+- 🔧 **PyInstaller root registration (spec comment's pre-authorized follow-up,
+  "when it lands add it as an explicit hidden-import root"):**
+  `src/packaging/pyinstaller.spec` now appends `"main"` to `_hiddenimports` and
+  the repo root to `pathex` when `src/main.py` exists (guarded — spec stays
+  usable before/without the entry). Required because the launcher resolves the
+  entry dynamically via `importlib`, invisible to static analysis: rebuilt
+  without this line → binary still printed `GUI entry point not found.` rc=3;
+  with it → app boots.
+- 🔧 **Launcher test hermeticity (unlocks `test_main_*` coexistence):**
+  `src/tests/test_packaging_launcher.py` candidate-probing tests asserted the
+  *absence* of `src/main.py` (`assert not (_ROOT/"src"/"main.py").exists()`,
+  bare `python -m pytest` unfrozen rc-3 path). Those premises are obsolete by
+  design; rewrote them for frozen-mode probing (`sys.frozen = True` + injected
+  sys.path so the launcher never re-seeds the repo root), added a positive test
+  that the repo-root candidate now exists and wins first, and extended the
+  autouse purge to also evict the `src` namespace package: with the root
+  conftest's `test_theme` plugin loaded, `importlib.import_module("src.main")`
+  resolves through the cached namespace `__path__` *regardless* of replaced
+  sys.path — importing the real module under a poisoned path and leaking a
+  Tk-less `tree_view` cache into sibling tests (the t_26aa883e ordering flake).
+- ✅ **Verified from ROOT:** local frozen build (`uv pip install
+  "pyinstaller>=6.15"` + spec build per build-binaries.yml recipe):
+  `--version` → `redis_explorer 0.1.0` rc=0; bare launch smoke replicating
+  verify-binaries.yml exactly (9 s watch, pattern grep) → **STATE
+  alive_after_8s**, no `Traceback/ImportError/TclError/window server` output —
+  previously `launcher_no_gui_entry_rc3` on all three platforms. In-process
+  contract check: real `src.main.main` present; `launch_gui()` finds and runs
+  it (rc=127 sentinel); Tk guard + rc=3 diagnostic unit-tested. Full suite
+  `uv run python -m pytest -q` → **1128 passed, exit 0** (4 new entry tests);
+  combined launcher+entry file order-stable (22 passed). Ruff gate on changed
+  files: only the 7 pre-existing spec F821/E402 (PyInstaller-injected globals;
+  `.spec` is outside CI's ruff extension set — same count at HEAD).
+- ℹ️ Post-merge follow-ups visible from here (not this lane):
+  verify-binaries.yml's `launcher_no_gui_entry_rc3` tolerance branch becomes
+  dead code and can be hardened to fail-fast (packaging/cicd); docs' "until
+  implemented" wording in api_reference.md §GUI-entry (documentation-owned).
