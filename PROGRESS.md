@@ -3433,3 +3433,40 @@ Delivered:
 - ✅ **Verified from ROOT:** current HEAD `7f544f4` on main, branch up to date with `redis_Explorer/main`. Unrelated dirty `src/command_runner/integration.py` left untouched.
 
 
+## 2026-12-07 — Chocolatey nuspec XSD fix landed; choco gate blocked upstream by pytest gate (packaging · t_c7433ef1)
+
+**Task:** `Fix Chocolatey nuspec: remove invalid releaseNotesUrl so choco pack passes` (`t_c7433ef1`)
+
+- ✅ **Fix landed on main:** commit `7f544f4` — dropped `<releaseNotesUrl>` from the
+  `chocolatey/generate_nuspec.py` TEMPLATE (choco's nuspec 2013/05 XSD has no such
+  `<metadata>` child → `choco pack` exit=1; the changelog URL is already carried inside
+  `<releaseNotes>`, so no information is lost) and regenerated
+  `chocolatey/redis_explorer.nuspec`. Local `generate_nuspec.py --check` passes; the
+  regenerated nuspec parses clean with the element absent and version pins intact
+  (pyproject ↔ nuspec ↔ `chocolateyInstall.ps1` all `0.1.0`).
+- ✅ **Hosted drift check green:** validate-chocolatey run
+  [47904189854](https://github.com/blueSherii/redis_Explorer/actions/runs/47904189854)
+  @ `7f544f4` — "Nuspec drift check (generated from pyproject)" **success**; the
+  XSD-invalid element is gone from the committed nuspec.
+- 🐛 **`choco pack` not yet reached — pre-existing pytest gate failure on windows-latest:**
+  step "Run tests before packaging" exits 1: `8 failed, 1151 passed, 1 skipped,
+  72 errors in 63.71s` — the 8 failures are the Docker classes of `test_topology.py`
+  (`TestDockerRedisClusterIntegration`/`TestLiveDockerSentinel`: "no matching manifest
+  for windows(10.0.26100)/amd64") and the 72 errors are live-redis fixtures
+  (`redis-server` binary not found; probe paths macOS-only). Pre-existing and unrelated
+  to this card: the last run with the pytest gate green was
+  [47180629052](https://github.com/blueSherii/redis_Explorer/actions/runs/47180629052)
+  (@ `9f2c4f1`, 12-03 — it failed later at `choco pack`, the original defect); every run
+  since the topology tests landed (`638f741`, 12-04 18:33 UTC) — 47512155323,
+  47805202763, 47904189854 — fails at the pytest gate before packaging.
+- 🔗 **Routed:** owned by t_8779627f (testing — windows-matrix topology classes;
+  cross-referenced with run evidence) with t_48006781 / t_43f25419 (cicd —
+  redis-sentinel provisioning). t_c7433ef1 linked as child of t_8779627f and blocked
+  (dependency); it resumes automatically once the windows suite placement lands. On
+  resume: trigger `validate-chocolatey.yml` via `gh workflow run --ref main` (a
+  tests-only push doesn't match its paths), confirm the job green end-to-end, and
+  record the run URL + `NUPKG_SHA256.txt` from the `chocolatey-nupkg` artifact.
+- 📝 This PROGRESS.md entry is this card's only new commit; pushed to `redis_Explorer`
+  main (no force). Unrelated dirty `src/command_runner/integration.py` left untouched.
+
+
