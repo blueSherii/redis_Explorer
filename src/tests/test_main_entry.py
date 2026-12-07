@@ -88,3 +88,99 @@ def test_app_builds_with_expected_tabs(tk_root, monkeypatch):
         assert not app.session.connected
     finally:
         app.disconnect(quiet=True)
+
+
+def _build_app(m, tk_root, monkeypatch):
+    """Build the app shell on the shared offscreen root with no profile I/O."""
+    monkeypatch.setattr(m, "load_profiles", lambda *a, **k: [])
+    monkeypatch.setattr(
+        m, "save_profiles", lambda *a, **k: pytest.fail("test must not persist profiles")
+    )
+    return m.RedisExplorerApp(tk_root)
+
+
+def test_tab_index_maps_labels_to_positions(tk_root, monkeypatch):
+    """Regression for t_760199be: ``_tab_index`` must map tab labels to positions.
+
+    ``notebook.tabs()`` yields Tk widget paths (``'.!notebook.!frame2'``), so the
+    old ``int(tab_id)`` raised ``ValueError`` for every lookup — the Connect
+    button crashed before switching to the Keys tab. ``notebook.index(tab_id)``
+    is the correct path→position conversion.
+    """
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.main as m
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        assert app._tab_index("Connections") == 0
+        assert app._tab_index("Keys") == 1
+        assert app._tab_index("Console") == 2
+        assert app._tab_index("Monitoring") == 3
+        assert app._tab_index("no-such-tab") == 0  # unknown label → fallback
+        # Every returned index must actually select the labelled tab.
+        for label, expected in (
+            ("Connections", 0),
+            ("Keys", 1),
+            ("Console", 2),
+            ("Monitoring", 3),
+        ):
+            app.notebook.select(app._tab_index(label))
+            assert app.notebook.index("current") == expected
+            assert app.notebook.tab(app.notebook.select(), "text") == label
+    finally:
+        app.disconnect(quiet=True)
+
+
+def test_connect_callback_selects_keys_tab(tk_root, monkeypatch):
+    """Regression for t_760199be: the Connect *callback* must not crash.
+
+    Exercises the real ``_connect`` path (``notebook.select(self._tab_index("Keys"))``
+    — the line that raised ``ValueError`` on every click) with the connection
+    manager and key browser faked out, so no Redis I/O or real Tk widget paths
+    are involved beyond the notebook itself.
+    """
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.main as m
+
+    class FakeClient:
+        def ping(self):
+            return True
+
+    class FakeManager:
+        def __init__(self, profile):
+            self.profile = profile
+            self.invalidated = False
+
+        def client(self):
+            return FakeClient()
+
+        def invalidate(self):
+            self.invalidated = True
+
+    class FakeBrowser:
+        def __init__(self, client):
+            self.client = client
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(m, "TopologyConnectionManager", FakeManager)
+    monkeypatch.setattr(m, "KeyBrowser", FakeBrowser)
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        # The session type-checks its backend (isinstance KeyBrowser); stub the
+        # attach so the fake browser can stand in without Redis.
+        monkeypatch.setattr(app.session, "attach", lambda browser: None)
+        profile = m.ConnectionProfile(name="local", host="localhost", port=6379, db=0)
+
+        app._connect(profile)  # must not raise ValueError (t_760199be)
+
+        assert app.notebook.index("current") == 1
+        assert app.notebook.tab(app.notebook.select(), "text") == "Keys"
+        assert app._manager is not None and app._browser is not None
+        assert "Connected to local" in app._status_var.get()
+    finally:
+        app.disconnect(quiet=True)

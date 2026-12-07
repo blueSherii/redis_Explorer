@@ -377,9 +377,16 @@ if TK_AVAILABLE:
 
         # -- misc ---------------------------------------------------------------------
         def _tab_index(self, text: str) -> int:
+            """Integer position of the tab labelled *text* (0 for unknown).
+
+            ``notebook.tabs()`` yields Tk *widget paths* (``'.!notebook.!frame2'``),
+            not positions — ``int(tab_id)`` raised ``ValueError`` on every real
+            Connect click (t_760199be). The path→position mapping is
+            ``notebook.index(tab_id)``.
+            """
             for tab_id in self.notebook.tabs():
                 if self.notebook.tab(tab_id, "text") == text:
-                    return int(tab_id)
+                    return self.notebook.index(tab_id)
             return 0
 
         def _show_about(self) -> None:

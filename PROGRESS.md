@@ -3220,3 +3220,41 @@ Delivered:
   verify-binaries.yml's `launcher_no_gui_entry_rc3` tolerance branch becomes
   dead code and can be hardened to fail-fast (packaging/cicd); docs' "until
   implemented" wording in api_reference.md §GUI-entry (documentation-owned).
+
+## 2026-12-07 — Fix Connect crash: `_tab_index` int() on Tk widget path (core-development · t_760199be)
+
+**Task:** `Fix ValueError crash on Connect: _tab_index int() on Tk widget path` (`t_760199be`)
+
+- 🐛 **Bug (reported from a real user session):** creating/selecting a profile and
+  clicking **Connect** crashed with `ValueError: invalid literal for int() with base
+  10: '.!notebook.!frame2'` — the Redis connection itself succeeded (ping passed),
+  but the UI died switching to the Keys tab.
+- 🔎 **Root cause (verified against real Tk):** `src/main.py::_tab_index()` iterated
+  `self.notebook.tabs()`, which yields Tk **widget paths** (`'.!notebook.!frame2'`),
+  not tab positions; `int(tab_id)` therefore raised on *every* real Connect click.
+  The pre-existing `test_app_builds_with_expected_tabs` only asserted tab *labels*,
+  never exercised the callback path — hence the slip-through.
+- ✅ **Fix:** `_tab_index` now returns `self.notebook.index(tab_id)` (the correct
+  widget-path→integer-position mapping); the `return 0` fallback for unknown tab
+  text is unchanged. Docstring records the widget-path pitfall.
+- ✅ **Regression tests** (`src/tests/test_main_entry.py`, both on the offscreen
+  `tk_root` fixture):
+  * `test_tab_index_maps_labels_to_positions` — Connections→0, Keys→1, Console→2,
+    Monitoring→3, unknown→0; each returned index re-selected and re-labelled to
+    prove the mapping round-trips.
+  * `test_connect_callback_selects_keys_tab` — exercises the real `_connect`
+    callback (the crashing `notebook.select(self._tab_index("Keys"))` line) with
+    faked `TopologyConnectionManager`/`KeyBrowser` (no Redis I/O) and a stubbed
+    `session.attach` (the session isinstance-checks its backend); asserts the Keys
+    tab becomes current and the status line flips to Connected.
+- 🧪 **RED→GREEN proven:** against the old `int(tab_id)` code both new tests fail
+  with the exact reported `ValueError`; with the fix, `test_main_entry.py` →
+  **6 passed**. Full suite `uv run python -m pytest src/tests -q` → **1130 passed**
+  (1128 + 2 new), exit 0.
+- ℹ️ Scope note honored: the sibling "skipping profile #0: unknown connection
+  profile keys: database" report is a data-side issue (schema field is `db`; the
+  loader deliberately rejects unknown keys and the bad entries were already dropped
+  on re-save) — no loader change made.
+- ℹ️ Unrelated pre-existing working-tree change in `src/command_runner/integration.py`
+  (history-store `_UNSET` sentinel WIP from another lane) was left untouched and
+  deliberately excluded from this commit.
