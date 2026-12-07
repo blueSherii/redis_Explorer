@@ -3567,4 +3567,15 @@ green-run URL recorded here.
 - ✅ **Tk widget user journey (3 tests, display-gated via the shared `tk_root` fixture — executed, not skipped, on this machine):** typing `PING` into the widget input and submitting shows `redis> PING`/`PONG` with the echo tag applied and the input cleared; an invalid command's error line carries the `error` tag (in-transcript, no dialog); history persists across two full widget sessions (build → submit → close → rebuild → recall → submit → flush).
 - ✅ **Gates from ROOT:** `uvx ruff@0.8.6 check --select E4,E7,E9,F .` → all checks passed; `uv run python -m pytest src/tests -q` → **1298 passed, exit 0** (142.75 s; was 1260 at `39dea34` — exactly +38, zero failures, zero skips); `pytest --collect-only -q` on the new file lists 38 tests.
 
+## 2026-12-08 — t_3aa3ec5d · Source-populate prerequisite card closed: command_runner tree verified on main (core-development)
+
+**Card:** `t_3aa3ec5d` — Populate workspace with redis_Explorer source code
+**Status:** ✅ Done — this card was created as a prerequisite for `t_b5449574`'s integration work; that lane completed and was ACCEPTED (parent close-out at `39dea34`, extended by `t_18a6c651` to `1c9580c`). The deliverable source tree is already on `main`; this card verified it end-to-end and cloned the full tree into the card workspace. No source changes were needed.
+
+- ✅ **Deliverable on main:** all 12 tracked `src/command_runner/` files present at `1c9580c`, including `src/command_runner/ui/console.py` (38 KB) and the backend (`executor.py`, `history.py`, `integration.py`, `completion.py`, `export_import.py`, `results.py`, `widget.py`, `ui/`); working tree clean, `main` level with `redis_Explorer/main`.
+- ✅ **Workspace populated:** full project tree cloned into the card workspace (`redis_Explorer/`, local clone at `1c9580c`) — the card's literal acceptance criterion, satisfied inside the workspace with no modifications outside it.
+- ✅ **Headless import check from ROOT:** package root + 10 submodules (`completion`, `executor`, `export_import`, `history`, `integration`, `results`, `ui`, `ui.console`, `ui.export_import_ui`, `widget`) import cleanly with no Tk/display and no mainloop.
+- ✅ **No regressions:** `uv run python -m pytest src/tests -q` from ROOT → **1298 passed, exit 0** (136.58 s) — same count as `t_18a6c651`'s gate, zero failures, zero skips.
+- 📝 This PROGRESS.md entry is the card's only new commit, pushed to `redis_Explorer` main (no force).
+
 
