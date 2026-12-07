@@ -3524,4 +3524,14 @@ green-run URL recorded here.
 - ✅ Commit ancestry confirmed from ROOT: `29c8dca`, `ae01d99`, `2c66519`, `2e2261f` all ancestors of HEAD; `main` level with `redis_Explorer/main`.
 - 📝 This PROGRESS.md entry is this card's only new commit (verification + close-out; no docs content change was needed). Unrelated dirty `src/command_runner/integration.py` left untouched (open lane `t_b4b329f1`).
 
+## 2026-12-07 — t_b92392e3 · Backend↔console wiring verified; `_UNSET` history sentinel landed (core-development)
+
+**Card:** `t_b92392e3` — Wire backend to console UI for command execution
+**Status:** ✅ Done — the core flow was already on `main` via the parent lane `t_b5449574` (`58bc7db` integration glue, `171d936` console widget, `2fcb043` re-exports); this card verified the acceptance criteria end-to-end and landed the pending `_UNSET` sentinel (`93034b0`).
+
+- ✅ **Acceptance verified live at `93034b0`:** a headless probe drives `build_command_console()` → `submit("PING")` → `CommandRunner` → stub client → redis-cli-style `PONG` rendered into the transcript in **0.2 ms** (non-blocking); the history store updates on each execution (`PING` present, invalid verbs kept out); `close()` flushes atomically in 0.3 ms (autosave stays debounced off the UI thread). A Tk-widget probe through the exact shell path (`parent=frame` → submit → output pane shows `redis> PING` / `PONG`, history updated) also passed; root destroyed cleanly per Tk hygiene.
+- ✅ **`_UNSET` sentinel landed (`93034b0`):** `build_command_console(history=None)` now explicitly means "no history backend" (kiosk/test mode); omitting `history` still auto-builds the default `JsonFileHistoryStore`. This closes the dirty working-tree change the docs card (`t_2823947f` §12) and recent PROGRESS entries tracked as "open lane `t_b4b329f1`" — that M4 umbrella card's future worker should find it already on `main`.
+- ✅ **Tests:** new `TestHistoryBackendSelection` (3 tests) pins the semantics; `test_no_history_store_close_is_a_noop` tightened from a conditional to an assertion. `src/tests/test_console_integration.py` → **41 passed**; full suite from ROOT → **1235 passed, exit 0** (Tk widget tests executed on this machine, no skips).
+- 📝 Contract doc updated in the same commit: `COMMAND_RUNNER_CONTRACT.md` §10 API appendix + §12 caveat (sentinel no longer pending).
+
 
