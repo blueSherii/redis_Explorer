@@ -3393,3 +3393,22 @@ Delivered:
   clean on the new file. Commit `71707e5` on main, pushed. Unrelated dirty
   `src/command_runner/integration.py` left untouched.
 
+## 2026-12-07 — M9 · Docs build verified & landed on main (documentation · t_bdb51239)
+
+**Task:** `Build docs and land on main` (`t_bdb51239`)
+
+- ✅ **Docs build GREEN from ROOT:** `uv run --with mkdocs mkdocs build --strict`
+  → exit **0**, zero errors/warnings — *"Documentation built in 0.14 seconds"*;
+  only the pre-existing INFO that `index.md` is not in `nav` (unchanged, known).
+- 🔗 **Link check clean:** custom checker over the 4 `docs/*.md` sources and the
+  5 built `site/*.html` pages — **16 markdown + 70 HTML internal links, 0 broken,
+  0 missing anchors** (root-relative and directory links resolved against the
+  site root; cross-page anchors validated against target page ids).
+- 📦 **Landing verified:** the theme-switching docs commits from `t_4ac1617e`
+  (`e56604f`, `5d194c8`, `548a604`) confirmed in local main history
+  (`git merge-base --is-ancestor`) and already present on `redis_Explorer/main`
+  — branch reported up to date at card start; no content commits were missing.
+- 📝 This PROGRESS.md entry is the card's only new commit; pushed to
+  `redis_Explorer` main (no force). Unrelated dirty
+  `src/command_runner/integration.py` left untouched.
+
