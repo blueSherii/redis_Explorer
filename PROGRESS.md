@@ -3260,3 +3260,44 @@ Delivered:
   deliberately excluded from this commit.
 - ✅ **Landed:** commit `dc41fa6` on `main` (src/main.py fix + regression tests +
   this entry); pushed to `redis_Explorer/main`.
+
+## 2026-12-07 — M4 · Command Runner chapter re-verified & footer semantics corrected (documentation)
+
+**Task:** `t_8e8cac25` — Add Command Runner section to user guide (re-run after ancestor
+`t_2823947f` was reopened; the original chapter had already landed as `8d1700c`).
+
+- 🔁 **Why re-run:** the contract (`src/command_runner/COMMAND_RUNNER_CONTRACT.md`, landed
+  `c8ba1a7` *after* the first chapter draft) re-grounded footer semantics: §5/§8 — local
+  validation failures (empty input, parse error, invalid verb) are **not timed and show no
+  footer**; only commands that reach execution (success, server `-ERR`, not-connected,
+  transport exceptions) carry a `failed after … ms` footer. Verified against shipped code:
+  `executor.py` returns validation failures without `duration_ms`, and `ui/console.py`
+  `format_result` emits a footer only when `duration_ms is not None`.
+- ✏️ **`docs/user_guide.md` §Command Runner corrected (3 spots):** dropped the blanket
+  "every exchange ends with a timing footer" claim from the intro, the *Reading Replies*
+  bullet, and the *Troubleshooting* intro; the chapter now distinguishes timed failures
+  (server/connection → `failed after …` footer) from validation failures (red error line
+  only). All other chapter claims re-verified against contract + code: verb charset
+  `[A-Z][A-Z0-9._|-]*` (incl. `CLIENT|INFO`), POSIX quoting, key bindings (Enter; ↑/↓ with
+  draft restore; Tab–Ctrl-Space prefix-then-cycle completion), reply rendering (`(nil)`,
+  `(empty array)`, numbered/nested arrays, HGETALL field/value alternation, sorted sets),
+  history (`~/.redis_explorer/command_history.json`, cap 200, dedup, attempted-counts-
+  exactly-once, debounced autosave + shutdown flush), 1,000-chunk transcript cap, and all
+  six user-facing error messages verbatim against `executor.py`.
+- 🖼️ **All three screenshots re-verified** (`docs/assets/command-runner/*.png`) against
+  their alt text/captions: PING/SET/GET with timing footers; HGETALL + nested LRANGE
+  renders with the HGETA completion popup; not-connected + arity errors both with
+  `failed after` footers.
+- 🔧 **Lint fix (pre-existing, outside §Command Runner):** MD028 on the Connection Manager
+  blockquote pair (introduced by a later sibling commit) — the two adjacent blockquotes are
+  now joined with a quoted blank line; content unchanged.
+- ✅ **Verification from ROOT:** `npx markdownlint-cli2 docs/user_guide.md` (MD013 off per
+  repo convention) → `Summary: 0 issues in 0 files`; `uv run --with mkdocs mkdocs build
+  --strict` → exit 0, "Documentation built in 0.14 seconds"; internal-link check over the
+  built site → 140 refs+anchors across 5 pages, **0 broken**.
+- ℹ️ The uncommitted `_UNSET` history-sentinel WIP in `src/command_runner/integration.py`
+  (another lane; contract §12 says do not document until it lands) was left untouched and
+  excluded from this commit.
+- ℹ️ **Flagged for the owner:** `docs/api_reference.md` now carries 10 markdownlint issues
+  (9× MD060 table-column-style, 1× MD024 duplicate heading "Usage example (verified)"),
+  introduced by `5d194c8` after the last full docs verification — outside this card's scope.

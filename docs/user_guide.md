@@ -113,7 +113,7 @@ could write yourself.
 > rest of this section describes the shipped dialog and store;
 > [Topology Support](#topology-support) covers how saved profiles are
 > used at runtime.
-
+>
 > 📷 **Screenshot placeholder** — *Connection editor:* Standalone
 > topology with host/port/database filled in, ACL fields, TLS enabled,
 > and a green `Connection test succeeded.` status line. Capture target:
@@ -506,8 +506,8 @@ the only per-key inspection available.
 The Command Runner is an interactive console for talking to the
 connected Redis instance directly. Type one Redis command at the
 `redis>` prompt and press Enter; each exchange renders below in a
-transcript styled after `redis-cli`, showing the command you typed,
-its reply in full structure, and a timing footer.
+transcript styled after `redis-cli`, showing the command you typed
+and its reply in full structure.
 
 ![The Command Runner console with three exchanges: PING answered by
 PONG, SET demo:greeting "hello world" answered by OK, and
@@ -588,9 +588,12 @@ redis> HGETALL demo:user:1
 4) "admin"
 ```
 
-- Every exchange ends with an italic timing footer such as
-  `0.1 ms`; failed commands read `failed after 0.1 ms`. A successful
-  command whose reply is blank shows `(empty reply)`.
+- Commands that reach execution end with an italic timing footer
+  such as `0.1 ms`; failures that reach the server or the connection
+  check read `failed after 0.1 ms`. Local validation failures — an
+  empty line, a line that cannot be parsed, or an invalid command
+  name — are not timed and show no footer. A successful command
+  whose reply is blank shows `(empty reply)`.
 - The transcript keeps the most recent 1,000 lines; older output is
   evicted automatically so the console stays responsive in long
   sessions.
@@ -613,10 +616,13 @@ redis> HGETALL demo:user:1
 
 #### Command Runner Troubleshooting
 
-Every failure is reported inline in the transcript, in red, followed
-by its timing footer. The console stays open and usable no matter
-what the command did — failures never pop up dialogs and never
-interrupt your session.
+Every failure is reported inline in the transcript, in red. The
+console stays open and usable no matter what the command did —
+failures never pop up dialogs and never interrupt your session.
+Failures that reach the server or the connection check are followed
+by a `failed after …` timing footer; validation failures (an empty
+line, a parse error, an invalid command name) show only the red
+error line.
 
 ![Two failures rendered in red inside the console: a GET typed on a
 disconnected console showing Not connected to Redis dot Open a
