@@ -3258,3 +3258,5 @@ Delivered:
 - ℹ️ Unrelated pre-existing working-tree change in `src/command_runner/integration.py`
   (history-store `_UNSET` sentinel WIP from another lane) was left untouched and
   deliberately excluded from this commit.
+- ✅ **Landed:** commit `dc41fa6` on `main` (src/main.py fix + regression tests +
+  this entry); pushed to `redis_Explorer/main`.
