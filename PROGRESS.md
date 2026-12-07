@@ -3469,4 +3469,47 @@ Delivered:
 - 📝 This PROGRESS.md entry is this card's only new commit; pushed to `redis_Explorer`
   main (no force). Unrelated dirty `src/command_runner/integration.py` left untouched.
 
+## 2026-12-07 — CI · main fully-green verified: sentinel provisioning + xvfb acceptance met; Build-binaries residual routed (cicd · t_43f25419)
+
+Card task (t_43f25419, cicd): triage of the main red — `test_topology_integration.py`
+erroring on ubuntu-latest with `'redis-sentinel' binary not found` (fixture probed only
+macOS Homebrew paths; ci.yaml installed only `redis-server`). Acceptance: a fresh push to
+`main` with the CI workflow fully green (or sentinel tests skipped under an agreed policy),
+green-run URL recorded here.
+
+- ✅ **Original defect fixed and hosted-verified.** Provisioning landed via t_0929405c
+  (`0ca33a3` ci.yaml + `fefc3b1` build-binaries.yml: apt `redis-server redis-sentinel`,
+  per-matrix JUnit artifacts); headless-Tk coverage landed via t_0abe3723 (`765b33c`
+  xvfb). **Green run (acceptance):
+  [47908322276](https://github.com/blueSherii/redis_Explorer/actions/runs/47908322276)
+  @ `bd6f30d` (main HEAD, 2026-12-07 20:10 UTC)** — lint + test(3.11/3.12/3.13) all
+  **success**; 6 artifacts (JUnit ×3 + coverage ×3).
+- ✅ **Not a fake-green — per-test proof from the JUnit artifacts:** `1232 passed, 0
+  failed, 0 skipped` on all three legs; coverage **96.37% ≥ 90%** (gate reached, XML
+  written); ruff genuinely ran ("All checks passed!"). All five sentinel tests of the
+  original defect **PASS** (not skipped): `test_sentinel_connection_resolves_master_and_writes`,
+  `test_sentinel_rotation_skips_dead_sentinel`,
+  `test_execute_with_failover_recovers_after_master_is_killed`,
+  `test_planned_sentinel_failover_swaps_master_via_handle_failure`,
+  `test_gui_sentinel_flow_connects_through_quorum` — the last is the Tk test that
+  deterministically skipped "no display available" before xvfb (flagged in t_0929405c's
+  closing comment); now confirmed flipped to PASS under xvfb. The Docker sentinel class
+  (`TestLiveDockerSentinel`, 6 tests) also passes on ubuntu, where the daemon exists.
+- 🐛 **Residual red is out of this card's scope — routed:** "Build binaries" stays red on
+  macos/windows: 13 docker-class setup errors on macOS (no docker CLI on hosted runners),
+  on windows the docker classes fail ("no matching manifest for windows/amd64") plus 4
+  genuine Windows platform bugs (POSIX-0600 assertion, HOME-vs-USERPROFILE,
+  unwritable-history-path). Owned by **t_8779627f** (testing) whose acceptance explicitly
+  forbids renames/moves/deselects — no workflow-level deselection may be added to chase
+  green. t_48006781 (duplicate sentinel triage, cicd) is linked as child of t_8779627f and
+  blocked on it; it resumes for the final "both workflows green" check.
+- 🔗 **validate-chocolatey's pytest gate** (`8 failed, 72 errors` @ run 47904189854) is
+  blocked by the same root cause (windows docker classes + live-redis fixtures not
+  provisioned in that workflow; its probe paths are macOS-only). t_c7433ef1 resumes after
+  t_8779627f; workflow-side provisioning of that job (windows needs Memurai per the CI
+  skill) is cicd work on resume — flagged on t_8779627f.
+- 📝 This PROGRESS.md entry is this card's only new commit; pushed to `redis_Explorer`
+  main (no force). Unrelated dirty `src/command_runner/integration.py` left untouched
+  (open lane t_b4b329f1).
+
 
