@@ -19,8 +19,9 @@ wiring:
 * **Monitoring tab** — :class:`~src.visualization.dashboard.ServerDashboard`
   embedded as-is (Pub/Sub + slow log, manual start).
 
-Theme switching rides :class:`~src.visualization.theme_manager.ThemeManager`
-(M9; settings.json persistence included).
+Theme switching rides :class:`~src.visualization.ui.theme_menu.ThemeMenu`
+(View menu; M9) over :class:`~src.visualization.theme_manager.ThemeManager`
+(settings.json persistence included).
 
 Startup guarantees (what the frozen binary is smoke-tested against):
 
@@ -107,7 +108,7 @@ if TK_AVAILABLE:
 
         def __init__(self, root: "tk.Misc") -> None:
             self.root = root
-            self.theme_manager = None  # lazy: ThemeManager owns settings I/O
+            self.theme_menu = None  # built in _build_menu; ThemeManager owns state
             self._manager: TopologyConnectionManager | None = None
             self._browser: KeyBrowser | None = None
             self.session = KeyBrowserSession()
@@ -144,12 +145,11 @@ if TK_AVAILABLE:
             file_menu.add_command(label="Exit", command=self._on_close)
             menubar.add_cascade(label="File", menu=file_menu)
 
-            view_menu = tk.Menu(menubar, tearoff=False)
-            self._theme_item = view_menu.add_command(
-                label="Switch Theme", command=self.toggle_theme
+            from src.visualization.ui.theme_menu import build_theme_menu
+
+            self.theme_menu = build_theme_menu(
+                self.root, menubar=menubar, on_change=self._on_theme_change
             )
-            menubar.add_cascade(label="View", menu=view_menu)
-            self._view_menu = view_menu
 
             help_menu = tk.Menu(menubar, tearoff=False)
             help_menu.add_command(label="About", command=self._show_about)
@@ -213,33 +213,28 @@ if TK_AVAILABLE:
 
         # -- theme ---------------------------------------------------------------
         def _init_theme(self) -> None:
-            from src.visualization.theme_manager import get_default_manager
+            """Re-assert the persisted theme once the full widget tree exists.
 
-            self.theme_manager = get_default_manager()
-            self.theme_manager.apply_theme(self.root)
-            self._refresh_theme_label()
+            ``build_theme_menu`` already applied it when the View menu was
+            built; applying again here keeps tabs/status created in between
+            styled from the first paint, with zero duplicated logic.
+            """
+            if self.theme_menu is not None:
+                self.theme_menu.apply(self.root)
 
         def toggle_theme(self) -> None:
-            """Switch dark/light, persist via ThemeManager, repaint the app."""
-            if self.theme_manager is None:
-                return
-            self.theme_manager.toggle_theme()
-            self.theme_manager.apply_theme(self.root)
-            self._refresh_theme_label()
-            self._update_status()
+            """Switch dark/light; ThemeMenu persists via ThemeManager and repaints."""
+            if self.theme_menu is not None:
+                self.theme_menu.toggle()
+
+        def _on_theme_change(self, _theme: str) -> None:
+            """ThemeMenu callback: refresh the status bar (may fire pre-status)."""
+            with contextlib.suppress(Exception):
+                self._update_status()
 
         def _current_theme(self) -> str | None:
-            manager = self.theme_manager
-            getter = getattr(manager, "get_current_theme", None)
-            return getter() if callable(getter) else None
-
-        def _refresh_theme_label(self) -> None:
-            theme = self._current_theme() or "?"
-            other = "Dark" if theme == "light" else "Light"
-            with contextlib.suppress(Exception):
-                self._view_menu.entryconfig(
-                    self._theme_item, label=f"Switch Theme ({theme} → {other})"
-                )
+            menu = self.theme_menu
+            return menu.current_theme() if menu is not None else None
 
         # -- profiles --------------------------------------------------------------
         def reload_profiles(self) -> None:
