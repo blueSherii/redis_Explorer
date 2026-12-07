@@ -3088,3 +3088,17 @@ Delivered:
 - 📋 MANIFEST.md present at ROOT and read (§1–§4) before running; card owns no new test artifact, so this PROGRESS entry is the landing change.
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`, `_UNSET` sentinel for `history=None` in `build_command_console`) again left untouched — suite verified green with it present.
 
+## 2026-12-07 — t_a3d9a469 · M10 gate results RECORDED: tests, coverage, docs build and links all GREEN (project-lead)
+
+**Card:** `t_a3d9a469` — Update PROGRESS.md with gate results
+**Status:** ✅ Recorded — both parent lanes complete; every number below independently re-run from ROOT at gate-close time on `main` @ `5411cc1` (in sync with `redis_Explorer/main`).
+
+**Gate results (M10 · Documentation — test lane `t_7f2ceab4` + docs-build lane `t_9950bdda`):**
+- 🧪 **Command:** `uv run python -m pytest src/tests -q --cov=src --cov=src/packaging --cov-report=term-missing --cov-config=.coveragerc --cov-fail-under=90` (exact CI-gate invocation) → **1123 passed**, 0 failed/errors/skips/deselects, exit **0** (137.82s).
+- 📊 **Coverage:** TOTAL **98.38%** (3402 stmts, 55 missed) — CI floor 90% cleared.
+- 📖 **Command:** `uv run --with mkdocs mkdocs build --strict` → exit **0**, **BUILD STATUS: GREEN**. **Warnings: 0**, errors: 0; sole output is the pre-existing INFO that `index.md` is absent from `mkdocs.yml` nav (root config outside MANIFEST §4 `docs/` ownership — flagged to its owner, not a gate blocker).
+- 🔗 **Broken links: 0.** Independent audit over the built site (5 pages, 83 href tokens, 77 resolved file/anchor refs incl. same-page `#anchors` verified against built HTML ids) plus 26 relative links in `docs/*.md` sources — zero breakage. Consistent with `t_9950bdda`'s audit at `fefc3b1` (18 link tokens, 11 anchor refs, 3 images → 0 broken).
+- 🅱️ **Commit SHAs:** parent lanes verified at ROOT `fefc3b1`; test-lane PROGRESS entry `5411cc1` (`5411cc1b1deeb440803dd87a912977c730434cd0`). Docs-build lane required no source fixes, hence no lane commit — evidence is the green build above.
+- 📋 MANIFEST.md read (§1–§5) before recording; M10 acceptance line ("Complete user guide, developer guide, API reference") satisfied by the four shipped docs pages building strict-clean with all links resolving.
+- ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched — this commit stages `PROGRESS.md` only.
+
