@@ -3317,3 +3317,44 @@ Delivered:
 
 **M9 ThemeManager gate PASSED:** implementation, tests, and documentation all verified on main.
 
+
+## 2026-12-07 — M9 · View-menu dark/light theme toggle landed (core-engine · t_6c313544)
+
+**Task:** `Add dark/light theme toggle menu option` (`t_6c313544`)
+
+- ✅ Landed `src/visualization/ui/__init__.py` + `theme_menu.py`: `ThemeMenu`,
+  the View-menu controller — `build()` creates the cascade (Light/Dark radio
+  pair + separator + `Switch Theme (X → Y)` command), `toggle()`,
+  `select(name)`, `current_theme()`, `toggle_label()`, `apply(root=None)`;
+  plus `build_theme_menu(root, ...)` factory and convenience
+  `toggle_app_theme(root)` (attach/auto-bind pattern per
+  `connection_ui.attach_connection_editor`).
+- 🔗 **Zero persistence duplication:** all state lives in the shared
+  ThemeManager singleton (`get_default_manager()` from t_d76a5347) — load on
+  build, persist on every change, `apply_theme()` for ttk/colour application.
+  Startup reflects the persisted choice; menu radio selection + toggle click
+  both switch instantly (widget repaint + `ttk.Style.theme_use` + label +
+  status bar) with no restart.
+- ✅ `src/main.py` rewired to consume it: the inline View-menu theme code is
+  replaced by `build_theme_menu(self.root, on_change=…)`; `toggle_theme()`
+  delegates, `_init_theme()` just re-applies for the full widget tree
+  (−30 lines in `main.py`).
+- 🧪 Tests: `src/tests/test_theme_menu.py` — 24 deterministic headless tests
+  (injected-manager state/persistence; fake-tkinter structure, repaint,
+  startup-restore, default-root auto-bind). Pitfall pinned: real
+  `tkinter.Menu.add_*` return `None` (a richer fake masked this in the first
+  pass — live-Tk proof caught it), so the toggle-entry index resolves via
+  `index("end")`; the fake now mimics the quirk.
+- ✅ **Verified from ROOT:** live offscreen `RedisExplorerApp` proof — startup
+  persisted dark → View→Switch click → `redis_explorer_light` (label flips,
+  settings.json updated) → click → dark; radio select works. Full suite
+  `uv run python -m pytest src/tests -q` → **1223 passed, exit 0**. CI lint
+  gate `uvx ruff@0.8.6 check --select E4,E7,E9,F` clean on all touched files;
+  headless import `import src.visualization.ui.theme_menu` exit 0.
+- 🔒 Ownership: `src/visualization` is data-visualization-owned (§4); board
+  comment posted pre-edit (t_588e2dd7 precedent — theme cards re-assigned to
+  this lane). Commit `5c0e063` on main, pushed. Unrelated dirty
+  `src/command_runner/integration.py` left untouched.
+- ⏭️ **Unblocks t_5cf8f8ad:** the toggle control now renders in the runnable
+  app entry — theme-switching screenshots (docs card t_c79d71f9) can proceed.
+
