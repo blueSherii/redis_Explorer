@@ -194,7 +194,7 @@ Route changes by owning directory and milestone (MANIFEST §5):
 | Cluster/Sentinel discovery + fail-over | `src/connection/`, `src/ui/` | M6 |
 | Pub/Sub monitor, slow-log viewer | `src/visualization/` | M7 |
 | Snapshot export/import | `src/connection/` + tests | M8 |
-| Theme switching (dark/light) | GUI modules under `src/` | M9 |
+| Theme switching (dark/light) | `src/visualization/theme_manager.py` | M9 |
 | Installers, PyPI/Homebrew/Chocolatey | `src/packaging/` | M12 |
 | Pipelines, release automation | `.github/workflows/` | M11–M12 |
 | Docs (user, developer, API) | `docs/` | M10 |
