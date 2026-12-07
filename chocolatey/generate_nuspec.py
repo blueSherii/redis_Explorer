@@ -48,7 +48,9 @@ TEMPLATE = """<?xml version="1.0" encoding="utf-8"?>
     <projectUrl>{repo}</projectUrl>
     <projectSourceUrl>{repo}</projectSourceUrl>
     <packageSourceUrl>{repo}/tree/main/chocolatey</packageSourceUrl>
-    <releaseNotesUrl>{repo}/blob/main/CHANGELOG.md</releaseNotesUrl>
+    <!-- releaseNotesUrl intentionally absent: choco's nuspec 2013/05 XSD rejects it
+         as an invalid <metadata> child (choco pack exit=1). The changelog URL is
+         carried inside <releaseNotes> below, so no information is lost. -->
     <!-- iconUrl omitted: no icon asset yet (contract \u00a71 DECISION, do not hotlink). -->
     <description>{description}</description>
     <summary>{summary}</summary>

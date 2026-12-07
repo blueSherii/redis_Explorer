@@ -18,7 +18,9 @@
     <projectUrl>https://github.com/blueSherii/redis_Explorer</projectUrl>
     <projectSourceUrl>https://github.com/blueSherii/redis_Explorer</projectSourceUrl>
     <packageSourceUrl>https://github.com/blueSherii/redis_Explorer/tree/main/chocolatey</packageSourceUrl>
-    <releaseNotesUrl>https://github.com/blueSherii/redis_Explorer/blob/main/CHANGELOG.md</releaseNotesUrl>
+    <!-- releaseNotesUrl intentionally absent: choco's nuspec 2013/05 XSD rejects it
+         as an invalid <metadata> child (choco pack exit=1). The changelog URL is
+         carried inside <releaseNotes> below, so no information is lost. -->
     <!-- iconUrl omitted: no icon asset yet (contract §1 DECISION, do not hotlink). -->
     <description>Cross-platform desktop GUI for exploring, querying, and managing Redis instances (Tkinter + redis-py + Matplotlib).
 
