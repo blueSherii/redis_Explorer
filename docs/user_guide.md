@@ -1116,16 +1116,37 @@ partial import. Existing keys with the same names are overwritten.
 
 ### Theme Switching
 
-- Open the **View → Theme** menu and choose **Light** or **Dark**. The
-  shortcut `Ctrl+T` (Windows/Linux) or `⌘T` (macOS) toggles the theme
-  instantly.
-- The chosen theme is saved in `~/.redis_explorer/config.json` under
-  the `"theme"` key and applied automatically on startup.
-- Light theme uses a bright background with dark text for readability
-  in well-lit environments; dark theme applies a dark background with
-  light text, reducing eye strain in low-light conditions. Custom
-  themes can be added by editing the `"custom_themes"` array in the
-  config file, following the documented JSON schema.
+Redis Explorer ships two interface themes (MANIFEST §5, M9): **Light**
+(the default) and **Dark**. There are no custom themes; `"light"` and
+`"dark"` are the only valid values.
+
+- **What each theme means.** The light theme paints the window with a
+  white background (`#ffffff`) and near-black text (`#1a1a1a`) for
+  readability in well-lit environments. The dark theme uses dark
+  charcoal surfaces (window `#1e1e1e`, panels `#2b2b2b`, buttons
+  `#333333`, menus `#262626`) with light text (`#e8e8e8`), reducing eye
+  strain in low-light conditions. Each theme defines the colours for
+  the same widget roles: background, panel, button, menu, label, and
+  foreground text.
+- **How selections persist.** The chosen theme is stored under the
+  `"theme"` key of a JSON file named `settings.json` in the Redis
+  Explorer installation root, created on the first theme change (for
+  example `{ "theme": "dark" }`). Any other keys already present in the
+  file are preserved when the theme is written. If the file is missing,
+  unreadable, or contains an invalid value, the application falls back
+  to the light theme rather than raising an error. Theme names are
+  matched case-insensitively (`"Dark "` is accepted as `"dark"`); an
+  unknown name is rejected and changes nothing.
+- **How themes are applied.** The theme engine is the `ThemeManager`
+  API in `src/visualization/theme_manager.py` — `set_theme("dark")`,
+  `toggle_theme()` (cycles light → dark → light), `get_current_theme()`,
+  and `apply_theme(widget)`, which repaints ttk widgets immediately with
+  the current palette. See the API Reference for the full surface.
+- **Current status:** no packaged menu entry or keyboard shortcut for
+  theme switching exists yet — there is no **View → Theme** menu and no
+  `Ctrl+T` binding in this release. Until the toggle is wired into the
+  GUI, switch themes by setting `"theme"` in `settings.json`, or call
+  the API from code.
 
 ## Troubleshooting
 
