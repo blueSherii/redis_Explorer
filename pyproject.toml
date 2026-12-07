@@ -20,6 +20,15 @@ dev = [
     "pytest-cov>=5.0",
 ]
 
+[tool.pytest.ini_options]
+# Tests import the source tree as `from src... import ...` while the project
+# itself stays uninstalled (see [tool.uv] package = false below). Put the repo
+# root on sys.path so plain `pytest` collection resolves them from any cwd;
+# previously this only worked via `python -m pytest` or a conftest side effect
+# (t_27c5b17e — bare `uv run --no-sync pytest` raised
+# ModuleNotFoundError: No module named 'src').
+pythonpath = ["."]
+
 [tool.uv]
 # This is an application, not a library — root package build stays off until
 # M12 (packaging owns dist/PyInstaller configuration).
