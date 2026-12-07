@@ -3102,3 +3102,14 @@ Delivered:
 - 📋 MANIFEST.md read (§1–§5) before recording; M10 acceptance line ("Complete user guide, developer guide, API reference") satisfied by the four shipped docs pages building strict-clean with all links resolving.
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched — this commit stages `PROGRESS.md` only.
 
+## 2026-12-07 — t_2823947f · Command-Runner contract LANDED as `src/command_runner/COMMAND_RUNNER_CONTRACT.md` (core-development)
+
+**Card:** `t_2823947f` — Extract command runner contract for docs
+**Status:** ✅ Done — documentation-ready contract landed in ROOT, re-grounded live against current `main`.
+
+- 📄 **Landed:** `src/command_runner/COMMAND_RUNNER_CONTRACT.md` (own directory per MANIFEST §4; sibling precedent `CONNECTION_CONFIG_SPEC.md` / `CONNECTION_VALIDATION_MATRIX.md`). Covers: GUI-console scope (no CLI), command syntax (shlex quoting, verb regex incl. `CLIENT|INFO`), key bindings (`Return`/`↑↓`/`Tab`–`Ctrl-Space` prefix-then-cycle completion), redis-cli reply rendering with verified samples, transcript/footer semantics, history file semantics (`~/.redis_explorer/command_history.json`, cap 200, attempted-counts-exactly-once, atomic debounced autosave), verbatim messages for all seven error classes, degradation contract, `build_command_console()`/`ConsoleSetup` integration API.
+- 🧪 **Re-grounded at HEAD** (code unchanged since the M4 baseline `e817e93`): fresh headless run of `build_command_console()` + stub client reproduced every quoted string exactly; corrected one prior detail — validation-class failures (empty/parse/invalid verb) render **no timing footer**; only connected-path failures show `failed after … ms`. Scratch-only history paths used; real `~/.redis_explorer` untouched.
+- 📷 **Screenshots:** the three contract scenarios are already captured on `main` at `docs/assets/command-runner/{first-commands,completion-and-arrays,error-handling}.png` and embedded in `docs/user_guide.md`; the contract links them with verified relative paths.
+- ⚠️ **Flag re-affirmed:** the working-tree `_UNSET` sentinel edit on `src/command_runner/integration.py` remains uncommitted and NOT on main — contract documents HEAD semantics (`history=None` ⇒ auto default store) and warns the docs lane not to describe the sentinel until it lands. This commit stages only the contract file and `PROGRESS.md`.
+- ✅ **Verified from ROOT:** `uv run --with mkdocs mkdocs build --strict` exit 0 (zero warnings/errors); contract's relative links resolve on disk.
+
