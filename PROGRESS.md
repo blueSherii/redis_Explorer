@@ -3358,3 +3358,38 @@ Delivered:
 - ⏭️ **Unblocks t_5cf8f8ad:** the toggle control now renders in the runnable
   app entry — theme-switching screenshots (docs card t_c79d71f9) can proceed.
 
+## 2026-12-07 — M9 · Theme switching & persistence integration tests (testing · t_c01fa437)
+
+**Task:** `Add tests for theme switching and persistence` (`t_c01fa437`)
+
+- ✅ Added `src/tests/test_theme_switching_integration.py` — **9 headless
+  integration tests** locking the *integrated* M9 behaviour through the
+  View-menu layer with the module-level **default manager** (the exact path
+  `src/main.py` uses), complementing the per-block unit suites
+  (`test_theme_manager.py`, `test_theme_menu.py`).
+- 🧩 **Scenario coverage (card body):**
+  - *default theme when settings.json missing* → menu layer starts light and
+    applies it at build; **startup reflection writes no settings file**.
+  - *persistence after toggle* → the menu command writes settings.json
+    immediately; a simulated app restart (fresh default manager) starts on the
+    persisted theme; round-trip persists every step.
+  - *invalid/unknown theme fallback* → bad/corrupt settings value falls back to
+    light at startup, and the first toggle replaces it while **preserving
+    sibling settings keys**.
+  - *toggling applies a ttk theme immediately* → `ttk.Style.theme_use` flips to
+    `redis_explorer_dark`/`redis_explorer_light` on every toggle **in both
+    directions** (command + radio), root repainted, no restart/mainloop.
+- 🔬 **Mutation-verified (fail-without-implementation):** three injected
+  regressions each turn the suite red — dropped `_persist` on toggle (4 fail),
+  dropped invalid-value fallback (2 fail), dropped `_after_change` apply (2
+  fail). All reverted; product code untouched.
+- 🖥️ Fully headless (fake `tkinter`/`ttk` via `monkeypatch`, tmp settings via
+  the `SETTINGS_PATH` override, default-manager cache reset per test) — **0
+  skips**, repo-root settings.json never read for state or written.
+- ✅ **Verified from ROOT:** `uv run python -m pytest
+  src/tests/test_theme_switching_integration.py -q` → **9 passed**; full suite
+  `uv run python -m pytest src/tests -q` → **1232 passed, exit 0** (was 1223
+  before this card). CI lint gate `uvx ruff@0.8.6 check --select E4,E7,E9,F`
+  clean on the new file. Commit `71707e5` on main, pushed. Unrelated dirty
+  `src/command_runner/integration.py` left untouched.
+
