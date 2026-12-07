@@ -3534,4 +3534,14 @@ green-run URL recorded here.
 - ✅ **Tests:** new `TestHistoryBackendSelection` (3 tests) pins the semantics; `test_no_history_store_close_is_a_noop` tightened from a conditional to an assertion. `src/tests/test_console_integration.py` → **41 passed**; full suite from ROOT → **1235 passed, exit 0** (Tk widget tests executed on this machine, no skips).
 - 📝 Contract doc updated in the same commit: `COMMAND_RUNNER_CONTRACT.md` §10 API appendix + §12 caveat (sentinel no longer pending).
 
+## 2026-12-07 — t_74da9136 · Command history persistence verified; shutdown flush gap closed (core-development)
+
+**Card:** `t_74da9136` — Implement command history persistence and restoration
+**Status:** ✅ Done — the persistence backend was already on `main` (t_852ca43f `fc32ff9` `JsonFileHistoryStore` + t_b5449574 `58bc7db` startup wiring); this card verified all acceptance criteria live and closed one real gap found at the app-shell seam (`7672ca6`).
+
+- 🔍 **Gap found & fixed (`7672ca6`):** `RedisExplorerApp._on_close` destroyed the window without ever flushing the history store — `_build_console_tab` did not even retain the `ConsoleSetup` object. The autosave timer is a *daemon* thread, so any command typed within the ~0.5 s debounce window was lost when the process exited, breaking "history survives app restarts" at the app level (contract §6: "app shutdown flushes via `ConsoleSetup.close()`"). Fix: `_build_console_tab` keeps `self._console_setup`; new `_flush_console_history()` calls `setup.close()` before `root.destroy()` and never raises — a persistence error string goes to stderr only (degradation contract: unwritable history costs durability, never the session).
+- ✅ **Acceptance verified live (cross-process probe, two fresh interpreters):** session 1 submitted 5 lines through `build_command_console()` (`PING`, `SET restart_check 1`, `GET restart_check`, plus invalid verb `1bad` and a blank line) and closed cleanly; session 2 restored exactly `('PING', 'SET restart_check 1', 'GET restart_check')` — oldest first, garbage excluded, ↑ recall starts at the newest restored entry. History survives restarts ✔, matches the session's execution log ✔, loads correctly on launch ✔.
+- ✅ **Thread-safe & non-blocking (already on main, re-verified):** `JsonFileHistoryStore` guards all state with a `threading.Lock`; `append()` performs no I/O — persistence is a debounced daemon-timer autosave with atomic temp-file + `os.replace` writes (`test_autosave_flushes_in_background_without_blocking` pins the non-blocking append).
+- ✅ **Tests:** new `test_app_close_flushes_pending_command_history` (sharp: asserts the history file does *not* exist before the flush — verified it fails without the fix via `git stash` — and that only the shutdown flush can put it there) + `test_flush_console_history_is_noop_without_setup`. Full suite from ROOT → **1237 passed, exit 0** (was 1235; Tk widget tests executed, no skips).
+
 
