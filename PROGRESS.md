@@ -3125,3 +3125,37 @@ Delivered:
 - ⚠️ **Out-of-lane finding → follow-up card:** `build-binaries.yml`/`release.yaml` matrix builds are red on macOS/Windows because `test_topology.py`'s Docker-required classes (`TestDockerRedisClusterIntegration`, `TestLiveDockerSentinel`, "fail loudly, never skip" by design) hard-error where no Docker daemon exists (`FileNotFoundError: docker` on macOS; partial-pull rc=1 failures on Windows). Windows also shows 4 genuine platform bugs in test code (POSIX 0600-mode assert vs Windows ACLs; `~/.redis_explorer` expansion vs `%USERPROFILE%`; unwritable-history-path console behavior). Tag releases will hit the same wall until that lands — owner: testing.
 - ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) again left untouched — this commit stages `.github/workflows/ci.yaml` and `PROGRESS.md` only.
 
+
+## 2026-12-07 — M9 · ThemeManager implemented with settings.json persistence (core-development · t_d76a5347)
+
+**Task:** `Implement ThemeManager in src/visualization/theme_manager.py` (`t_d76a5347`)
+
+- ✅ Landed `src/visualization/theme_manager.py`: `ThemeManager` + module-level API
+  (`get_current_theme()`, `set_theme()`, `toggle_theme()`, `apply_theme(widget=None)`).
+  Case-insensitive normalization; only `light`/`dark` accepted; invalid `set_theme`
+  leaves state unchanged and writes nothing (returns `False`); toggle persists and
+  returns the new theme.
+- ✅ Settings contract: theme stored under `"theme"` key of settings.json; path
+  resolution = constructor arg → module-level `SETTINGS_PATH` (read dynamically,
+  test-monkeypatchable) → repository-root `settings.json`. Missing/unreadable/
+  corrupt/invalid all fall back to `light` without raising; unrelated settings keys
+  are preserved on write.
+- ✅ `apply_theme(widget=None)` lazy-imports tkinter/ttk inside the method: module
+  import is headless-clean (no root created, verified via subprocess probe); applies a
+  palette-backed ttk theme (`redis_explorer_light|dark` on `clam`) to an existing
+  root/`winfo_toplevel()`, never starts a mainloop; dummy-widget `configure(bg/fg)`
+  path works headless. Fixture-pinned `THEMES` palettes adopted verbatim from
+  `src/tests/test_theme.py`.
+- 🔓 **Ownership:** `src/visualization` is `data-visualization`-owned (§4); board
+  re-assigned this card to core-development after two unresolved permission blocks on
+  parent t_588e2dd7. Pre-edit notice + resolution rationale posted on t_d76a5347;
+  single additive file, no inbound imports yet (cleanly revertable).
+- 🔗 **Fixture probe intentionally untouched:** `_product_theme_api` still returns
+  `None` (probes only `src.key_browser.theme`/`src.connection.theme`); extending it +
+  the absence test is scoped to t_a7056ccc (testing-owned) — see card comment.
+- ✅ **Verified from ROOT:** 31/31 contract checks pass (temp-settings isolation,
+  incl. live-Tk apply: `theme_use` flips `redis_explorer_dark`↔`redis_explorer_light`);
+  `uv run python -m pytest src/tests -q` → **1123 passed, exit 0** (zero regressions);
+  CI lint gate `uvx ruff@0.8.6 check --select E4,E7,E9,F .` → All checks passed.
+- ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`) left
+  untouched — this lane stages only `src/visualization/theme_manager.py` + `PROGRESS.md`.
