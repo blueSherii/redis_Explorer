@@ -3513,4 +3513,15 @@ green-run URL recorded here.
   main (no force). Unrelated dirty `src/command_runner/integration.py` left untouched
   (open lane t_b4b329f1).
 
+## 2026-12-07 — t_f08a83fe · Key Browser chapter assembly & lint closed (documentation)
+
+**Card:** `t_f08a83fe` — Assemble Key Browser chapter and lint
+**Status:** ✅ Done — chapter verified end-to-end from ROOT; all content already landed via parents `t_4c24843e` (chapter, `ae01d99`) and `t_10969015` (real screenshots, `29c8dca`); this card adds the closing verification record.
+
+- ✅ Chapter present in `docs/user_guide.md` L353–495: **Key Browser** → Opening / Searching keys / Viewing key details / Deleting keys / Common usage examples, aligned with MANIFEST §1–§4 (key browser in scope §1; `docs/` ownership §4; behavioural claims grounded in shipped `src/key_browser` per the parents' verifications).
+- 🖼️ All three screenshot references use final paths with meaningful alt text + captions — `assets/key-browser/{tree,search,delete-confirm}.png` — and all resolve on disk; no placeholders remain.
+- ✅ Documentation lint from ROOT: `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings ("Documentation built in 0.14 seconds"; sole pre-existing INFO: root nav omits `index.md` — outside docs ownership); strict mode validates every internal link. markdownlint (markdownlint-cli): Key Browser chapter L353–495 clean; the file's only errors are 15 pre-existing MD013 line-length hits at L313–349 (Connection Manager config table, from `t_6cd375f9` — table rows cannot be wrapped; repo has no markdownlint config and CI lint is ruff-only) — outside this card's scope, noted for the record.
+- ✅ Commit ancestry confirmed from ROOT: `29c8dca`, `ae01d99`, `2c66519`, `2e2261f` all ancestors of HEAD; `main` level with `redis_Explorer/main`.
+- 📝 This PROGRESS.md entry is this card's only new commit (verification + close-out; no docs content change was needed). Unrelated dirty `src/command_runner/integration.py` left untouched (open lane `t_b4b329f1`).
+
 
