@@ -3544,4 +3544,13 @@ green-run URL recorded here.
 - ✅ **Thread-safe & non-blocking (already on main, re-verified):** `JsonFileHistoryStore` guards all state with a `threading.Lock`; `append()` performs no I/O — persistence is a debounced daemon-timer autosave with atomic temp-file + `os.replace` writes (`test_autosave_flushes_in_background_without_blocking` pins the non-blocking append).
 - ✅ **Tests:** new `test_app_close_flushes_pending_command_history` (sharp: asserts the history file does *not* exist before the flush — verified it fails without the fix via `git stash` — and that only the shutdown flush can put it there) + `test_flush_console_history_is_noop_without_setup`. Full suite from ROOT → **1237 passed, exit 0** (was 1235; Tk widget tests executed, no skips).
 
+## 2026-12-07 — t_52f1a804 · Integration verified at `a4124ad` post error-handling lane; 1260 passed (core-development)
+
+**Card:** `t_52f1a804` — Verify integration, update progress, and land on main
+**Status:** ✅ Done — verification pass over `main` at `a4124ad` (t_1ef3856b's error-handling landing), which postdates the previous verification record (`369b2eb`, captured at 1237 tests). No code changes needed; this card records the closing verification.
+
+- ✅ **Full suite from ROOT at `a4124ad`:** `uv run python -m pytest src/tests -q` → **1260 passed, exit 0** (130.19 s) — exactly t_1ef3856b's reported count (1237 + 23 caught/logged/handled acceptance-matrix tests); zero failures, zero regressions.
+- ✅ **Headless import check:** all 10 `src/command_runner/` submodules (`completion`, `executor`, `export_import`, `history`, `integration`, `results`, `ui`, `ui.console`, `ui.export_import_ui`, `widget`) import cleanly on Python 3.14.10 with no Tk/display required — t_1ef3856b's new module loggers import without side effects.
+- ✅ **Tree state:** working tree clean at `a4124ad`, level with `redis_Explorer/main`; this PROGRESS.md entry is the card's only new commit, pushed to `redis_Explorer` main (no force).
+
 
