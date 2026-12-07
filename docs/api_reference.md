@@ -26,7 +26,7 @@ each feature group to its public API and current status on `main`:
 | Value inspector (M3)                                       | None yet                                                         | Planned; no public API yet                          |
 | Interactive command console with history (M4)              | `src/command_runner/`: export/import only today, console planned | No public API yet                                   |
 | Data visualisation charts: memory, distribution, TTL (M5)  | `src/visualization/`: monitoring widgets today, charts planned   | No public API yet                                   |
-| Theme switching (M9)                                       | Fixtures only in `src/tests/test_theme.py`                       | No production module or public API yet              |
+| Theme switching (M9)                                       | `src.visualization.theme_manager`                                | Implemented, pytest-covered; GUI toggle not wired   |
 
 When a planned module gains a public API, this reference must be updated in
 the same change that introduces it.
@@ -65,7 +65,8 @@ the same change that introduces it.
 | `src/key_browser/ui/`                 | core-development           | `KeyBrowserSession`, `build_tree()`, `TreeNode`, `KeyBrowserTreeView`                 |
 | `src/command_runner/export_import.py` | core-development           | `export_selected_keys()`, `import_snapshot()`, `validate_snapshot()`                  |
 | `src/visualization/pubsub_widget.py`  | data-visualization         | `PubSubWidget` (subscribe/poll API)                                                   |
-| `src/visualization/slowlog_widget.py` | data-visualization         | `SlowLogWidget` (poll/filter API)                                                     |
+| `src/visualization/slowlog_widget.py` | data-visualization         | `SlowLogWidget` (poll/filter API)                                                   |
+| `src/visualization/theme_manager.py`  | data-visualization         | `ThemeManager`, `get_current_theme()`, `set_theme()`, `toggle_theme()`, `apply_theme()` |
 | `src/packaging/launcher.py`           | packaging                  | CLI `redis_explorer [--version]`; functions `main()`, `launch_gui()`, `get_version()` |
 
 The sections below document each symbol's parameters, return values,
@@ -538,6 +539,62 @@ with SlowLogWidget(poll_interval=1.0) as widget:
     widget.set_filter(min_duration=5, command_contains="GET")
     for line in widget.get_formatted_entries():
         print(line)  # e.g. "[2026-12-04T10:00:00Z] id=42 duration=15ms CMD: GET k"
+```
+
+## Theme switching — `src.visualization.theme_manager`
+
+The M9 theme stack (owned by **data-visualization** per MANIFEST section 4):
+validation, persistence, and ttk application of the two supported themes,
+`"light"` (default) and `"dark"`. `tkinter`/`ttk` are imported lazily inside
+`apply_theme()`, so importing this module is safe in headless environments
+and starts no UI. Colours come from the `THEMES` mapping (palette per theme;
+roles `background`, `panel`, `button`, `menu`, `label`, `foreground`) and
+`AVAILABLE_THEMES = ("light", "dark")` fixes the toggle order. See the user
+guide's Theme Switching section for the palette semantics and current GUI
+wiring status.
+
+Constructor parameters (`ThemeManager(settings_path=None, theme=None)`):
+
+| Parameter       | Default | Meaning                                                                                       |
+| --------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `settings_path` | `None`  | Explicit JSON settings file. When `None`, resolved per call: module global `SETTINGS_PATH` override → repository-root `settings.json`. |
+| `theme`         | `None`  | Explicit initial theme (case-insensitive). Invalid values raise `ValueError`; when omitted, the saved theme is loaded, defaulting to `"light"`. |
+
+Methods and module-level functions:
+
+| Function / method              | Returns | Behaviour                                                                                                                                     |
+| ------------------------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_current_theme()`          | `str`   | Always `"light"` or `"dark"`.                                                                                                                   |
+| `set_theme(theme)`             | `bool`  | Normalises (strip + lowercase), persists, and switches. Invalid values return `False`, change nothing, and write nothing.                       |
+| `toggle_theme()`               | `str`   | Cycles light → dark → light, persists the result, returns the new theme.                                                                        |
+| `apply_theme(widget=None)`     | `bool`  | Applies a palette-backed ttk theme (`redis_explorer_<theme>`, based on `clam` where available) to *widget*'s toplevel, or to the existing default Tk root. Never creates a root and never starts a mainloop. Returns `False` when nothing UI-side is reachable (e.g. headless). |
+| `palette` (property)           | `dict`  | Copy of the current theme's role → hex colour map.                                                                                              |
+
+Settings persistence: the selected theme is stored under `THEME_KEY`
+(`"theme"`) in a JSON file resolved as constructor argument → module-level
+`SETTINGS_PATH` override → repository-root `settings.json`. A missing,
+unreadable, or corrupt file — or an invalid stored value — falls back to
+`"light"` without raising. Writes preserve any other keys already present in
+the file (a corrupt existing file is replaced, since its contents cannot be
+safely preserved). `get_default_manager()` / `set_default_manager()` expose
+and replace the lazily created module-level manager used by the bare
+`get_current_theme()` / `set_theme()` / `toggle_theme()` / `apply_theme()`
+functions; `set_default_manager(None)` resets it (test seam).
+
+Usage example (verified):
+
+```python
+from src.visualization import theme_manager as tm
+
+tm.get_current_theme()   # 'light'  — no settings file yet
+tm.set_theme("Dark ")    # True     — normalised to 'dark', persisted
+                         # settings.json now: { "theme": "dark" }
+tm.toggle_theme()        # 'light'  — cycles back and persists
+tm.set_theme("neon")     # False    — state unchanged, nothing written
+
+# Explicit settings file (e.g. tests or a relocated install):
+mgr = tm.ThemeManager(settings_path="/tmp/settings.json")
+mgr.apply_theme(my_frame)  # repaints immediately; True only if a Tk target exists
 ```
 
 ## Application launcher — `src/packaging/launcher.py`
