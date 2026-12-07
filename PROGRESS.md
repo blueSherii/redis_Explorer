@@ -3578,4 +3578,16 @@ green-run URL recorded here.
 - ✅ **No regressions:** `uv run python -m pytest src/tests -q` from ROOT → **1298 passed, exit 0** (136.58 s) — same count as `t_18a6c651`'s gate, zero failures, zero skips.
 - 📝 This PROGRESS.md entry is the card's only new commit, pushed to `redis_Explorer` main (no force).
 
+## 2026-12-08 — t_0f3a34c3 · Connection Manager screenshots captured and embedded (documentation)
+
+**Card:** `t_0f3a34c3` — Capture Connection Manager screenshots and replace 📷 placeholder
+**Status:** ✅ Done — the screen-recording blocker recorded in `t_7a8d7fe4` is cleared for this worker session, and the Connection Manager chapter's 📷 placeholder is replaced with two real captures of the shipped dialog.
+
+- ✅ **Screen-recording probe passed:** fullscreen capture non-black (3440×1440, mean brightness 67.1 / stddev 27.9) and per-window `screencapture -x -l <id>` returned a real rendered Tk window (vision-verified readable text) — the t_10969015 per-window flow works here.
+- ✅ **Captures produced:** `scripts/capture_connection_manager.py` (unmodified) ran from ROOT under `uv run --with pyobjc-framework-quartz` for the `editor` and `tls-acl` states against a throwaway `redis-server` on 127.0.0.1:6399 → `docs/assets/connection-manager/editor.png` + `tls-acl.png` (667×695 each), both vision-verified before shipping.
+- ✅ **States ground-truthed against the widgets** (not just vision): editor = Standalone `local-demo` / `127.0.0.1:6399` / db 0, **Use TLS unchecked** (controller default `tls_enabled=False`), cert rows disabled, green `Connection test succeeded.` (`#1a7f37`) from a live PING; tls-acl = Use TLS checked, hostname verification enabled, all three cert paths filled, ACL username `explorer`, password masked (`show=*`).
+- ✅ **Docs:** 📷 placeholder block in `docs/user_guide.md` replaced with the two embedded figures + descriptive alt text + `*Captured from the shipped dialog …*` captions (Key Browser convention); behavioural prose untouched; no 📷 remains in the chapter.
+- ✅ **Build gate from ROOT:** `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings ("Documentation built in 0.14 seconds"; only the pre-existing index.md-not-in-nav INFO); both images copied into `site/assets/connection-manager/`.
+- 📝 Commits: `8a6fb7d` (docs/ only — `scripts/capture_connection_manager.py` needed no fix) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
+
 
