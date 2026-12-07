@@ -3412,3 +3412,24 @@ Delivered:
   `redis_Explorer` main (no force). Unrelated dirty
   `src/command_runner/integration.py` left untouched.
 
+
+## 2026-12-07 — M9 · Theme switching gate VERIFIED (project-lead · t_f0dfa334)
+
+**Task:** `Record M9 gate result in PROGRESS.md` (`t_f0dfa334`)
+
+- ✅ **Full test suite GREEN from ROOT:** `uv run python -m pytest src/tests -q` → **1232 passed** in 141.34s (exit 0), zero failures, zero skips.
+- 🎨 **M9 theme switching tests:** 43 passed across three suites:
+  - `src/tests/test_theme.py` (16 tests) — ThemeManager fixtures, palette contract, role registration, headless fallbacks
+  - `src/tests/test_theme_toggle_ui.py` (17 tests) — offscreen Tkinter GUI toggle/repaint tests
+  - `src/tests/test_theme_switching_integration.py` (10 tests) — end-to-end persistence, menu toggle, invalid-value fallback, ttk theme application
+- 📚 **Docs build GREEN from ROOT:** `uv run --with mkdocs mkdocs build --strict` → exit **0**, zero errors/warnings — *"Documentation built in 0.13 seconds"*.
+- 🔗 **Theme documentation verified:**
+  - `docs/api_reference.md` — complete ThemeManager API reference with constructor params, method signatures, settings persistence
+  - `docs/user_guide.md` — "Theme Switching" section at line 1123
+- 🔬 **Parent task verification:**
+  - `t_e4dac37f` (qa): M9 theme switching suite run from ROOT on main @ f755619 — 56 passed (exit 0), PROGRESS.md updated as commit 4074049
+  - `t_d76a8adc` (project-lead): Docs theme section verified complete and accurate; build succeeds from ROOT (commit 9699afc)
+- 📝 **Gate status: PASSED.** All M9 theme switching acceptance criteria met: ThemeManager implementation, settings persistence, GUI toggle wiring, comprehensive test coverage (43 theme-specific tests), and complete documentation.
+- ✅ **Verified from ROOT:** current HEAD `7f544f4` on main, branch up to date with `redis_Explorer/main`. Unrelated dirty `src/command_runner/integration.py` left untouched.
+
+
