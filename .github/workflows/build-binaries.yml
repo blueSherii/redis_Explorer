@@ -49,11 +49,16 @@ jobs:
       # no longer ship one, so provision it per OS before pytest — the same
       # root cause 70abc6b fixed in ci.yaml (t_0a23e1ff). Environment
       # provisioning only: nothing is skipped or deselected.
-      - name: Provision redis-server (Linux)
+      - name: Provision redis-server + redis-sentinel (Linux)
         if: runner.os == 'Linux'
+        # redis-sentinel is a separate Ubuntu package (t_0929405c): the live
+        # sentinel fixtures invoke it as [bin, conf, --daemonize no] and rely
+        # on argv[0] sentinel-mode detection, so the package — not
+        # REDIS_SERVER_BIN — is required. Same fix already proven in ci.yaml;
+        # full-suite `pytest` here collects test_topology_integration.py too.
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends redis-server
+          sudo apt-get install -y --no-install-recommends redis-server redis-sentinel
 
       - name: Provision redis-server (macOS)
         if: runner.os == 'macOS'
