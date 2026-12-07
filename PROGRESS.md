@@ -3301,3 +3301,19 @@ Delivered:
 - ℹ️ **Flagged for the owner:** `docs/api_reference.md` now carries 10 markdownlint issues
   (9× MD060 table-column-style, 1× MD024 duplicate heading "Usage example (verified)"),
   introduced by `5d194c8` after the last full docs verification — outside this card's scope.
+
+## 2026-12-07 — M9 · ThemeManager landed & verified (project-lead)
+
+**Task:** `t_9c182481` — Update PROGRESS.md and verify ThemeManager landing
+
+- ✅ **Verification:** MANIFEST.md, PROGRESS.md, src/visualization, and src/visualization/theme_manager.py all exist and are committed on main.
+- ✅ **Headless import check:** `uv run python -c "import src; import src.visualization.theme_manager; print('import OK')"` → exit 0, "import OK".
+- ✅ **Full test suite:** `uv run python -m pytest src/tests -q` → **1199 passed**, exit 0, no skipped/renamed/moved/deselected tests.
+- ✅ **Landed commits verified:**
+  - `4415bbd` — ThemeManager implementation (src/visualization/theme_manager.py)
+  - `6e349af` — Headless ThemeManager unit tests (src/tests/test_theme_manager.py, 69 tests, 0 skipped)
+- ✅ **Remote sync:** redis_Explorer/main confirmed at `6e349afbd98158b823ddefe478be36d873a9c035`, 0 commits ahead/behind.
+- ℹ️ Unrelated dirty file `src/command_runner/integration.py` left untouched/uncommitted (another lane's WIP).
+
+**M9 ThemeManager gate PASSED:** implementation, tests, and documentation all verified on main.
+
