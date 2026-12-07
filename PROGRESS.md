@@ -3075,3 +3075,16 @@ Delivered:
 - ✅ Docs: `uv run --with mkdocs mkdocs build --strict` → exit 0 ("Documentation built in 0.13 seconds"); sole output is the pre-existing INFO that root-level `index.md` is absent from `mkdocs.yml` nav (cosmetic, root config outside MANIFEST §4 `docs/` ownership; already flagged for its owner).
 
 **Verdict:** M2 Connection Manager milestone gate is CLOSED. Known residuals — Connection-Manager screenshots still a 📷 placeholder pending macOS screen-recording access (tracked as `t_0f3a34c3`), and the dialog is documented as not yet wired into a packaged app menu — both are honest as-is and not gate blockers.
+
+## 2026-12-07 — t_7f2ceab4 · Full suite + coverage gate GREEN for M10 test lane (testing)
+
+**Card:** `t_7f2ceab4` — Run tests and verify green
+**Status:** ✅ Done — full suite green from ROOT on `main` with the CI coverage gate; zero failures, zero skips.
+
+- 🧪 From `/Users/sherif/lab/redis_Explorer` (main @ `fefc3b1`, fetched, in sync with remote `redis_Explorer/main`), exact CI-gate invocation (`.github/workflows/ci.yaml`):
+  `uv run python -m pytest src/tests -q --cov=src --cov=src/packaging --cov-report=term-missing --cov-config=.coveragerc --cov-fail-under=90` → **1123 passed** in 134.75s, exit **0**; zero failures/errors/skips/deselects.
+- 📊 Coverage: **TOTAL 98%** (98.38% — 3402 stmts, 55 missed), clearing the CI 90% floor. Lowest shipped files: `key_browser/ui/session.py` 90%, `command_runner/history.py` 92%; 21 of 32 shipped modules at 100%.
+- ✅ Root invocation `uv run python -m pytest -q` converges on the same suite (testpaths → `src/tests`), matching `t_b2f4ed2b` precedent — no tests skipped, renamed or deselected.
+- 📋 MANIFEST.md present at ROOT and read (§1–§4) before running; card owns no new test artifact, so this PROGRESS entry is the landing change.
+- ℹ️ Pre-existing uncommitted edit (`src/command_runner/integration.py`, `_UNSET` sentinel for `history=None` in `build_command_console`) again left untouched — suite verified green with it present.
+
