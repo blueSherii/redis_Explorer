@@ -98,7 +98,8 @@ A disconnected client provider, an unwritable history file, an unknown Pygments 
 ```python
 setup = build_command_console(
     get_client,                # () -> redis-like | None, consulted per command (reconnect-safe)
-    history=None,              # HEAD semantics: None ⇒ auto-build the default JSON store from history_path
+    history=…,                 # omitted ⇒ auto-build the default JSON store from history_path;
+                               # explicit None ⇒ no history backend at all (kiosk/test mode)
     history_path=…,            # override ~/.redis_explorer/command_history.json
     history_limit=200,
     completion_provider=…,     # optional CompletionProvider (in-memory, never blocks UI thread)
@@ -123,4 +124,4 @@ Re-capture recipe: run §7 against a dev Redis in the Tk widget from a display-e
 ## 12. Caveats for the docs lane
 
 - **No CLI exists** (§1); if a reader asks for argv/options, point them at §10 instead.
-- ⚠️ An **uncommitted working-tree change** adds an `_UNSET` sentinel so explicit `history=None` means "no history backend". It is *not on main*: HEAD semantics remain "`history=None` ⇒ auto default JSON store". Do not document the sentinel behaviour until it lands.
+- **History backend selection (revised, t_b92392e3):** an `_UNSET` sentinel distinguishes "caller did not choose" from an explicit `history=None`. Omitting `history` auto-builds the default JSON store; passing `history=None` explicitly runs with **no history backend** (recall no-ops, `close()` is a silent success). The earlier "None ⇒ auto-store" semantics are gone; pinned by `TestHistoryBackendSelection`.

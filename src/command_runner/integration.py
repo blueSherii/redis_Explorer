@@ -48,6 +48,10 @@ __all__ = [
     "resolve_tag_styles",
 ]
 
+#: Distinguishes "caller did not choose" from an explicit ``history=None``
+#: (which means "no history backend", e.g. in tests or read-only kiosk mode).
+_UNSET: Any = object()
+
 
 # ---------------------------------------------------------------------------
 # Pygments style resolution (graceful on missing styles)
@@ -176,7 +180,7 @@ class ConsoleSetup:
 def build_command_console(
     get_client: Callable[[], Any] | None = None,
     *,
-    history: HistoryStore | None = None,
+    history: HistoryStore | None = _UNSET,
     history_path: str | Path | None = None,
     history_limit: int = DEFAULT_HISTORY_LIMIT,
     completion_provider: CompletionProvider | None = None,
@@ -194,8 +198,10 @@ def build_command_console(
       :class:`HistoryStore`, or let the factory load a
       :class:`JsonFileHistoryStore` from *history_path* (default
       :func:`~src.command_runner.history.default_history_path`) **now**, so
-      last session's commands are already recallable at startup. If opening
-      the store fails, the console builds anyway with no history backend.
+      last session's commands are already recallable at startup. Pass
+      ``history=None`` explicitly to run with no history backend at all. If
+      opening the store fails, the console builds anyway with no history
+      backend.
     * ``parent`` — a Tk master turns this into the full
       :class:`~src.command_runner.ui.console.CommandConsoleWidget` (rendered
       output pane, popup completion); omit it for the headless
@@ -207,7 +213,7 @@ def build_command_console(
     Extra *widget_kwargs* pass through to the widget constructor (e.g.
     ``height=20``, or ConsoleSession knobs like ``transcript_limit``).
     """
-    if history is None:
+    if history is _UNSET:
         try:
             history = JsonFileHistoryStore(
                 history_path if history_path is not None else default_history_path(),

@@ -435,9 +435,52 @@ class TestPersistenceFailures:
 
     def test_no_history_store_close_is_a_noop(self):
         setup = build_command_console(lambda: FakeClient(), history=None)
-        # history=None plus an unreadable default path -> no durable store;
-        # close() must be a silent success either way.
-        if setup.history_store is None:
+        # Explicit history=None means "no history backend" (the _UNSET
+        # sentinel distinguishes it from the omitted default, which
+        # auto-builds the JSON store); close() must be a silent success.
+        assert setup.history_store is None
+        assert setup.close() is None
+
+
+# ---------------------------------------------------------------------------
+# History backend selection: omitted default vs explicit None
+# ---------------------------------------------------------------------------
+
+class TestHistoryBackendSelection:
+    def test_omitted_history_auto_builds_json_store(self, tmp_path):
+        setup = build_command_console(
+            lambda: FakeClient(), history_path=tmp_path / "h.json"
+        )
+        try:
+            assert setup.history_store is not None
+            assert setup.persistent_history is True
+            setup.submit("PING")
+        finally:
+            setup.close()
+        assert (tmp_path / "h.json").exists()
+
+    def test_explicit_none_disables_history_backend(self, tmp_path):
+        path = tmp_path / "h.json"
+        setup = build_command_console(
+            lambda: FakeClient(), history=None, history_path=path
+        )
+        try:
+            assert setup.history_store is None
+            assert setup.persistent_history is False
+            # Execution works; the path is never even touched.
+            result = setup.submit("PING")
+            assert result.ok and result.output == "PONG"
+            assert not path.exists()
+        finally:
+            setup.close()
+
+    def test_explicit_none_survives_recall_and_render(self, tmp_path):
+        setup = build_command_console(lambda: FakeClient(), history=None)
+        try:
+            setup.submit("PING")
+            assert setup.console.history_previous("PONG") is None
+            assert chunk_texts(setup, KIND_OUTPUT) == ["PONG"]
+        finally:
             assert setup.close() is None
 
 
