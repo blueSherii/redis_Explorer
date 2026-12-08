@@ -94,11 +94,29 @@ jobs:
           fi
           test -n "$BIN" || { echo "memurai.exe not found after install"; exit 1; }
           echo "REDIS_SERVER_BIN=$(cygpath -w "$BIN")" >> "$GITHUB_ENV"
+          # t_8779627f: the live topology fixtures (test_topology_integration.py)
+          # also need redis-cli (--cluster create) and redis-sentinel. Memurai
+          # Developer provides both natively (docs.memurai.com/en/server-roles):
+          # memurai-cli.exe takes the same arguments as redis-cli, and a copy
+          # of memurai.exe renamed to memurai-sentinel.exe runs in Sentinel
+          # mode (argv[0] detection — the same mechanism the Linux
+          # redis-sentinel package relies on). Copied beside the original so
+          # DLL resolution keeps working. Wired through the fixtures' own env
+          # hooks — all 18 tests keep running on Windows, nothing excluded.
+          DIR="$(dirname "$BIN")"
+          CLI="$DIR/memurai-cli.exe"
+          test -f "$CLI" || { echo "memurai-cli.exe not found next to memurai.exe"; exit 1; }
+          echo "REDIS_CLI_BIN=$(cygpath -w "$CLI")" >> "$GITHUB_ENV"
+          SENT="$DIR/memurai-sentinel.exe"
+          cp "$BIN" "$SENT"
+          echo "REDIS_SENTINEL_BIN=$(cygpath -w "$SENT")" >> "$GITHUB_ENV"
 
       - name: Redis provisioning diagnostics
         run: |
           echo "which redis-server: $(command -v redis-server || echo none)"
           echo "REDIS_SERVER_BIN=${REDIS_SERVER_BIN:-unset}"
+          echo "REDIS_CLI_BIN=${REDIS_CLI_BIN:-unset}"
+          echo "REDIS_SENTINEL_BIN=${REDIS_SENTINEL_BIN:-unset}"
 
       - name: Run tests before packaging
         # Same gate as build-binaries.yml — never publish an untested build.
