@@ -639,7 +639,7 @@ def main(argv: list[str] | None = None) -> int
   function `main`, then module `src.main` function `main` - inserts the repo
   root and `src/` on `sys.path` when unfrozen, calls the first callable
   found, and returns its result if it is an `int` (otherwise 0). If no entry
-  point exists yet it prints a diagnostic to stderr naming the contract and
+  point is found it prints a diagnostic to stderr naming the contract and
   returns **3**.
 - `main(argv=None)` implements the CLI above; suitable for embedding in a
   spec file or tests.
@@ -654,10 +654,12 @@ def main(argv: list[str] | None = None) -> int
 
 ### GUI entry contract (packaging <-> core-development)
 
-The application core must expose `main()` in `src/main.py`, importable as
-`main` once `src/` is on `sys.path`. Until that module exists, packaged
-builds start, report version, and exit 3 with a clear message instead of
-crashing. This boundary is the MANIFEST section 4 interface between the
+The application core exposes `main()` in `src/main.py`, importable as
+`main` once `src/` is on `sys.path`. The launcher
+(`src/packaging/launcher.py`) probes the candidates `main` then `src.main`
+and hands over to the first callable found. Exit code **3** remains the
+diagnostic for a missing or degraded entry (see the exit-code contract
+above). This boundary is the MANIFEST section 4 interface between the
 *packaging* and *core-development* profiles; changing it requires updating
 both `launcher.py` and this reference together.
 
@@ -665,7 +667,7 @@ both `launcher.py` and this reference together.
 
 | Contract                       | Surface                                                   | Stable guarantee                                                                                                     |
 | ------------------------------ | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| GUI entry point                | `src/main.py::main()` probed by the launcher              | Launcher exit code 3 until implemented; keep the module/function names or update both sides.                         |
+| GUI entry point                | `src/main.py::main()` probed by the launcher              | Module/function names are the contract; changing them requires updating both sides.                                  |
 | Snapshot format                | `"version": 1` JSON with SHA-256 digest (`export_import`) | Bump `version` on any format change; readers must reject unknown versions.                                           |
 | Widget message schemas         | `PubSubWidget` / `SlowLogWidget` dict shapes above        | Formalised in `MANIFEST_CONTRACTS_M7.md`; covered by the test suite at the CI coverage gate (>= 90%).                |
 | Version single source of truth | `[project] version` in `pyproject.toml` + `uv.lock`       | Runtime version reporting (`launcher.get_version`) and PyInstaller builds derive from it; never hard-code elsewhere. |
