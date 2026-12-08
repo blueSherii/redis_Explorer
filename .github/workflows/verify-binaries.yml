@@ -13,10 +13,12 @@
 # Fallback path: if no successful build-binaries run exists yet, build from
 # source with the exact build-binaries recipe and verify that instead
 # (provenance says `source-build`). Failures are never soft-pedalled: version
-# mismatch or a startup crash fails the job. The only tolerated early exit is
-# the launcher's documented rc=3 "GUI entry point not found" diagnostic —
-# src/main.py::main() does not exist on main yet (GitHub issue + kanban card
-# t_26aa883e, owner core-development).
+# mismatch, a startup crash, or ANY early exit of the binary — including the
+# launcher's old rc=3 "GUI entry point not found" diagnostic — fails the job.
+# The rc=3 tolerance branch was removed after the GUI entry contract landed
+# (src/main.py::main(), kanban t_26aa883e): the workflow must fail fast if the
+# entry contract ever regresses (e.g. src/main.py deleted, spec root
+# registration lost).
 #
 # The `Run tests before packaging` gate of build-binaries.yml is deliberately NOT
 # repeated here: tip's pytest gate is red via t_27c5b17e (test_export_import
@@ -147,7 +149,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb libxrender1 libxext6
 
-      - name: Startup smoke (alive >=8s or documented launcher rc=3)
+      - name: Startup smoke (alive >=8s; any early exit fails)
         id: gui
         run: |
           set -u
@@ -178,15 +180,12 @@ jobs:
             exit 1
           fi
           OUTCOME="${STATE}_rc${RC}"
-          if [ "${STATE}" = exited_early ] && [ "${RC}" = 3 ] \
-             && printf '%s' "${LOGTXT}" | grep -q 'GUI entry point not found'; then
-            # src/main.py::main absent on tip: packaging<->core GUI entry contract not
-            # yet fulfilled — tracked as GitHub issue + kanban card t_26aa883e for
-            # core-development. Launcher diagnostic, not a binary/import defect —
-            # recorded verbatim in the check run instead of hidden.
-            OUTCOME=launcher_no_gui_entry_rc3
-          fi
-          if [ "${STATE}" = exited_early ] && [ "${OUTCOME}" != launcher_no_gui_entry_rc3 ]; then
+          # No tolerance branch: the GUI entry contract (src/main.py::main(),
+          # kanban t_26aa883e) is fulfilled on main, so ANY early exit —
+          # including the launcher's old rc=3 "GUI entry point not found"
+          # diagnostic — is a hard failure. This keeps the workflow honest if
+          # the entry contract ever regresses.
+          if [ "${STATE}" = exited_early ]; then
             printf '::error::[%s] binary exited early (rc=%s): %.300s\n' "${LABEL}" "${RC}" "${LOGTXT}"
             exit 1
           fi
