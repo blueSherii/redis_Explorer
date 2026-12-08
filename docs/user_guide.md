@@ -81,12 +81,14 @@ saved yet; add your first server with the
 
 ## Configuration
 
-The only persistent user settings this application owns are saved
-connections: a versioned JSON file at
-`~/.redis_explorer/connections.json`, created automatically on the
-first save and written atomically with owner-only permissions (`0600`)
-because profiles may contain passwords. Command history is kept
-separately in `~/.redis_explorer/command_history.json`.
+This application persists two kinds of user settings: saved connections
+and the interface theme. Connections are stored in a versioned JSON
+file at `~/.redis_explorer/connections.json`, created automatically on
+the first save and written atomically with owner-only permissions
+(`0600`) because profiles may contain passwords. Command history is
+kept separately in `~/.redis_explorer/command_history.json`. The theme
+choice lives under the `"theme"` key of `settings.json` in the Redis
+Explorer installation root — see [Theme Switching](#theme-switching).
 
 ### Connection Manager
 
@@ -1142,6 +1144,15 @@ Redis Explorer ships two interface themes (MANIFEST §5, M9): **Light**
   strain in low-light conditions. Each theme defines the colours for
   the same widget roles: background, panel, button, menu, label, and
   foreground text.
+- **Switching themes in the app.** Open the **View** menu. The
+  **Light** and **Dark** radio items mark the active theme and switch
+  to it when clicked; the **Switch Theme (Light → Dark)** command
+  below the separator flips between the two themes in one click, and
+  its label always names the direction of the next switch (for
+  example, "Switch Theme (Dark → Light)" while the dark theme is
+  active). Every change repaints the window immediately — no restart
+  is needed — and the status bar shows the active theme (for example,
+  `theme: dark`). There is no keyboard shortcut for theme switching.
 - **How selections persist.** The chosen theme is stored under the
   `"theme"` key of a JSON file named `settings.json` in the Redis
   Explorer installation root, created on the first theme change (for
@@ -1150,17 +1161,35 @@ Redis Explorer ships two interface themes (MANIFEST §5, M9): **Light**
   unreadable, or contains an invalid value, the application falls back
   to the light theme rather than raising an error. Theme names are
   matched case-insensitively (`"Dark "` is accepted as `"dark"`); an
-  unknown name is rejected and changes nothing.
+  unknown name is rejected and changes nothing. The saved theme is
+  restored automatically on the next start.
 - **How themes are applied.** The theme engine is the `ThemeManager`
   API in `src/visualization/theme_manager.py` — `set_theme("dark")`,
   `toggle_theme()` (cycles light → dark → light), `get_current_theme()`,
   and `apply_theme(widget)`, which repaints ttk widgets immediately with
   the current palette. See the API Reference for the full surface.
-- **Current status:** no packaged menu entry or keyboard shortcut for
-  theme switching exists yet — there is no **View → Theme** menu and no
-  `Ctrl+T` binding in this release. Until the toggle is wired into the
-  GUI, switch themes by setting `"theme"` in `settings.json`, or call
-  the API from code.
+
+![The full Redis Explorer window in the light theme: white surfaces
+with near-black text, the Keys tab populated over a 42-key demo
+database, and a status bar reading `Connected to demo-local
+(127.0.0.1:6399) · theme: light`](assets/theme-switching/light-theme.png)
+
+*Captured from the shipped application window; the status bar always
+shows the active theme.*
+
+![The same window in the dark theme: charcoal surfaces with light
+text, the same 42-key database, and a status bar reading
+`Connected · theme: dark`](assets/theme-switching/dark-theme.png)
+
+*The dark palette reduces eye strain in low-light conditions; every
+widget role repaints from the same palette.*
+
+![The View menu open over the light-theme window: the Light item is
+marked active, Dark sits below it, and a separator is followed by the
+`Switch Theme (Light → Dark)` command](assets/theme-switching/view-menu-open-light.png)
+
+*The View ▸ theme controls as shipped: a radio pair for explicit
+selection and a command item for one-click toggling.*
 
 ## Troubleshooting
 
