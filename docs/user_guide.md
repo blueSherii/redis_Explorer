@@ -29,9 +29,10 @@ With Redis Explorer you can:
 - Export keys to JSON snapshots and import them back into any instance.
 - Switch between light and dark themes.
 
-Redis Explorer is distributed as a Python package on PyPI, as standalone
-executables built with PyInstaller for Windows, macOS, and Linux, and
-through Homebrew and Chocolatey.
+Redis Explorer currently runs from a source checkout; packaged
+distributions (a PyPI package, standalone executables, and Homebrew
+and Chocolatey formulas) are in progress. Until those channels are
+live, install from source as described in [Installation](#installation).
 
 For architecture details and contribution guidelines, see the Developer
 Guide (`docs/developer_guide.md`).
@@ -40,42 +41,58 @@ Guide (`docs/developer_guide.md`).
 
 ### Prerequisites
 
-- Python 3.9+ installed (not needed for standalone executables).
-- `git` for installing from a source checkout.
+- Python 3.11 or newer with Tkinter support (on Debian/Ubuntu, install
+  the `python3-tk` package).
+- [uv](https://docs.astral.sh/uv/) (recommended) or pip for dependency
+  management.
+- `git` for cloning the source checkout.
 - Network access to the Redis instance(s) you want to explore.
 
-### Install from PyPI
+### Install from source (recommended)
 
 ```bash
-pip install redis-explorer
+git clone https://github.com/blueSherii/redis_Explorer.git
+cd redis_Explorer
+uv sync
 ```
 
-This installs the command-line entry point `redis-explorer`, which
-launches the GUI.
+`uv sync` installs the runtime and development dependencies declared in
+`pyproject.toml` (pinned by `uv.lock`).
 
-### Install with Homebrew (macOS and Linux)
+If you prefer plain pip, create a virtual environment and install the
+three runtime dependencies:
 
 ```bash
-brew install redis-explorer
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install redis matplotlib pygments
 ```
 
-### Install with Chocolatey (Windows)
+### Packaged distributions (in progress)
 
-```powershell
-choco install redis-explorer
-```
-
-### Standalone executable
-
-Pre-built binaries are available on the GitHub releases page. Download
-the archive for your platform, extract it, and run the `redis-explorer`
-executable. No Python installation is required. Each release archive is
-published with a SHA-256 checksum file; verify the checksum before use.
+The repository contains a PyInstaller spec and launcher, a Homebrew
+formula, a Chocolatey package, and GitHub Actions release workflows.
+The `v1.0.0` tag is published on GitHub, but prebuilt binary assets are
+not attached to the release yet, and nothing is published on PyPI,
+Homebrew, or Chocolatey. Until those channels are live, run Redis
+Explorer from source as described above.
 
 ### First launch
 
-Run `redis-explorer` from a terminal, or open the application shortcut
-created by your package manager. On first start no connections are
+From the repository root:
+
+```bash
+uv run python -m src.main
+```
+
+Or, with the dependencies installed in an active environment:
+
+```bash
+python -m src.main
+```
+
+Both forms must be run from the repository root — the application
+imports its packages as `src.*`. On first start no connections are
 saved yet; add your first server with the
 [Connection Manager](#connection-manager).
 
@@ -102,9 +119,13 @@ one-to-one to the JSON keys documented in
 so a profile that saves from the UI is byte-equivalent to the JSON you
 could write yourself.
 
-> **Current state.** The dialog ships as `src.connection.ui.dialog` and
-> is covered by the connection test suite, but it is not yet wired into
-> a menu of the packaged application window. It runs standalone with:
+> **Current state.** The dialog ships as `src.connection.ui.dialog`, is
+> covered by the connection test suite, and is wired into the
+> application window: **File ▸ Add Connection Profile…** and the
+> **Add** / **Edit** buttons on the Connections tab all open it, and a
+> profile saved from the dialog is written to `connections.json`
+> through the store described below. The dialog also runs standalone
+> for manual checks:
 >
 > ```bash
 > uv run python -m src.connection.ui.dialog
