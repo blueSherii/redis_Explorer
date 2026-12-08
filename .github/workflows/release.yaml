@@ -59,11 +59,63 @@ jobs:
           uv sync --frozen
           uv pip install "pyinstaller>=6.15"
 
+      # The live-Redis fixtures spawn an ephemeral redis-server and hard-fail
+      # without a binary ("fail loudly, never skip"), so the release gate needs
+      # one provisioned per OS — the exact steps build-binaries.yml proves green
+      # on the same runner images (t_8d0dee84). t_8779627f added them here: the
+      # release build job runs the full suite per OS, and without a redis binary
+      # every leg failed at this gate. cicd, please review (your file, t_dedc00b4).
+      - name: Provision redis-server + redis-sentinel (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends redis-server redis-sentinel
+
+      - name: Provision redis-server (macOS)
+        if: runner.os == 'macOS'
+        run: brew install redis
+
+      # Windows: choco 'redis-64' is a dead wrapper (probe run 47356058968);
+      # Memurai Developer is the only working Windows engine and the fixtures
+      # pass against it unmodified (probe run 47357869847: windows job 317
+      # passed, 0 skipped/deselected). Point them at memurai.exe.
+      - name: Provision Redis server (Windows / Memurai)
+        if: runner.os == 'Windows'
+        run: |
+          choco install memurai-developer -y --no-progress
+          BIN=""
+          for c in "/c/Program Files/Memurai/memurai.exe" \
+                   "/c/Program Files (x86)/Memurai/memurai.exe"; do
+            [ -f "$c" ] && BIN="$c" && break
+          done
+          if [ -z "$BIN" ]; then
+            BIN="$(find "/c/Program Files" "/c/ProgramData/chocolatey" \
+                   -maxdepth 3 -name memurai.exe 2>/dev/null | head -1)"
+          fi
+          test -n "$BIN" || { echo "memurai.exe not found after install"; exit 1; }
+          echo "REDIS_SERVER_BIN=$(cygpath -w "$BIN")" >> "$GITHUB_ENV"
+
+      - name: Redis provisioning diagnostics
+        run: |
+          echo "which redis-server: $(command -v redis-server || echo none)"
+          echo "REDIS_SERVER_BIN=${REDIS_SERVER_BIN:-unset}"
+
       - name: Run tests before packaging
         # Same gate as build-binaries.yml — never publish an untested build.
         # `python -m pytest` keeps the repo root on sys.path for the suite's
         # `from src... import` imports (project is not installed).
-        run: uv run --no-sync python -m pytest
+        # t_8779627f: the @pytest.mark.docker topology classes need a
+        # Linux-container daemon (the redis images have no windows/amd64
+        # variant; macOS hosted runners ship no docker CLI) — they run in the
+        # ubuntu leg, and the mac/win legs exclude them by marker, exactly as
+        # build-binaries.yml does. Nothing is renamed, moved or ad-hoc
+        # deselected.
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            uv run --no-sync python -m pytest
+          else
+            uv run --no-sync python -m pytest -m "not docker"
+          fi
 
       - name: Build executable with PyInstaller
         run: uv run --no-sync pyinstaller --noconfirm src/packaging/pyinstaller.spec

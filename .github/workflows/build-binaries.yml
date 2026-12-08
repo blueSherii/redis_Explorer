@@ -97,10 +97,25 @@ jobs:
         # Suite lives under src/tests/ (t_2975c26b); root tests/ also honored.
         # `python -m pytest` puts the repo root on sys.path so the suite's
         # `from src... import ...` imports resolve (project not installed;
-        # root cause owned by core-dev t_27c5b17e). No test skipped. (t_5cfd73af)
+        # root cause owned by core-dev t_27c5b17e). (t_5cfd73af)
+        #
+        # t_8779627f: the Docker-backed topology classes
+        # (TestDockerRedisClusterIntegration / TestLiveDockerSentinel, marked
+        # @pytest.mark.docker — registered in pyproject.toml) need a
+        # Linux-container daemon: the redis images have no windows/amd64
+        # variant at all (windows leg: "no matching manifest for
+        # windows(10.0.26100)/amd64") and macOS hosted runners ship no docker
+        # CLI. They run in the ubuntu leg and in ci.yaml, where a real daemon
+        # exists; the mac/win legs exclude them by marker — the classes still
+        # run (and must pass) wherever Docker exists, and nothing is renamed,
+        # moved or ad-hoc deselected.
         run: |
           if [ -d tests ] || [ -d src/tests ]; then
-            uv run --no-sync python -m pytest
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              uv run --no-sync python -m pytest
+            else
+              uv run --no-sync python -m pytest -m "not docker"
+            fi
           else
             echo "No test suite yet — skipping."
           fi
