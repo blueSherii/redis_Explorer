@@ -3664,6 +3664,18 @@ green-run URL recorded here.
 - ✅ **Gates:** `npx -y markdownlint-cli2 README.md` → 0 issues; every line ≤80 chars; no TODO/FIXME/TBD. README deliberately states no version number: `pyproject.toml` says `0.1.0` while the pushed release tag is `v1.0.0` (CHANGELOG Known Issues notes the bump is pending) — a release-process inconsistency owned by packaging/cicd cards.
 - 📝 Commits: `637fa2c` (README.md) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
 
+## 2026-12-08 — t_b69747de · user_guide.md Installation section rewritten to published reality (documentation)
+
+**Card:** `t_b69747de` — Fix user_guide.md Installation section: channels not published yet
+**Status:** ✅ Done — `docs/user_guide.md` no longer claims PyPI/Homebrew/Chocolatey/standalone-binary install channels; source install via uv is the only working channel, packaged distributions are labelled in progress, and the Connection Manager "Current state" note now reflects the wired editor dialog.
+
+- ✅ **Installation section rewritten to mirror README.md (637fa2c):** prerequisites corrected to Python 3.11+ with Tkinter (was "Python 3.9+", contradicting `pyproject.toml` `requires-python = ">=3.11"`); "Install from source (recommended)" (`git clone` + `uv sync`, plain-pip fallback) replaces the fabricated `pip install redis-explorer` / `brew install` / `choco install` / release-archive sections; new "Packaged distributions (in progress)" section states the verified reality (v1.0.0 tag published with zero assets, nothing on PyPI/Homebrew/Chocolatey); First launch now uses `uv run python -m src.main` / `python -m src.main` from the repo root instead of a package-manager shortcut.
+- ✅ **Introduction distribution claim corrected:** "distributed as a Python package on PyPI, as standalone executables … and through Homebrew and Chocolatey" → "currently runs from a source checkout; packaged distributions … are in progress" (same false claim; keeps the guide self-consistent).
+- ✅ **Connection Manager "Current state" note fixed:** "not yet wired into a menu of the packaged application window" → wired: **File ▸ Add Connection Profile…** and the **Add** / **Edit** buttons on the Connections tab open `ConnectionEditorDialog` (verified in `src/main.py` L142, L176–177, L298–328), and saved profiles persist via `save_profiles` to `connections.json`; the standalone entry (`uv run python -m src.connection.ui.dialog`, prints without persisting) is retained as a manual-check path (verified in `src/connection/ui/dialog.py` L447–460).
+- ✅ **Gates:** markdownlint 15 = 15 baseline (all pre-existing MD013 in the width-padded profile table, shifted +21 lines; zero new errors, edited ranges clean); every edited line ≤80 chars; `uv run --with mkdocs mkdocs build` → exit 0 (only the pre-existing index.md-not-in-nav INFO); rendered HTML verified to contain the new wording.
+- ℹ️ **Follow-up (card `t_5ab389ab`, out of scope here):** three further "not yet wired" claims in `docs/user_guide.md` are stale or need re-verification against `src/main.py` (Keys tab builds `KeyBrowserTreeView` L188–192; Monitoring tab builds `ServerDashboard` L211–218): L409 + L1256 (Key Browser), L796 + L1248 (dashboard/charts).
+- 📝 Commits: `f1595ca` (user_guide wording) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
+
 
 
 ## Dark Theme Key Browser Legibility (t_2b465bf0) — 2026-12-08
