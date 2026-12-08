@@ -3602,4 +3602,15 @@ green-run URL recorded here.
 - ⚠️ **Product finding for M9 polish:** in dark theme the key tree keeps its light constructor palette (`KeyBrowserTreeView` is built with `dark=False` and listens to no theme changes): dark-blue tag text on the dark ttk background is barely legible, and the tk scrollbars/search field stay light. Captured as-is — no fakery; flagged on the board for a follow-up card.
 - 📝 Commits: `35c0ac2` (assets + `scripts/capture_theme_switching.py`) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
 
+## 2026-12-08 — t_c79d71f9 · Theme Switching guide drafted against shipped M9 and landed (documentation)
+
+**Card:** `t_c79d71f9` — Draft theme guide, verify build, commit, and update PROGRESS
+**Status:** ✅ Done — the Theme Switching chapter now documents the shipped M9 behaviour with the three real screenshots embedded; strict build green.
+
+- ✅ **Research spec superseded — re-verified against code:** the t_9b5f9ff9 spec ("M9 not implemented") predates the M9 wiring; every claim in the rewritten section was re-checked against `src/visualization/theme_manager.py`, `src/visualization/ui/theme_menu.py`, and `src/main.py` on main (View radio pair + `Switch Theme (Light → Dark)` command, `settings.json` `"theme"` persistence with light fallback, status-bar theme suffix). Grep confirms no theme keyboard binding exists, so the section states there is no shortcut — retiring the fabricated `Ctrl+T` claim for good.
+- ✅ **Screenshots embedded** with relative links (`assets/theme-switching/light-theme.png`, `dark-theme.png`, `view-menu-open-light.png` from t_5cf8f8ad), Key Browser caption convention. Menu + dark captures re-vision-verified this session; `light-theme.png` alt text grounded via the same-window menu capture (vision timed out on that file; identical 1106×734 dimensions and the capture handoff's status text corroborate).
+- ✅ **Stale claims fixed:** the "Current status: no View → Theme menu" bullet (wrong since the M9 wiring landed) replaced with shipped behaviour; the Configuration chapter no longer claims saved connections are the only persistent settings; `docs/api_reference.md` M9 status line flipped to "GUI toggle shipped" with column width preserved (markdownlint error count identical to baseline, 109 = 109).
+- ✅ **Build gate from ROOT:** `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings ("Documentation built in 0.16 seconds"; only the pre-existing index.md-not-in-nav INFO); all three images copied to `site/assets/theme-switching/`; `id="theme-switching"` anchor and the Configuration chapter's `#theme-switching` cross-link resolve in the built HTML.
+- 📝 Commits: `063d4d4` (user_guide section + screenshots + config consistency), `8566a99` (api_reference status line), + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
+
 
