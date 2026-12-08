@@ -3638,4 +3638,16 @@ green-run URL recorded here.
 - ✅ **Hosted verification:** run `48107986907` (workflow_dispatch @ main tip `b7921a8`) → **success**, all three legs. Smoke logs: linux-X64 `state=alive_after_8s rc=143`, windows-X64 `state=alive_after_8s rc=143`, macos-ARM64 `state=alive_after_8s rc=1` (harness SIGTERM/kill pattern). Public check-runs (unauthenticated-readable): `binary-verify / linux-X64|windows-X64|macos-ARM64` all `success`, titled `version ok | startup alive_after_8s_*`. Transparency: the earlier push run `48104359592` @ `0050df2` was green on linux+windows, but its macOS leg was cancelled while queued on the runner pool (zero steps executed — not a workflow failure); the dispatch run above is the clean full evidence.
 - 📝 Commits: `0050df2` (workflow hardening) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
 
+## 2026-12-08 — t_af32a523 · api_reference.md GUI-entry wording refreshed to the shipped contract (documentation)
+
+**Card:** `t_af32a523` — Refresh api_reference.md GUI-entry-contract wording (contract now implemented)
+**Status:** ✅ Done — the GUI entry contract section and the inter-module contracts table now describe the implemented contract; no future-tense wording remains in `docs/api_reference.md`. Strict build green.
+
+- ✅ **§GUI entry contract rewritten to present tense:** the application core exposes `main()` in `src/main.py` (importable as `main` once `src/` is on `sys.path`); the launcher (`src/packaging/launcher.py`) probes the candidates `main` then `src.main` and hands over to the first callable found. rc=3 kept as the diagnostic for a missing or degraded entry (still in the launcher's exit-code table — wording verified against `_GUI_ENTRY_CANDIDATES` and the launcher's error path on main).
+- ✅ **Inter-module contracts table "GUI entry point" row:** "Launcher exit code 3 until implemented" replaced by the stability guarantee only — "Module/function names are the contract; changing them requires updating both sides." Column widths preserved (pipe-segment widths 32/59/118 unchanged).
+- ✅ **`launch_gui()` bullet:** "If no entry point exists yet" → "If no entry point is found" (same contract, present tense). The MANIFEST §4 boundary statement and the "changing it requires updating both `launcher.py` and this reference together" note are preserved verbatim; the heading and its anchor `gui-entry-contract-packaging-core-development` are unchanged (verified present in the built HTML; the anchor is referenced from the `src/main.py` docstring).
+- ✅ **Gates from ROOT:** markdownlint error count identical to baseline (109 = 109 via stash comparison; every MD013 in the touched range is a pre-existing width-padded table row, including the edited one at its original 213-char width); `uv run --with mkdocs mkdocs build --strict` → exit 0 (only the pre-existing index.md-not-in-nav INFO).
+- ℹ️ **Observation (out of scope, untouched):** `src/packaging/launcher.py`'s module docstring (lines 17–19) still says "Until that module exists the launcher exits 3" — stale future-tense comment in a packaging-owned source file; flagged for the orchestrator, no card created (comment-only drift, no behavior impact).
+- 📝 Commits: `7ef7bfe` (api_reference wording) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
+
 
