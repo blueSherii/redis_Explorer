@@ -189,7 +189,7 @@ if TK_AVAILABLE:
 
             frame = ttk.Frame(self.notebook)
             self.notebook.add(frame, text="Keys")
-            self.key_tree = KeyBrowserTreeView(frame, self.session)
+            self.key_tree = KeyBrowserTreeView(frame, self.session, dark=self._is_dark_theme())
             self.key_tree.pack(fill="both", expand=True)
 
         def _build_console_tab(self) -> None:
@@ -227,16 +227,30 @@ if TK_AVAILABLE:
             """
             if self.theme_menu is not None:
                 self.theme_menu.apply(self.root)
+                self._apply_key_browser_theme()
+
+        def _is_dark_theme(self) -> bool:
+            """Return True if current theme is dark (t_2b465bf0)."""
+            if self.theme_menu is None:
+                return False
+            return self.theme_menu.current_theme() == "dark"
+
+        def _apply_key_browser_theme(self) -> None:
+            """Re-apply theme to KeyBrowserTreeView tags (t_2b465bf0)."""
+            if hasattr(self, "key_tree") and self.key_tree is not None:
+                self.key_tree.configure_tags(dark=self._is_dark_theme())
 
         def toggle_theme(self) -> None:
             """Switch dark/light; ThemeMenu persists via ThemeManager and repaints."""
             if self.theme_menu is not None:
                 self.theme_menu.toggle()
+                self._apply_key_browser_theme()
 
         def _on_theme_change(self, _theme: str) -> None:
             """ThemeMenu callback: refresh the status bar (may fire pre-status)."""
             with contextlib.suppress(Exception):
                 self._update_status()
+                self._apply_key_browser_theme()
 
         def _current_theme(self) -> str | None:
             menu = self.theme_menu

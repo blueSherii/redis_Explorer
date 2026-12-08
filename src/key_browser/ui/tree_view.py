@@ -74,9 +74,6 @@ if TK_AVAILABLE:  # pragma: no cover - class needs a Tk-capable interpreter
         dark:
             Baseline dark palette for the tree/status widgets (M9 owns full
             theme coordination).
-
-        The frame is not auto-packed; the parent controls layout, like any
-        honest Tk widget.
         """
 
         def __init__(
@@ -93,6 +90,7 @@ if TK_AVAILABLE:  # pragma: no cover - class needs a Tk-capable interpreter
             self._confirm_deletion = confirm_deletion
             #: Folders the user collapsed; everything else renders open.
             self._collapsed: set[str] = set()
+            self._dark = dark
 
             fg = "#e2e8f0" if dark else "#1e293b"
 
@@ -171,6 +169,19 @@ if TK_AVAILABLE:  # pragma: no cover - class needs a Tk-capable interpreter
 
             if session is not None:
                 self.attach(session)
+
+        def configure_tags(self, dark: bool) -> None:
+            """Re-apply tag palette for dark/light theme switch (t_2b465bf0).
+
+            Updates the tree's tag colours without rebuilding the widget,
+            allowing the main application to repaint the key browser when
+            the user toggles theme via the View menu.
+            """
+            self._dark = dark
+            fg = "#e2e8f0" if dark else "#1e293b"
+            folder_fg = "#94a3b8" if dark else "#64748b"
+            self.tree.tag_configure("folder", foreground=folder_fg)
+            self.tree.tag_configure("key", foreground=fg)
 
         # -- session wiring ---------------------------------------------------
         @property
