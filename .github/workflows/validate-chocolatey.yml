@@ -214,11 +214,15 @@ jobs:
           if (-not $m.Success) { throw 'Get-ChocolateyWebFile fetch block not found' }
           $stagedZip = [IO.Path]::Combine($env:GITHUB_WORKSPACE, 'ci-feed',
             "redis_explorer-$env:REDEX_VERSION-windows-x64.zip")
+          # Checksum via raw .NET SHA256, not Get-FileHash: Chocolatey's
+          # package-script host does not expose that cmdlet (observed:
+          # CommandNotFoundException in run 48124974380). Language-level .NET
+          # types work in any PowerShell environment choco runs scripts in.
           $fetchPatch = @(
             '# [validate-chocolatey.yml CI test patch] local staged zip replaces the network fetch;',
             '# real URL + committed checksum gated by chocolatey_contract.md SS4.1/SS4.2, smoke-tested by t_2a21ace2.',
             ("Copy-Item -Force '{0}' `$zipPath" -f $stagedZip),
-            '$actual = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.Trim().ToLowerInvariant()',
+            "`$fs = [IO.File]::OpenRead(`$zipPath); `$actual = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash(`$fs))).Replace('-','').ToLowerInvariant(); `$fs.Close()",
             'if ($actual -ne $zipSha256) { throw "staged zip checksum mismatch: expected $zipSha256 actual $actual" }'
           ) -join "`n"
           $content = $content.Substring(0, $m.Index) + $fetchPatch +
