@@ -160,7 +160,10 @@ class TestRoundTrip:
         assert load_profiles(store_file) == [make_profile("from-dict", port=6380)]
 
     def test_default_path_is_under_redis_explorer_home(self, tmp_path, monkeypatch):
+        # Windows resolves ~ via USERPROFILE (HOME is POSIX-only), so both
+        # are relocated for hermeticity on every platform (t_8779627f).
         monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
         expected = tmp_path / ".redis_explorer" / "connections.json"
         assert default_connections_path() == expected
         save_profiles([make_profile()])  # no explicit path: uses default

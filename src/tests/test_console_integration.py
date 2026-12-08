@@ -20,6 +20,7 @@ fixture and skips cleanly when no display exists.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import sys
 
@@ -360,19 +361,33 @@ class TestStartupRestore:
 
 class TestPersistenceFailures:
     def test_unwritable_history_path_still_yields_working_console(self, tmp_path):
-        ro = tmp_path / "readonly"
-        ro.mkdir()
-        ro.chmod(0o500)  # cannot create files inside
+        # The history path must be unwritable on the current platform
+        # (t_8779627f):
+        # * POSIX — a 0o500 directory cannot have files created inside it
+        #   (write fails with PermissionError).
+        # * Windows — chmod cannot make a directory unwritable (the read-only
+        #   attribute does not gate directory writes), so the blocker is a
+        #   regular file standing where the parent directory should be:
+        #   creating h.json inside it fails with FileExistsError on every
+        #   platform.
+        blocker = tmp_path / "readonly"
+        if os.name == "posix":
+            blocker.mkdir()
+            blocker.chmod(0o500)
+        else:
+            blocker.write_text("not a directory")
+        history_path = blocker / "h.json"
         try:
             setup = build_command_console(
-                lambda: FakeClient(), history_path=ro / "h.json"
+                lambda: FakeClient(), history_path=history_path
             )
             result = setup.submit("PING")
             assert result.ok  # execution never blocks on persistence
             message = setup.close()
             assert message is not None and "history" in message.lower()
         finally:
-            ro.chmod(0o700)
+            if os.name == "posix":
+                blocker.chmod(0o700)  # let tmp_path cleanup remove it
 
     def test_store_whose_saves_raise_never_breaks_shutdown(self, tmp_path):
         class ExplodingStore:

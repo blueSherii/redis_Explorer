@@ -1001,6 +1001,7 @@ def _owner_port_of(key: str, masters: list[int]) -> int:
     raise AssertionError(f"no master serves {key!r}")
 
 
+@pytest.mark.docker  # t_8779627f: needs a Linux-container daemon (redis images have no windows variant); runs on the ubuntu lanes, mac/win legs exclude via -m "not docker"
 class TestDockerRedisClusterIntegration:
     """Live cluster scenarios against the Docker compose fixture."""
 
@@ -1594,6 +1595,7 @@ def _sentinel_manager(stack: _SentinelStack, *, events: list | None = None,
     return tp.TopologyConnectionManager(config, on_event=events.append if events is not None else None)
 
 
+@pytest.mark.docker  # t_8779627f: needs a Linux-container daemon (redis images have no windows variant); runs on the ubuntu lanes, mac/win legs exclude via -m "not docker"
 class TestLiveDockerSentinel:
     """Plan scenarios #6/#7/#8 against a live authenticated Sentinel stack."""
 

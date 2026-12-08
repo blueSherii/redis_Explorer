@@ -28,6 +28,17 @@ dev = [
 # (t_27c5b17e — bare `uv run --no-sync pytest` raised
 # ModuleNotFoundError: No module named 'src').
 pythonpath = ["."]
+# Registered so `-m` selection is explicit and unknown markers stay loud.
+# `docker` marks the live Docker-container classes in test_topology.py
+# (TestDockerRedisClusterIntegration / TestLiveDockerSentinel): the redis
+# images are Linux-only (no windows/amd64 variant exists at all) and macOS
+# hosted runners ship no docker CLI, so these run on the ubuntu lanes where a
+# real daemon is provisioned (ci.yaml, build-binaries.yml); the mac/win legs
+# exclude them with `-m "not docker"` (t_8779627f). They are never skipped or
+# deselected on ubuntu — a missing daemon still fails loudly there.
+markers = [
+    "docker: live Docker-container tests; run where a Linux-container daemon exists (ubuntu lanes), excluded on mac/win via -m 'not docker'",
+]
 
 [tool.uv]
 # This is an application, not a library — root package build stays off until

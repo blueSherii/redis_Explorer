@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 
 import pytest
@@ -879,7 +880,19 @@ class TestStoreSave:
     def test_cv_store_atomic_write_is_0600_with_no_tmp_leftovers(self, tmp_path):
         path = tmp_path / "c.json"
         save_profiles([_profile("cache")], path)
-        assert path.stat().st_mode & 0o777 == 0o600
+        if os.name == "posix":
+            # POSIX: mkstemp's 0600 carries through os.replace onto the
+            # target — owner-read/write-only is the platform's least-
+            # privilege mechanism for the plaintext store (t_8779627f).
+            assert path.stat().st_mode & 0o777 == 0o600
+        else:
+            # Windows has no POSIX mode bits: st_mode carries the read-only
+            # flag only (0o666/0o444) and access control is inherited ACLs on
+            # the user profile directory. Assert the platform-equivalent
+            # guarantees instead — the file landed readable, and (below) the
+            # atomic replace left no temp file behind.
+            assert path.exists()
+            assert path.stat().st_mode & 0o444 == 0o444
         leftovers = [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
         assert leftovers == []
 
@@ -927,7 +940,10 @@ class TestStoreSecretHygiene:
     def test_cv_store_default_path_follows_home_and_load_is_hermetic(
         self, tmp_path, monkeypatch
     ):
+        # Windows resolves ~ via USERPROFILE (HOME is POSIX-only), so both
+        # are relocated for hermeticity on every platform (t_8779627f).
         monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
         expected = tmp_path / ".redis_explorer" / "connections.json"
         assert store.default_connections_path() == expected
         # Default-path load with a relocated HOME still yields [] (no error).
