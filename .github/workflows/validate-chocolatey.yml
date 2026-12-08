@@ -62,6 +62,46 @@ jobs:
       - name: Nuspec drift check (generated from pyproject)
         run: uv run --no-sync python chocolatey/generate_nuspec.py --check
 
+      # t_48006781: live-redis fixture provisioning for this job — the last
+      # blocker t_8779627f handed to cicd. Without a redis binary the pytest
+      # gate below errors on every live-redis fixture (72 errors, last run
+      # 48105776169), so the gate never reaches choco pack. Same Memurai
+      # pattern build-binaries.yml proves green on windows-latest (run
+      # 48114197621 @ ab0992f): memurai.exe via REDIS_SERVER_BIN,
+      # memurai-cli.exe via REDIS_CLI_BIN, and a renamed memurai-sentinel.exe
+      # copy via REDIS_SENTINEL_BIN (argv[0] sentinel-mode detection — the
+      # same mechanism the Linux redis-sentinel package relies on). This job
+      # is windows-latest only, so no runner-OS guard is needed.
+      - name: Provision Redis server (Windows / Memurai)
+        shell: bash
+        run: |
+          choco install memurai-developer -y --no-progress
+          BIN=""
+          for c in "/c/Program Files/Memurai/memurai.exe" \
+                   "/c/Program Files (x86)/Memurai/memurai.exe"; do
+            [ -f "$c" ] && BIN="$c" && break
+          done
+          if [ -z "$BIN" ]; then
+            BIN="$(find "/c/Program Files" "/c/ProgramData/chocolatey" \
+                   -maxdepth 3 -name memurai.exe 2>/dev/null | head -1)"
+          fi
+          test -n "$BIN" || { echo "memurai.exe not found after install"; exit 1; }
+          echo "REDIS_SERVER_BIN=$(cygpath -w "$BIN")" >> "$GITHUB_ENV"
+          DIR="$(dirname "$BIN")"
+          CLI="$DIR/memurai-cli.exe"
+          test -f "$CLI" || { echo "memurai-cli.exe not found next to memurai.exe"; exit 1; }
+          echo "REDIS_CLI_BIN=$(cygpath -w "$CLI")" >> "$GITHUB_ENV"
+          SENT="$DIR/memurai-sentinel.exe"
+          cp "$BIN" "$SENT"
+          echo "REDIS_SENTINEL_BIN=$(cygpath -w "$SENT")" >> "$GITHUB_ENV"
+
+      - name: Redis provisioning diagnostics
+        shell: bash
+        run: |
+          echo "REDIS_SERVER_BIN=${REDIS_SERVER_BIN:-unset}"
+          echo "REDIS_CLI_BIN=${REDIS_CLI_BIN:-unset}"
+          echo "REDIS_SENTINEL_BIN=${REDIS_SENTINEL_BIN:-unset}"
+
       - name: Run tests before packaging
         # `python -m pytest` puts the repo root on sys.path, which the suite's
         # `from src... import ...` imports require (project is not installed:
@@ -71,8 +111,7 @@ jobs:
         # windows-latest at all (the redis images have no windows/amd64
         # variant), so this leg excludes them by marker — they still run on
         # the ubuntu lanes (ci.yaml / build-binaries.yml). Live-redis fixture
-        # provisioning for this job (Memurai + REDIS_SERVER_BIN) is cicd work
-        # tracked on t_8779627f.
+        # provisioning is the Memurai step above (t_48006781).
         run: uv run --no-sync python -m pytest -q -m "not docker"
 
       - name: Build executable with PyInstaller
@@ -265,7 +304,7 @@ jobs:
             '| Check | Result |',
             '|---|---|',
             '| nuspec drift check (generate_nuspec.py --check) | pass |',
-            '| pytest before packaging (python -m pytest -m "not docker", 0 skips) | pass |',
+            '| pytest before packaging (python -m pytest -m "not docker", live-redis provisioned via Memurai) | pass |',
             '| PyInstaller build + version gate | pass |',
             '| choco pack (canonical nupkg uploaded) | pass |',
             '| choco install from local feed (CI fetch patch) | pass |',
