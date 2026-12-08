@@ -26,7 +26,7 @@ each feature group to its public API and current status on `main`:
 | Value inspector (M3)                                       | None yet                                                         | Planned; no public API yet                          |
 | Interactive command console with history (M4)              | `src/command_runner/`: export/import only today, console planned | No public API yet                                   |
 | Data visualisation charts: memory, distribution, TTL (M5)  | `src/visualization/`: monitoring widgets today, charts planned   | No public API yet                                   |
-| Theme switching (M9)                                       | `src.visualization.theme_manager`                                | Implemented, pytest-covered; GUI toggle not wired   |
+| Theme switching (M9)                                       | `src.visualization.theme_manager`                                | Implemented, pytest-covered; GUI toggle shipped     |
 
 When a planned module gains a public API, this reference must be updated in
 the same change that introduces it.
