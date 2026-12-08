@@ -3590,4 +3590,16 @@ green-run URL recorded here.
 - ✅ **Build gate from ROOT:** `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings ("Documentation built in 0.14 seconds"; only the pre-existing index.md-not-in-nav INFO); both images copied into `site/assets/connection-manager/`.
 - 📝 Commits: `8a6fb7d` (docs/ only — `scripts/capture_connection_manager.py` needed no fix) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
 
+## 2026-12-08 — t_5cf8f8ad · Theme-switching screenshots captured (core-engine)
+
+**Card:** `t_5cf8f8ad` — Capture light and dark theme UI screenshots
+**Status:** ✅ Done — three vision-verified captures of the shipped app on `main` (M9 wiring from t_d76a5347 + t_6c313544 included), assets under `docs/assets/theme-switching/` for the drafting card to embed.
+
+- ✅ **Real app, real M9 path:** `src.main.RedisExplorerApp` run headfully against a throwaway `redis-server` on 127.0.0.1:6399 seeded with the Key Browser 42-key dataset; connected via the exact `Connect`-button call (`app._connect(ConnectionConfig(...))`, nothing written to `connections.json`); theme switched by the shipped "Switch Theme" menu callback (`ThemeMenu.toggle`). Reproduce with `scripts/capture_theme_switching.py {light|dark|menu}` under `uv run --with pyobjc-framework-quartz`.
+- ✅ **Captures:** `light-theme.png` (1106×734, Keys tab populated, status `Connected to demo-local (127.0.0.1:6399) · theme: light`), `dark-theme.png` (same state, status `… · theme: dark`), `view-menu-open-light.png` — the real posted **View** cascade (`✓ Light / Dark / Switch Theme (Light → Dark)`) shown over the app window. Vision-checked before shipping; per-window `screencapture -x -l` surfaces at 1 px/pt.
+- ✅ **Menu-shot method (disclosed):** a framebuffer grab returns only the desktop while the display is locked, so the posted native menu (a real layer-101 window of the app process) was captured per-window and pasted over the per-window app capture at their **true on-screen coordinates** — pixels unmodified; the system menu-bar strip itself cannot render while locked.
+- ✅ **Isolation + persistence proof:** theme persistence redirected to a scratch file through the documented `theme_manager.SETTINGS_PATH` override (repo `settings.json` untouched); cross-process persistence visibly worked — a prior run's saved `dark` choice loaded on the next launch (menu radio followed it).
+- ⚠️ **Product finding for M9 polish:** in dark theme the key tree keeps its light constructor palette (`KeyBrowserTreeView` is built with `dark=False` and listens to no theme changes): dark-blue tag text on the dark ttk background is barely legible, and the tk scrollbars/search field stay light. Captured as-is — no fakery; flagged on the board for a follow-up card.
+- 📝 Commits: `35c0ac2` (assets + `scripts/capture_theme_switching.py`) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
+
 
