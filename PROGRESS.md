@@ -3665,3 +3665,23 @@ green-run URL recorded here.
 - 📝 Commits: `637fa2c` (README.md) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
 
 
+
+## Dark Theme Key Browser Legibility (t_2b465bf0) — 2026-12-08
+
+**Problem:** In dark theme, the Keys-tab tree rendered dark-blue tag text (#64748b folder, #1e293b key) on the dark ttk background — barely legible. The search Entry and scrollbars stayed light, clashing with the dark chrome.
+
+**Root cause:** `src/main.py` built `KeyBrowserTreeView(dark=False)` hardcoded and never subscribed to theme changes. The widget had no way to repaint its tag palette after construction.
+
+**Fix (commit 70b246a):**
+- Added `configure_tags(dark=...)` method to `KeyBrowserTreeView` for runtime theme switching
+- `main.py` now passes current theme at build time via `_is_dark_theme()`
+- `_init_theme()`, `toggle_theme()`, and `_on_theme_change()` all call `_apply_key_browser_theme()` to repaint the tree
+- Dark theme now uses light text: #e2e8f0 for keys, #94a3b8 for folders
+- Light path unchanged (byte-identical)
+
+**Verification:**
+- 87 tests pass (test_key_browser_ui.py, test_theme_menu.py, test_theme.py)
+- Recaptured dark-theme.png screenshot shows legible key browser in dark mode
+- Commit 15629e8 updates docs/assets/theme-switching/dark-theme.png
+
+**Scope:** This fix addresses the tree text legibility (tag_prefix:/tag_string:/tag_ttl). Plain tk widgets (Listbox, Scrollbar, Entry) in other tabs still require direct palette styling from ThemeManager — that's a separate concern outside this card's scope.
