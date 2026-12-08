@@ -3627,4 +3627,15 @@ green-run URL recorded here.
 - ⚠️ **Windows legs remain unverified until the next hosted run** — the fixes are grounded in Windows semantics (st_mode read-only flag, USERPROFILE resolution, FileExistsError on a non-dir parent) and the POSIX branches are locally green; the build-binaries run on the push below is the verification.
 - 📝 Commits: `8746ebc` (marker + 4 test fixes), `4090b82` (three workflow gates), + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
 
+## 2026-12-08 — t_de6a15ab · verify-binaries hardened: fail-fast on any early exit (cicd)
+
+**Card:** `t_de6a15ab` — Harden verify-binaries.yml: rc=3 entry tolerance is dead code — fail-fast on early exit
+**Status:** ✅ Done — the `launcher_no_gui_entry_rc3` tolerance branch is removed; ANY early exit of the binary (including the launcher's old rc=3 "GUI entry point not found" diagnostic) now fails the verify job. Hosted run green on all three platforms with startup state `alive_after_8s`.
+
+- ✅ **Why:** the tolerance branch existed only while `src/main.py::main()` was missing (t_26aa883e, landed cba53d5). With the GUI entry contract fulfilled, the branch was dead code that would mask an entry-contract regression (deleted `src/main.py`, lost spec root registration) as GREEN — exactly the regression this workflow exists to catch.
+- ✅ **Change (workflow only, +13/−14):** tolerance branch removed — `exited_early` is now an unconditional `::error::` + exit 1 regardless of rc; header comment and smoke-step label updated to document fail-fast. Version check, sha256 recording, crash-pattern grep (Traceback/ModuleNotFoundError/ImportError/TclError/cannot open display/window server), artifact fetch + source-build fallback and public check-run publishing untouched; no check skipped, renamed, moved or deselected.
+- ✅ **Fail-fast proven locally:** the smoke step was extracted from the YAML and run against fake binaries — (a) rc=3 + "GUI entry point not found" (the formerly tolerated case) → fails with `::error::… binary exited early (rc=3)`, (b) healthy process → passes with `outcome=alive_after_8s_rc143`, (c) Traceback crash → still fails via the crash grep. `grep -rn launcher_no_gui_entry_rc3 .github/` → no matches.
+- ✅ **Hosted verification:** run `48107986907` (workflow_dispatch @ main tip `b7921a8`) → **success**, all three legs. Smoke logs: linux-X64 `state=alive_after_8s rc=143`, windows-X64 `state=alive_after_8s rc=143`, macos-ARM64 `state=alive_after_8s rc=1` (harness SIGTERM/kill pattern). Public check-runs (unauthenticated-readable): `binary-verify / linux-X64|windows-X64|macos-ARM64` all `success`, titled `version ok | startup alive_after_8s_*`. Transparency: the earlier push run `48104359592` @ `0050df2` was green on linux+windows, but its macOS leg was cancelled while queued on the runner pool (zero steps executed — not a workflow failure); the dispatch run above is the clean full evidence.
+- 📝 Commits: `0050df2` (workflow hardening) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
+
 
