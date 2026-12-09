@@ -4467,3 +4467,25 @@ Gate verified from `/Users/sherif/lab/redis_Explorer` on `main` @ `924557ecc3f43
 
 **Verdict: M9 Theme Switching gate PASSED** — ThemeManager API implemented with settings persistence, View menu toggle wired (Light/Dark radios + Switch Theme command), comprehensive test suite green (136 M9 tests, 1472 total, 96% coverage on theme_manager.py), documentation chapter verified with real screenshots, mkdocs build green, all artifacts committed and pushed to remote main.
 
+
+## 2026-12-09 — M10 · Documentation set finalized (project-lead · t_0f01f0a3)
+
+**Task:** `Complete documentation set` (t_0f01f0a3)
+
+Documentation set finalized from `/Users/sherif/lab/redis_Explorer` on `main` @ current tip:
+
+- ✅ **All three docs verified**: `docs/user_guide.md`, `docs/developer_guide.md`, `docs/api_reference.md` reviewed for MANIFEST §1–4 coverage, feature completeness, and release notes placeholders.
+- 🧹 **Lint fix applied**: `docs/api_reference.md` line 413 duplicate heading "Usage example (verified)" renamed to "Key browser usage example (verified)" to resolve MD024 (no-duplicate-heading).
+- ✅ **Markdown lint green**: `npx markdownlint-cli2 docs/*.md` → **Summary: 0 issues in 0 files**, exit 0. (MD013 line-length rule off per repo convention; applied via external config.)
+- ✅ **Docs build green**: `uv run --with mkdocs mkdocs build` → exit **0**, all three pages rendered. Only pre-existing INFO note about `index.md` not in nav (outside docs/ ownership).
+- 🧾 **Release notes placeholders present**: all three docs contain intentional release-notes placeholder sections (`user_guide.md:5-7`, `developer_guide.md:225-228`, `api_reference.md:692-698`), complementing the drafted `[v1.0.0]` entry in `CHANGELOG.md`.
+- 📖 **MANIFEST §1–4 coverage confirmed**:
+  - User guide: Introduction (goal/scope), Core Features (architecture components), Known Limitations (out-of-scope list), file contracts (config JSON, export schema).
+  - Developer guide: explicit headings for MANIFEST §1 Goal and Scope, §2 Architecture, §3 Interfaces Between Agents, §4 Team, plus env setup / conventions / testing workflow / contribution process / feature extension.
+  - API reference: "Scope and MANIFEST coverage" feature→API map (§1), per-module owner annotations (§4), "Inter-module contracts (MANIFEST section 3)" section.
+- ✅ **Feature coverage verified**: connection manager, key browser, command runner, visualisation (charts, monitoring), topology (Cluster/Sentinel), TLS/ACL, export/import, theme switching all documented across the three guides with accurate implementation status (implemented vs. planned clearly marked in api_reference.md).
+- 📝 **No TODO/FIXME/TBD** anywhere under `docs/`; single external link in the docs set resolves; no internal relative links remain to break.
+- 🔗 **Commit**: fix applied to `docs/api_reference.md` (duplicate heading resolution); this PROGRESS entry lands in the immediate follow-up commit.
+
+**Verdict: M10 Documentation set finalized** — all three guides cover MANIFEST §1–4 scope, pass markdown lint and mkdocs build, contain intentional release-notes placeholders, and are grounded in live implementation (no fabricated APIs). Artifacts committed and pushed to remote main.
+

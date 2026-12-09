@@ -275,7 +275,7 @@ redis-py exceptions on documented paths.
   repaints; an empty tree renders a `(no keys)` filler. Defined only
   when `tkinter` imports; never calls `mainloop()`.
 
-### Usage example (verified)
+### Key browser usage example (verified)
 
 ```python
 from src.key_browser import InvalidKeyOperationError, KeyBrowser, SearchMode
