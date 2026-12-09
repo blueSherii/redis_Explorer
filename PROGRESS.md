@@ -4144,3 +4144,19 @@ All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`
   - t_de20a928 (core charts): memory_chart.py, key_dist_chart.py, chart_dashboard.py, test suites all committed
 
 **Verdict: M5 Data Visualisation documentation complete** — chapter present, screenshots integrated, docs build clean, all tests green, all artifacts committed and pushed to `main`.
+
+## 2026-12-09 — M5 · Deterministic visualization pytest tests (testing — t_7b90631a)
+
+**Task:** `[M5] Add deterministic visualization pytest tests` (t_7b90631a)
+
+All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`:
+
+- ✅ **`src/tests/test_visualization.py` landed** (commit `f8412d8`): 41 tests covering the M5 visualisation surfaces — `src/visualization/memory_chart.py` (MemoryChart / create_memory_chart), `src/visualization/key_dist_chart.py` (KeyDistChart / create_key_dist_chart) and `src/ui/chart_dashboard.py` (SampleFeed / ChartDashboardController / ChartDashboard Tk view).
+- ✅ **Deterministic golden-render strategy per card**: Agg backend forced, interactive mode disabled, fixed figure size (6.4×4.8 in) and DPI (100) → fixed 640×480 RGBA buffers, deterministic rcParams pinned per test, seeded `SampleFeed(seed=2026)` for all simulated windows, frozen time asserted not to affect output.
+- ✅ **No raw PNG byte comparison**: charts rendered to the in-memory Agg buffer, RGBA pixel array extracted via `buffer_rgba()`, SHA256 compared against committed `GOLDEN_*` constants; a `__main__` regenerator is included for intentional rendering changes.
+- ✅ **Edge-case fixtures**: empty data (memory series and key distribution), single-point and negative/zero boundaries, zero counts, integer bucket keys, missing optional fields (chart defaults, controller default feed), failing sampler and empty window.
+- ✅ **Coverage ≥90% on tested modules** (scoped `coverage report`): `memory_chart.py` 92%, `key_dist_chart.py` 94%, `chart_dashboard.py` 95% — TOTAL 94% (298 stmts, 17 miss).
+- ✅ **Suite green**: `uv run python -m pytest src/tests/test_visualization.py -q` → 41 passed; `uv run python -m pytest src/tests -q` → **1460 passed**, exit 0.
+- ✅ **TTL analysis note**: the third MANIFEST §1 visualisation requirement (TTL analysis) has no chart module in `src/visualization` yet (M5 scope is memory chart, key distribution, server-info dashboard); the test file documents that a golden section must be added when a TTL chart lands.
+
+**Verdict: deterministic visualization tests complete** — golden-render suite landed, 41 tests green, 94% coverage on tested modules, full suite 1460 passed, committed and pushed to `main`.
