@@ -3733,3 +3733,22 @@ green-run URL recorded here.
 - ✅ **Tests (42 new, all hermetic):** `test_connection_client.py` — 21 tests over a FakeClient + injected manager factory: success/version/cleanup, failure verdicts, `password=hunter2` redaction, 200-char cap, `TypeError` guard, timeout bounding, TLS/ACL kwargs, cluster nodes, sentinel pinning. `test_connection_manager.py` — 21 tests: store round-trip, case-insensitive name uniqueness, `_persist_result` error contract, headless `open_dialog` guard, and Tk-thread tests (async outcome + redaction, duplicate-name rejection, dialog save → disk → reload).
 - ✅ **Gates from ROOT:** full suite `uv run python -m pytest src/tests -q` → **1340 passed** exit 0 (1298 baseline + 42); coverage gate `--cov=src --cov=src/packaging --cov-config=.coveragerc --cov-fail-under=90` → **TOTAL 96% (96.10%)**; `uvx ruff@0.8.6 check --select E4,E7,E9,F .` → All checks passed!; green CI run on `main` recorded in the card result.
 - 📝 Commits: `37eae67` (implementation + tests) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
+
+## 2026-12-09 — t_de48d8e4 · Add GUI tests for connection manager UI and persistence flow (testing)
+
+**Card:** `t_de48d8e4` — Add automated tests for the connection manager UI and persistence flow
+**Status:** ✅ Done — comprehensive end-to-end tests for the connection manager UI are now in place, covering the full dialog → save → HOME store → reload flow with zero real network calls.
+
+- ✅ **Test suite — `src/tests/test_connection_manager_home_flow.py` (new, 15 tests):** end-to-end coverage of the connection manager UI and persistence flow:
+  - **TestAddEditDialog** (3 tests): opening the add/edit dialog, field validation, cancel behavior
+  - **TestHomePersistenceFlow** (12 tests): saving profiles to temporary HOME directory, loading saved profiles (app restart simulation), test-connection success/failure paths with mocked Redis clients, TLS and ACL field exercises, zero real network calls (socket.connect guard)
+- ✅ **Test coverage:** the suite exercises the core UI/persistence/test-connection contract:
+  - Profile save → atomic 0600 store → reload (app restart simulation)
+  - TLS options (enabled, CA certs, hostname checking)
+  - ACL fields (username, password) with redaction verification
+  - Test-connection success/failure verdicts via mocked Redis clients
+  - Cancel behavior and field validation
+  - Zero real network calls (socket.connect guard ensures hermetic tests)
+- ✅ **Pytest configuration — `src/tests/conftest.py` (new):** excludes non-test functions from pytest collection to avoid false positives
+- ✅ **Gates from ROOT:** full suite `uv run python -m pytest src/tests -q` → **1355 passed** exit 0 (1340 baseline + 15 new tests); all tests deterministic and hermetic (no real network calls)
+- 📝 Commits: `6bfae70` (test suite + conftest) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
