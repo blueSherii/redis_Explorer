@@ -3869,3 +3869,36 @@ All artifacts verified on `main` and pushed to `redis_Explorer` remote:
 
 **Verdict:** M2 Connection Manager gate **PASSED** — implementation complete, tests green (1355 passed, 99% connection coverage), documentation build green (strict mode), all parent tasks verified with ROOT commit SHAs. No blockers, no test manipulation, all artifacts on `main` and pushed.
 
+## 2026-12-09 — t_debdb31c · [M3] Implement key browser UI (project-lead)
+
+**Card:** `t_debdb31c` — Create a tree view widget showing keys, with search and filter controls.
+**Status:** ✅ Done — M3 Key Browser UI complete. All deliverables landed by parent tasks: data layer (t_9e68c32a), tree-view UI (t_6f9e116a), integration tests (t_058c0781). Full test suite green (1355 tests), all modules import cleanly headless, acceptance criteria verified.
+
+### Deliverables verified on main
+
+- ✅ **Key browser data layer** (`src/key_browser/browser.py`, commit `f2488de`): KeyBrowser with fail-fast connect(), SCAN-based sorted/dedup list_keys, case-insensitive-substring + Redis-glob search_keys with deterministic top-N limit, describe_key type/TTL snapshot, literal-key idempotent delete_key, and typed error hierarchy. 59 tests (hermetic DI fakes + live ephemeral redis-server) all green.
+- ✅ **Tree-view UI** (`src/key_browser/ui/`, commit `465afe1`): Three-layer M3 UI on the t_9e68c32a backend:
+  - `tree_model.py`: pure '/'-nested TreeNode with subtree counts, keys-that-are-prefixes expandable
+  - `session.py`: headless KeyBrowserSession controller (refresh/search/clear_filter/delete_key/delete_selected + observer fan-out so views repaint after every mutation; stale-on-error)
+  - `tree_view.py`: KeyBrowserTreeView(ttk.Frame) with search Entry + substring/glob Combobox, Apply/Clear/Refresh/Delete, Key/Info columns and status bar — headless-import-safe, no mainloop, no tkinter Variables
+- ✅ **Integration tests** (`src/tests/test_key_browser_integration.py`, commit `3c0869c`): 22 tests over a private ephemeral redis-server in two layers: (1) real KeyBrowser backend — sorted listing, glob narrowing, case-insensitive substring vs anchored glob search, deterministic top-N, delete-through-to-server + idempotency, "never glob-delete" contract guard; (2) GUI end-to-end — offscreen Tk KeyBrowserTreeView + KeyBrowserSession + real connect, driven via user paths (attach, entry+Apply/Clear, substring/glob combo, row-select + Delete-button invoke, Refresh after out-of-band write) with exact iid-set and status-line assertions plus independent raw-client server truth.
+- ✅ **Acceptance criteria met**: UI lists keys from a test Redis instance, search filters correctly, and delete operation removes a key (verified by integration tests).
+
+### Verification from ROOT
+
+- ✅ **Tests:** `uv run python -m pytest src/tests -q` → **1355 passed**, exit 0 (138.64s)
+- ✅ **Headless import:** `uv run python -c "from src.key_browser import KeyBrowser; from src.key_browser.ui import KeyBrowserTreeView, KeyBrowserSession, TreeNode, build_tree"` → all modules import cleanly, no Tk mainloop needed
+- ✅ **No regressions:** full suite green, no tests skipped, renamed, or deselected
+- ✅ **Git state:** tip `f1679e7`, branch `main` in sync with `redis_Explorer/main`, working tree clean
+
+### Commit lineage
+
+All deliverables landed on `main` and pushed to `redis_Explorer` remote:
+- `f2488de`: t_9e68c32a key browser data layer (backend + 59 tests)
+- `465afe1`: t_6f9e116a key browser tree-view UI (model/session/widget + 47 tests)
+- `3c0869c`: t_058c0781 key browser integration tests (22 tests, live e2e)
+- `62c6d20`: PROGRESS entry for t_6f9e116a UI landing
+- `c694bb6`: PROGRESS entry for t_9e68c32a data layer landing
+
+**Verdict:** M3 Key Browser UI **complete** — data layer, tree-view widget, search/filter controls, and integration tests all verified green from ROOT; acceptance criteria met; all artifacts on `main` and pushed.
+
