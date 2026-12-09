@@ -4387,3 +4387,34 @@ Independent verification from `/Users/sherif/lab/redis_Explorer` on `main` @ `08
 - ✅ **Full suite green**: `uv run python -m pytest src/tests -q` → **1472 passed**, exit 0 (baseline 1460; +12 new tests). No tests skipped, renamed, moved, or deselected.
 - ✅ **Collection verified**: `uv run python -m pytest --collect-only -q src/tests/test_export_import.py` → **18 tests collected**.
 - ✅ **Ruff clean**: `uvx ruff@0.8.6 check --select E4,E7,E9,F src/tests/test_export_import.py` → All checks passed.
+
+## 2026-12-09 — M8 · Export/Import user-guide chapter grounded + real screenshots (documentation · t_4037a662)
+
+**Task:** Document Export/Import in the user guide (`t_4037a662`)
+
+- ✅ **Chapter corrected + expanded against shipped source**
+  (`docs/user_guide.md`, Export and Import): the inaccurate "available
+  from the application menu" claim replaced with shipped reality — the
+  commands register through `install_export_import_commands()` /
+  `attach_menus()`, but the app menu bar does not list them yet
+  (follow-up card `t_770775a8` filed for core-development; `src/main.py`
+  is outside docs/ ownership). Exact disconnected error message quoted;
+  new "Scripting and headless use" subsection with verified
+  `export_selected_keys` / `import_snapshot` / registry examples (no CLI
+  surface exists — COMMAND_RUNNER_CONTRACT.md forbids CLI docs); Known
+  Limitations bullet added for the menu-bar gap; troubleshooting entry
+  now quotes the real "Snapshot file not found" message.
+- 📸 **Real screenshots captured** via new
+  `scripts/capture_export_import.py` (macOS per-window `screencapture -l`,
+  throwaway redis on 127.0.0.1:6399, helper-process pattern for the
+  modal): `docs/assets/export-import/select-keys.png` (KeySelectionDialog,
+  `cache:` filter applied, two keys checked) and
+  `docs/assets/export-import/confirm-import.png` (import preview +
+  overwrite warning; black surround trimmed with PIL).
+- ✅ **api_reference.md corrected**: snapshot example `exported_at` now
+  shows the `+00:00` offset the shipped code writes (was `Z`).
+- ✅ **Docs build green**: `uv run mkdocs build --strict` → exit 0,
+  "Documentation built in 0.15 seconds", zero warnings; both images
+  copied to `site/assets/export-import/`.
+- ✅ **Full suite green**: `uv run pytest src/tests/ -q` → **1472 passed**
+  in 135.94s (exit 0). No tests skipped, renamed, moved, or deselected.
