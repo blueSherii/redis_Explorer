@@ -4183,3 +4183,41 @@ All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`
 **Verdict: M5 Visualisation gate PASSED** — full test suite (1460 passed, cov 96.69%),
 docs build green, Data Visualisation chapter verified. All parent artifacts landed and
 pushed to remote main.
+
+## 2026-12-09 — M6 · Redis topology support verified (project-lead · t_104a0718)
+
+**Task:** `[M6] Add Redis topology support` (t_104a0718)
+
+All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`:
+
+- ✅ **Topology connection manager** (`src/connection/topology.py`, 900 lines, commit `3cee3fd`):
+  typed `ConnectionConfig` model backward-compatible with M2 flat profile contract, cluster
+  node discovery with cached `CLUSTER NODES` parsing, Sentinel master resolution with
+  per-Sentinel quorum rotation, failover manager (`execute_with_failover`/`handle_failure`)
+  emitting typed `FailoverEvent`s, TLS mapped to redis-py `ssl*` kwargs, ACL username/password
+  forwarded. Fully headless: redis imported lazily, all client kinds injectable.
+- ✅ **Topology selector UI** (`src/ui/topology_selector.py`, commit `b67390c`): headless
+  `TopologySelectorController` + Tk `TopologySelectorFrame` with Standalone/Cluster/Sentinel
+  radio group above all fields and Connect action, per-topology panels (host/port/db, seed
+  nodes, Sentinel service name), TLS + ACL username/password, inline validation errors.
+- ✅ **Unit tests** (`src/tests/test_topology.py`, 83 tests, commit `575e132`): config
+  validation, endpoint parsing, TLS/ACL options, cluster discovery through manager cache,
+  client build kwargs, Sentinel master resolution with dead-Sentinel rotation, failover
+  recovery paths — all with fakes, no server or Tk required.
+- ✅ **Live integration tests** (`src/tests/test_topology_integration.py`, 18 tests, commit `638f741`):
+  real ephemeral Redis Cluster (3 masters, full 16384-slot coverage), Sentinel quorum
+  (master + replica + 2 Sentinels), failover exercised for real (SIGKILL auto-failover and
+  planned `SENTINEL FAILOVER`), mutual-TLS handshake against TLS-only server, ACL accept/reject,
+  GUI flows through `TopologySelectorFrame.controller.create_manager()`.
+- ✅ **Full test suite green**: `uv run python -m pytest src/tests -q` → **1460 passed** in 136.85s, exit 0.
+- ✅ **Topology integration suite**: `uv run python -m pytest src/tests/test_topology_integration.py -v` → **18 passed** in 33.91s, exit 0.
+- ✅ **Headless import check**: `uv run python -c "import src.connection.topology"` → exit 0, no Tk mainloop.
+- ✅ **All parent tasks landed on `main`** and pushed to `redis_Explorer/main`:
+  - t_da2c18d6 (topology module): `3cee3fd`
+  - t_6f1160b5 (topology selector UI): `b67390c`, `666f6cf`, `dbac484`
+  - t_2ad9ae21 (integration tests): `638f741`, `ad78a14`
+
+**Verdict: M6 Redis topology support complete** — cluster discovery, Sentinel monitoring,
+failover handling, TLS/ACL options all implemented and verified against live Redis instances.
+UI shows topology selector, connects to Redis Cluster and Sentinel in integration tests.
+Full suite green (1460 passed, 18 topology-specific integration tests), all artifacts committed and pushed to remote main.
