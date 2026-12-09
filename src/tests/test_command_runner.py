@@ -1,8 +1,19 @@
-"""Tests for the package-level command registry (src.command_runner.__init__).
+"""Command runner entry-point tests (src.command_runner).
 
-Covers registration, dispatch, menu attachment, and the connection-provider
-bridge. The dialog *flows* themselves are covered by ``test_export_import_ui``;
-the shared ``FakeHost`` is reused from there.
+Two scopes live in this module:
+
+1. The package-level command registry (``src.command_runner.__init__``):
+   registration, dispatch, menu attachment, and the connection-provider
+   bridge. The dialog *flows* themselves are covered by
+   ``test_export_import_ui``; the shared ``FakeHost`` is reused from there.
+2. Command entry through the runner itself (task t_9b2d812a): simulated
+   command entry via :meth:`CommandRunner.execute` with the formatted
+   output verified against the MANIFEST §5 M4 expectations — the rendering
+   table and error table of ``COMMAND_RUNNER_CONTRACT.md`` (§4/§7/§8), the
+   transcript timing nuance (§5), and the history semantics (§6): addition,
+   ordering, retrieval/replay, and edge cases (empty input, repeated
+   commands). Everything runs headless: duck-typed fake clients stand in
+   for redis-py and history stores write to ``tmp_path`` only.
 """
 
 from __future__ import annotations
@@ -18,6 +29,10 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 from src import command_runner  # noqa: E402
+from src.command_runner import (  # noqa: E402
+    CommandRunner,
+    JsonFileHistoryStore,
+)
 from src.command_runner.ui import export_import_ui as ui  # noqa: E402
 from src.tests.test_export_import_ui import FakeHost  # noqa: E402
 
@@ -283,3 +298,113 @@ def test_default_host_builds_tk_dialog_host_with_given_root(monkeypatch):
     host = command_runner._build_default_host("SENTINEL-ROOT")
     assert isinstance(host, Recorder)
     assert seen == {"root": "SENTINEL-ROOT"}  # root window passed through
+
+
+# ---------------------------------------------------------------------------
+# Command entry & output (t_9b2d812a): fakes and fixtures
+#
+# Simulated command entry goes through CommandRunner.execute — the exact
+# call the console widget makes on Enter. The fakes below stand in for
+# redis-py (duck-typed execute_command) and the on-disk history file, so
+# every test in the sections that follow runs headless with no real I/O.
+# ---------------------------------------------------------------------------
+
+
+class ResponseError(Exception):
+    """Named like ``redis.exceptions.ResponseError`` so the executor's
+    class-name detection treats it as a server-side complaint (shown raw,
+    redis-cli style) instead of an environment failure."""
+
+
+class MiniRedis:
+    """Tiny in-memory Redis for the MANIFEST §7 safe example invocations."""
+
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+        self.calls: list[tuple[str, tuple]] = []
+
+    def execute_command(self, verb: str, *args):
+        verb = verb.upper()
+        self.calls.append((verb, tuple(args)))
+        if verb == "PING":
+            return "PONG"
+        if verb == "SET":
+            self.data[args[0]] = args[1]
+            return "OK"
+        if verb == "GET":
+            return self.data.get(args[0])
+        if verb == "DBSIZE":
+            return len(self.data)
+        raise ResponseError(f"ERR unknown command '{verb}'")
+
+
+class ScriptedClient:
+    """Duck-typed client returning one scripted reply/exception per call.
+
+    Script entries are returned as-is; ``BaseException`` instances are
+    raised (use :class:`ResponseError` for server-side complaints). The
+    call log records ``(verb, args)`` exactly as dispatched.
+    """
+
+    def __init__(self, script: list | None = None) -> None:
+        self._script = list(script) if script else []
+        self.calls: list[tuple[str, tuple]] = []
+
+    def execute_command(self, verb: str, *args):
+        self.calls.append((verb, tuple(args)))
+        if not self._script:
+            raise AssertionError("ScriptedClient ran out of scripted replies")
+        item = self._script.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+
+@pytest.fixture
+def mini_redis() -> MiniRedis:
+    return MiniRedis()
+
+
+@pytest.fixture
+def history_store(tmp_path) -> JsonFileHistoryStore:
+    """Deterministic JSON history store: no autosave timers, tmp_path only."""
+    return JsonFileHistoryStore(tmp_path / "command_history.json", autosave=False)
+
+
+@pytest.fixture
+def make_runner():
+    """Build a CommandRunner over a client provider (default: disconnected).
+
+    The provider is a fixed closure — tests that need reconnect semantics
+    construct ``CommandRunner`` with a mutable holder directly.
+    """
+
+    def _make(client=None, history=None) -> CommandRunner:
+        return CommandRunner(lambda: client, history=history)
+
+    return _make
+
+
+class TestCommandEntrySmoke:
+    """MANIFEST §7 safe example invocations, end-to-end through the runner."""
+
+    def test_ping_returns_pong(self, make_runner, mini_redis):
+        result = make_runner(mini_redis).execute("PING")
+        assert result.ok
+        assert result.output == "PONG"
+        assert mini_redis.calls == [("PING", ())]
+
+    def test_set_then_get_round_trips_quoted_argument(self, make_runner, mini_redis):
+        runner = make_runner(mini_redis)
+        assert runner.execute('SET demo:greeting "hello world"').output == "OK"
+        assert runner.execute("GET demo:greeting").output == "hello world"
+        # shlex/POSIX quoting: the quoted pair is ONE argument.
+        assert mini_redis.calls[0] == ("SET", ("demo:greeting", "hello world"))
+
+    def test_get_missing_renders_nil(self, make_runner, mini_redis):
+        assert make_runner(mini_redis).execute("GET demo:missing").output == "(nil)"
+
+    def test_dbsize_renders_bare_integer(self, make_runner, mini_redis):
+        runner = make_runner(mini_redis)
+        runner.execute("SET demo:k v")
+        assert runner.execute("DBSIZE").output == "1"
