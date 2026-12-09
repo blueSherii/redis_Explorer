@@ -264,12 +264,18 @@ def test_flush_console_history_is_noop_without_setup(tk_root, monkeypatch):
 
 
 def _menu_labels(menu) -> list[str]:
-    """Labels of every entry in *menu*, in order.
+    """Labels of every entry in *menu* that carries one, in order.
 
-    Uses ``menu.index("last")`` (the last entry's index — identical
-    semantics across Tk 8.6/9) plus one. The tempting ``index("end")``
-    count idiom is wrong on Tk 9, where ``entrycget`` past the end wraps
-    instead of raising, so nothing can detect the boundary by probing.
+    Two Tk wrinkles this has to survive:
+
+    * ``index("end")`` is *not* the entry count on Tk 9 — it returns the
+      last entry's index, and ``entrycget`` past the end wraps instead of
+      raising, so nothing can detect the boundary by probing.
+      ``index("last")`` has identical semantics across Tk 8.6/9.
+    * Some entries carry no ``-label`` option at all: on X11/Tk 8.6 a
+      menu built with the default ``tearoff=1`` exposes a tear-off entry
+      at index 0 (and separators likewise), where ``entrycget`` raises
+      ``unknown option "-label"``.  Skip those entries.
     """
     import tkinter as tk
 
@@ -277,7 +283,13 @@ def _menu_labels(menu) -> list[str]:
         last = int(menu.index("last"))
     except tk.TclError:  # empty menu
         return []
-    return [menu.entrycget(i, "label") for i in range(last + 1)]
+    labels = []
+    for i in range(last + 1):
+        try:
+            labels.append(menu.entrycget(i, "label"))
+        except tk.TclError:
+            continue  # tear-off / separator entries have no -label
+    return labels
 
 
 def test_app_menu_bar_includes_export_import_commands(tk_root, monkeypatch):
