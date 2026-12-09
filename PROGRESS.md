@@ -4099,3 +4099,24 @@ All verification complete from ROOT `/Users/sherif/lab/redis_Explorer` on `main`
   - t_98325c97 (consolidated gate): `e55133e` — gate recorded as PASSED
 
 **Verdict: M4 Command Runner gate PASSED** — all tests green (1419 total, 80 command-runner), coverage 99% (≥90% gate), documentation build succeeds, all parent tasks landed on `main` and pushed to `redis_Explorer/main`.
+
+## 2026-12-09 — M5 · Core visualisation charts integration verified (project-lead — t_de20a928)
+
+**Task:** `[M5] Implement core visualisation charts` (t_de20a928)
+
+All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`:
+
+- ✅ **`src/visualization/memory_chart.py`** committed (`2a02081`): `MemoryChart` + `create_memory_chart()` — line/area chart, `update(data)` refreshes in place, Figure identity preserved, Agg backend forced before pyplot.
+- ✅ **`src/visualization/key_dist_chart.py`** committed (`f48a976`): `KeyDistChart` + `create_key_dist_chart()` — bar chart, `{bucket_label: count}` or flat sequence, `update(data)` refreshes in place with Figure identity preserved.
+- ✅ **Tkinter UI embedding** committed (`0712670`): `src/ui/chart_dashboard.py` — `ChartDashboard` view + `ChartDashboardController`, Refresh button + auto-refresh tick, both charts consumed via public APIs, ~51 ms per refresh measured.
+- ✅ **Test suites** committed (`f886458`): `src/tests/test_visualization_charts.py` (31 tests) + `src/tests/test_chart_dashboard.py` (17 tests) — headless Agg rendering, update() value changes, Figure/canvas/artist identity, refresh draw-wiring, save/TypeError/close contracts.
+- ✅ **Headless import check**: `uv run python -c "import src.visualization.memory_chart; import src.visualization.key_dist_chart"` → exit 0, no Tk mainloop, no `tkinter` in `sys.modules`.
+- ✅ **Full test suite**: `uv run python -m pytest src/tests -q` → **1419 passed** in 134.63s, exit 0.
+- ✅ **M5 chart suites**: `uv run python -m pytest src/tests/test_visualization_charts.py src/tests/test_chart_dashboard.py -q` → **48 passed** in 4.48s, exit 0.
+- ✅ **All parent tasks landed on `main`** and pushed to `redis_Explorer/main`:
+  - t_076782c4 (memory_chart): `2a02081`
+  - t_920a9954 (key_dist_chart): `f48a976`
+  - t_aec601e1 (Tkinter UI embedding): `0712670`
+  - t_411c25ef (test suites): `f886458`
+
+**Verdict: M5 core visualisation charts complete** — memory usage and key distribution charts render with sample data, update on refresh, embedded in Tkinter UI, all tests green (1419 total, 48 chart-specific), no regressions.
