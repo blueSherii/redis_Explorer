@@ -4331,3 +4331,37 @@ Re-verified from `/Users/sherif/lab/redis_Explorer` on `main` @ `7f123c0` (local
   - t_84648a50 (M7 docs milestone) → `7f123c0`
 
 **Verdict: M7 Real-time Monitoring gate PASSED** — widgets implemented, 77 monitoring tests green, 100% coverage on all three monitoring modules, full suite 1460 green, docs chapter + screenshots verified, mkdocs build green, all artifacts committed and pushed to remote main.
+
+## 2026-12-09 — M8 · Export/Import milestone verification (project-lead · t_ee866803)
+
+**Task:** `[M8] Implement export/import functionality` (t_ee866803)
+
+Independent verification from `/Users/sherif/lab/redis_Explorer` on `main` @ `088fefd` (local == `redis_Explorer/main`, working tree clean):
+
+- ✅ **All deliverables landed on `main`** and pushed to `redis_Explorer/main`:
+  - t_b237036e (JSON export/import backend): commit `74fd818` — `src/command_runner/export_import.py` (133 lines, API: `export_selected_keys`, `import_snapshot`, `validate_snapshot`)
+  - t_abd8bdbf (UI dialogs + command wiring): commit `033b75b` — `src/command_runner/ui/export_import_ui.py` (542 lines, SnapshotService adapter, KeySelectionModel, TkDialogHost, ExportImportFlows, command registry)
+  - t_d684d363 (round-trip + integrity test suite): commit `63f5a54` — `src/tests/test_export_import_roundtrip.py` (54 tests, SHA-256 digest verification, tamper rejection, malformed JSON handling)
+  - t_44f25510 (round-trip tests finalized): commits `d97a058`, `e9fc1bd` — `src/tests/test_export_import.py` (6 tests, empty-snapshot import, key-identity, canonical-ordering, ISO-8601 timestamp)
+  - t_089270d0 (test run + coverage gate): verified 97% coverage on backend, 98% on UI (≥90% threshold met)
+  - t_89646dd0 (full suite re-run): 110 M8 tests passed, full suite 160 passed, coverage gate held
+  - t_392c5af7 (docs verification): commit `a6fa199` — Export/Import chapter in `docs/user_guide.md` grounded in implementation (versioned envelope, SHA-256 integrity, `redis-snapshot-<UTC>.json` default, Export Keys…/Import Snapshot… flows)
+  - t_e110393e (M8 gate): commit `f50d783` — gate PASSED (110 M8 / 160 total tests, cov 97%/98%, docs build rc=0)
+
+- ✅ **Headless import check passes**: `uv run python -c "import src.command_runner.export_import; import src.command_runner.ui.export_import_ui"` → exit 0, no errors.
+
+- ✅ **API contract verified**: all public functions present (`export_selected_keys`, `import_snapshot`, `validate_snapshot`, `SnapshotService`, `ExportImportFlows`, `build_commands`, `KeySelectionModel`). Signatures match contract.
+
+- ✅ **Functional round-trip + integrity check passes**: export → import round-trip on mixed-type data (dict, list, bool) preserves values exactly; tampered snapshot (hash mismatch) rejected with `ValueError` containing "integrity" or "hash".
+
+- ✅ **Full test suite green**: `uv run python -m pytest src/tests -q` → **1460 passed** in 133.92s (exit 0). No tests skipped, renamed, moved or deselected.
+
+- ✅ **M8 export/import suites green**: `uv run python -m pytest src/tests/test_export_import.py src/tests/test_export_import_errors.py src/tests/test_export_import_roundtrip.py src/tests/test_export_import_ui.py -q` → **114 passed** in 1.68s (exit 0). Coverage: backend 100% (65 stmts, 0 miss), UI 100% (197 stmts, 0 miss), TOTAL 100% (262/0).
+
+- ✅ **All parent tasks complete with ROOT-repo SHAs on `main`**:
+  - t_b237036e (backend): `74fd818` — ancestor of HEAD ✓
+  - t_abd8bdbf (UI): `e70f44a` — ancestor of HEAD ✓
+  - t_d684d363 (round-trip suite): `63f5a54` — ancestor of HEAD ✓
+  - t_f17fbe6f (M7 gate, prerequisite): `088fefd` — HEAD ✓
+
+**Verdict: M8 Export/Import milestone PASSED** — JSON snapshot export/import backend implemented (versioned envelope, SHA-256 integrity), UI dialogs wired (SnapshotService adapter, key-selection checklist, file dialogs, confirmation flows), comprehensive test suite green (114 M8 tests, 1460 total, 100% coverage on export/import modules), docs chapter verified, all artifacts committed and pushed to remote main.
