@@ -3710,3 +3710,13 @@ green-run URL recorded here.
 - ✅ **Gates:** markdownlint 15 = 15 baseline (zero new errors, all pre-existing MD013 in the width-padded profile table); every edited line ≤80 chars; `uv run --with mkdocs mkdocs build` → exit 0 (only the pre-existing index.md-not-in-nav INFO); rendered HTML verified to contain all three new wordings.
 - ℹ️ **Follow-up flagged:** the Introduction's feature bullets still claim "edit TTLs" and "Inspect and edit values … in the value inspector", contradicting the "Value Inspector (planned)" section and Known Limitations — separate defect class (overclaims, not "not yet wired"), follow-up card created.
 - 📝 Commits: `5aad2b3` (user_guide wording) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
+
+## 2026-12-09 — t_26b53669 · user_guide.md Introduction feature bullets fixed: "edit TTLs" + value-inspector overclaims (documentation)
+
+**Card:** `t_26b53669` — Fix user_guide.md Introduction feature bullets: "edit TTLs" and value inspector claims contradict shipped reality
+**Status:** ✅ Done — the Introduction's "With Redis Explorer you can:" list now claims only shipped features.
+
+- ✅ **TTL-editing claim:** "Browse keys in a tree view, search and filter them, edit TTLs, and delete keys." → rewritten to the shipped Keys-tab flow (browse, search/filter, read-only `Type / TTL` display, delete). Re-verified against `src/` before editing: no `expire`/`persist`/`setex`/`pexpire` writes exist anywhere outside tests; `Type / TTL` is display-only (`src/key_browser/ui/tree_view.py` L282–283, fed by `describe_key`'s read of `c.ttl()`); the guide's own Known Limitations bullet ("TTL editing … not implemented") now matches the intro.
+- ✅ **Value-inspector claim:** "Inspect and edit values for common Redis types in the value inspector." dropped from the list — grep of `src/` (excluding tests) finds no inspector code, and the guide's "Value Inspector (planned)" section + Known Limitations already state it has not shipped; those sections remain the source of truth for the planned feature.
+- ✅ **Gates:** markdownlint 15 = 15 baseline (all pre-existing MD013 in the width-padded profile table, L359–380); every edited line ≤80 chars; `uv run --with mkdocs mkdocs build` → exit 0 (only the pre-existing index.md-not-in-nav INFO); rendered HTML verified to contain the new wording and no "edit TTLs" claim.
+- 📝 Commits: `22bbb18` (user_guide wording) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
