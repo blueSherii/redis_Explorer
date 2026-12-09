@@ -4067,3 +4067,35 @@ All acceptance criteria verified from ROOT on `main`:
 - ✅ **Contract honored**: Chapter does not describe the uncommitted `_UNSET` sentinel (owned by `t_b4b329f1`, now complete at `bdaf46c`); all timing-footer claims distinguish timed failures from validation failures per contract §5/§8.
 
 **Verdict: t_8d904886 RE-VERIFIED AND ACCEPTED — M4 Command Runner documentation remains complete and lint-clean at main @ `56ef75c`.**
+
+## 2026-12-09 — M4 · Command Runner gate PASSED (project-lead — t_94932b99)
+
+**Task:** `[M4] Gate: verify command runner` (t_94932b99)
+
+All verification complete from ROOT `/Users/sherif/lab/redis_Explorer` on `main`:
+
+- ✅ **Full test suite green**: `uv run python -m pytest src/tests -q` → **1419 passed** in 135.43s, exit 0.
+- ✅ **Command-runner suite**: `uv run python -m pytest src/tests/test_command_runner.py -q` → **80 passed** in 0.24s, exit 0.
+- ✅ **Coverage ≥90%**: `uv run python -m pytest src/tests --cov=src/command_runner --cov-report=term-missing -q` → **TOTAL 99%** (1021 stmts, 10 miss). All modules ≥96%:
+  - `__init__.py`: 100%
+  - `completion.py`: 100%
+  - `executor.py`: 100%
+  - `export_import.py`: 100%
+  - `history.py`: 100%
+  - `integration.py`: 96% (Tk-display-only branches)
+  - `results.py`: 100%
+  - `ui/__init__.py`: 100%
+  - `ui/console.py`: 97% (Tk-widget/platform branches)
+  - `ui/export_import_ui.py`: 100%
+  - `widget.py`: 100%
+- ✅ **Documentation build succeeds**: `uv run --with mkdocs mkdocs build --strict` → exit 0, "Documentation built in 0.15 seconds", zero errors.
+- ✅ **Command Runner chapter present**: `docs/user_guide.md` lines 538–700 with three screenshots (`first-commands.png`, `completion-and-arrays.png`, `error-handling.png`), verified by t_8d904886.
+- ✅ **All parent tasks complete with ROOT SHAs**:
+  - t_219c613d (test gate): `99a3dc8` — command-runner suites 290 passed, executor.py 100%
+  - t_9b2d812a (output & history coverage): `b96de95`, `a69bdde`, `deb8c4e`, `56ef75c` — 64 new tests, command_runner coverage 99%
+  - t_b4b329f1 (UI implementation): `bdaf46c` — interactive console with Pygments, Tab completion, ↑/↓ history
+  - t_8d904886 (documentation): `ac77ce0` — chapter verified, markdownlint 0 errors, mkdocs --strict clean
+  - t_f8b2fa0b (docs build): `3c96892` — mkdocs --strict exit 0, 0 broken links
+  - t_98325c97 (consolidated gate): `e55133e` — gate recorded as PASSED
+
+**Verdict: M4 Command Runner gate PASSED** — all tests green (1419 total, 80 command-runner), coverage 99% (≥90% gate), documentation build succeeds, all parent tasks landed on `main` and pushed to `redis_Explorer/main`.
