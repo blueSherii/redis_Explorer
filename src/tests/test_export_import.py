@@ -147,3 +147,97 @@ def test_tampered_snapshot_hash(tmp_path: Path) -> None:
         json.dump(snap, f, indent=2, sort_keys=True)
     with pytest.raises(ValueError, match="hash mismatch"):
         export_import.import_snapshot(str(snapshot_path))
+
+def test_export_missing_callable_raises() -> None:
+    """Export without a value-retrieval callable must raise ``ValueError``."""
+    with pytest.raises(ValueError, match="callable to retrieve key values"):
+        export_import.export_selected_keys(["a"], "dummy.json")
+
+def test_export_getter_failure_raises(tmp_path: Path) -> None:
+    """If the getter raises for a key, export must wrap it in ``ValueError``."""
+    def _bad_getter(key: str) -> Any:
+        raise RuntimeError("redis down")
+    with pytest.raises(ValueError, match="Failed to retrieve value"):
+        export_import.export_selected_keys(["k"], str(tmp_path / "x.json"), get_value_callable=_bad_getter)
+
+def test_export_non_serialisable_value_raises(tmp_path: Path) -> None:
+    """Values that are not JSON-serialisable must cause a ``ValueError``."""
+    class NotSerializable:
+        pass
+    def _getter_with_bad_value(key: str) -> Any:
+        return NotSerializable()
+    with pytest.raises(ValueError, match="not JSON serialisable"):
+        export_import.export_selected_keys(["k"], str(tmp_path / "x.json"), get_value_callable=_getter_with_bad_value)
+
+def test_validate_snapshot_not_dict() -> None:
+    """``validate_snapshot`` must reject a non-dict input."""
+    with pytest.raises(ValueError, match="must be a dict"):
+        export_import.validate_snapshot(["not", "a", "dict"])
+
+def test_validate_snapshot_unsupported_version() -> None:
+    """A snapshot with an unsupported ``version`` must be rejected."""
+    snap = {"version": 99, "metadata": {}, "data": {}}
+    with pytest.raises(ValueError, match="Unsupported snapshot version"):
+        export_import.validate_snapshot(snap)
+
+def test_validate_snapshot_missing_metadata() -> None:
+    """A snapshot without a ``metadata`` dict must be rejected."""
+    snap = {"version": 1, "data": {}}
+    with pytest.raises(ValueError, match="Missing or invalid 'metadata'"):
+        export_import.validate_snapshot(snap)
+
+def test_validate_snapshot_missing_exported_at() -> None:
+    """A snapshot whose metadata lacks ``exported_at`` must be rejected."""
+    snap = {"version": 1, "metadata": {"hash": "abc"}, "data": {}}
+    with pytest.raises(ValueError, match="Missing or invalid 'exported_at'"):
+        export_import.validate_snapshot(snap)
+
+def test_validate_snapshot_missing_hash() -> None:
+    """A snapshot whose metadata lacks ``hash`` must be rejected."""
+    snap = {"version": 1, "metadata": {"exported_at": "2026-01-01T00:00:00"}, "data": {}}
+    with pytest.raises(ValueError, match="Missing or invalid 'hash'"):
+        export_import.validate_snapshot(snap)
+
+def test_validate_snapshot_missing_data() -> None:
+    """A snapshot without a ``data`` dict must be rejected."""
+    snap = {"version": 1, "metadata": {"exported_at": "2026-01-01T00:00:00", "hash": "abc"}}
+    with pytest.raises(ValueError, match="Missing or invalid 'data'"):
+        export_import.validate_snapshot(snap)
+
+def test_validate_snapshot_non_serialisable_in_data() -> None:
+    """A snapshot whose ``data`` contains a non-serialisable value must be rejected.
+
+    The per-value serialisability loop at lines 113-117 is only reachable
+    when the integrity hash passes but an individual value fails
+    ``json.dumps(value)``.  With standard types this is unreachable because
+    ``_compute_hash`` and the per-value loop use the same encoder.  We
+    monkeypatch ``_compute_hash`` to return a fixed digest so the hash check
+    passes, then hand in a value that ``json.dumps`` cannot serialise.
+    """
+    import unittest.mock as mock
+
+    class _NonSerializable:
+        pass
+
+    data: Dict[str, Any] = {"k": _NonSerializable()}
+    snap = {
+        "version": 1,
+        "metadata": {"exported_at": "2026-01-01T00:00:00", "hash": "deadbeef"},
+        "data": data,
+    }
+    # Patch _compute_hash so the integrity check passes regardless of content.
+    with mock.patch.object(export_import, "_compute_hash", return_value="deadbeef"):
+        with pytest.raises(ValueError, match="not JSON serialisable"):
+            export_import.validate_snapshot(snap)
+
+def test_import_snapshot_file_not_found() -> None:
+    """``import_snapshot`` on a missing file must raise ``ValueError``."""
+    with pytest.raises(ValueError, match="Snapshot file not found"):
+        export_import.import_snapshot("/nonexistent/path/snapshot.json")
+
+def test_import_snapshot_malformed_json(tmp_path: Path) -> None:
+    """``import_snapshot`` on a file with invalid JSON must raise ``ValueError``."""
+    bad_path = tmp_path / "bad.json"
+    bad_path.write_text("{ this is not valid JSON }")
+    with pytest.raises(ValueError, match="Failed to parse JSON"):
+        export_import.import_snapshot(str(bad_path))

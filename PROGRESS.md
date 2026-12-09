@@ -4365,3 +4365,25 @@ Independent verification from `/Users/sherif/lab/redis_Explorer` on `main` @ `08
   - t_f17fbe6f (M7 gate, prerequisite): `088fefd` — HEAD ✓
 
 **Verdict: M8 Export/Import milestone PASSED** — JSON snapshot export/import backend implemented (versioned envelope, SHA-256 integrity), UI dialogs wired (SnapshotService adapter, key-selection checklist, file dialogs, confirmation flows), comprehensive test suite green (114 M8 tests, 1460 total, 100% coverage on export/import modules), docs chapter verified, all artifacts committed and pushed to remote main.
+
+## 2026-12-09 — M8 · Export/Import test suite expanded to 100% coverage (testing · t_ac7104e2)
+
+**Task:** Write and verify export/import tests (`t_ac7104e2`)
+
+- ✅ **Test suite expanded**: `src/tests/test_export_import.py` grew from 6 to **18 tests** (+12 new), covering every remaining branch of `src/command_runner/export_import.py`:
+  - `test_export_missing_callable_raises` — `export_selected_keys` without `get_value_callable` → `ValueError`.
+  - `test_export_getter_failure_raises` — getter exception wrapped in `ValueError`.
+  - `test_export_non_serialisable_value_raises` — non-JSON value rejected at export time.
+  - `test_validate_snapshot_not_dict` — non-dict input rejected.
+  - `test_validate_snapshot_unsupported_version` — wrong `version` rejected.
+  - `test_validate_snapshot_missing_metadata` — missing `metadata` dict rejected.
+  - `test_validate_snapshot_missing_exported_at` — missing `exported_at` rejected.
+  - `test_validate_snapshot_missing_hash` — missing `hash` rejected.
+  - `test_validate_snapshot_missing_data` — missing `data` dict rejected.
+  - `test_validate_snapshot_non_serialisable_in_data` — per-value serialisability check (lines 116–117) reached via `_compute_hash` mock.
+  - `test_import_snapshot_file_not_found` — missing file → `ValueError`.
+  - `test_import_snapshot_malformed_json` — invalid JSON → `ValueError`.
+- 📊 **Coverage**: `src/command_runner/export_import.py` → **100%** (65 stmts, 0 miss). Previously 75% (16 miss); the 12 new tests close every gap including the defensive per-value serialisability loop (lines 116–117).
+- ✅ **Full suite green**: `uv run python -m pytest src/tests -q` → **1472 passed**, exit 0 (baseline 1460; +12 new tests). No tests skipped, renamed, moved, or deselected.
+- ✅ **Collection verified**: `uv run python -m pytest --collect-only -q src/tests/test_export_import.py` → **18 tests collected**.
+- ✅ **Ruff clean**: `uvx ruff@0.8.6 check --select E4,E7,E9,F src/tests/test_export_import.py` → All checks passed.
