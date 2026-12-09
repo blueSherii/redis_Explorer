@@ -4050,3 +4050,20 @@ All acceptance criteria verified from ROOT on `main`:
   10 miss). `history.py` and `results.py` went 95%→**100%** and 96%→**100%**;
   the remaining misses are Tk-widget/platform branches in `integration.py`
   (96%) and `ui/console.py` (97%) already exercised by the UI-behaviour suite.
+
+## 2026-12-09 — t_8d904886 · [M4] Document command runner (project-lead — re-verification)
+
+**Task:** `Add a "Command Runner" section to docs/user_guide.md with examples and screenshots` (`t_8d904886`) — documentation gate for M4 Command Runner.
+
+- ✅ **Chapter present and verified**: `docs/user_guide.md` §Command Runner (lines 538–700) contains the full chapter delivered by `t_8e8cac25` (commits `8d1700c`, `930bee4`) and re-verified against the corrected contract `c8ba1a7` at `057da5d`. All acceptance criteria from the task body met: section appears with examples (Writing Commands, Reading Replies, Command History subsections) and three screenshots embedded (`first-commands.png`, `completion-and-arrays.png`, `error-handling.png`).
+- ✅ **Gate previously passed**: `t_d84248c2` verified this chapter line-by-line against MANIFEST §§1–§4, the M4 milestone line, and landed code at `aba6b19` (2026-12-06 03:01 CET): verb charset, 200-history cap, history path, 1,000-line transcript cap, key bindings, all seven verbatim error strings. Verdict: **t_8d904886 ACCEPTED — M4 documentation gate green**.
+- ✅ **Current state verified from ROOT** (2026-12-09 09:08 CET, main @ `56ef75c`):
+  - `grep -n "^### Command Runner" docs/user_guide.md` → line 538 ✓
+  - `ls docs/assets/command-runner/` → 3 PNGs present ✓
+  - `npx -y markdownlint-cli2 docs/user_guide.md` → Command Runner section (lines 538–700) **0 errors** (15 pre-existing MD013 line-length issues in Connection Manager section, lines 343–379, outside scope) ✓
+  - `uv run --with mkdocs mkdocs build --strict` → exit 0, zero warnings, "Documentation built in 0.15 seconds" ✓
+  - Git history confirms all Command Runner doc commits (`8d1700c`, `930bee4`, `057da5d`, `aba6b19`) are on `main` and pushed to `redis_Explorer/main` ✓
+- ✅ **No regressions**: 11 commits touched `docs/user_guide.md` since `aba6b19` (Introduction/Installation/Theme/Key Browser/Connection Manager updates), none modified the Command Runner chapter.
+- ✅ **Contract honored**: Chapter does not describe the uncommitted `_UNSET` sentinel (owned by `t_b4b329f1`, now complete at `bdaf46c`); all timing-footer claims distinguish timed failures from validation failures per contract §5/§8.
+
+**Verdict: t_8d904886 RE-VERIFIED AND ACCEPTED — M4 Command Runner documentation remains complete and lint-clean at main @ `56ef75c`.**
