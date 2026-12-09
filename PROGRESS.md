@@ -4418,3 +4418,24 @@ Independent verification from `/Users/sherif/lab/redis_Explorer` on `main` @ `08
   copied to `site/assets/export-import/`.
 - ✅ **Full suite green**: `uv run pytest src/tests/ -q` → **1472 passed**
   in 135.94s (exit 0). No tests skipped, renamed, moved, or deselected.
+
+## 2026-12-09 — M8 · Export/Import gate PASSED (project-lead · t_5ca0474f)
+
+**Task:** `[M8] Gate: verify export/import` (t_5ca0474f)
+
+Gate re-verified from `/Users/sherif/lab/redis_Explorer` on `main` @ `056d67b` (local == `redis_Explorer/main`, working tree clean):
+
+- ✅ **Full test suite green**: `uv run python -m pytest src/tests -q` → **1472 passed** (exit 0), no skips/renames/deselects.
+- ✅ **M8 export/import suites green**: `uv run python -m pytest src/tests/test_export_import*.py -q` → **126 passed** (exit 0). Coverage: backend 100% (65 stmts, 0 miss), UI 100% (197 stmts, 0 miss), TOTAL 100% (262/0).
+- ✅ **Coverage gate held**: `uv run python -m pytest src/tests -q --cov=src --cov-fail-under=90` → **1472 passed**, total coverage **96.69%** (≥90% threshold met).
+- ✅ **Export/Import chapter present in docs**: `docs/user_guide.md` § *Export and Import* (line 1087) with two live screenshots (`select-keys.png`, `confirm-import.png`); chapter describes Export Keys…/Import Snapshot… flows, versioned envelope, SHA-256 integrity check, and Known Limitations (menu-bar gap tracked as t_770775a8).
+- ✅ **Docs build green**: `uv run --with mkdocs mkdocs build` → exit **0**, "Documentation built in 0.16 seconds" (only pre-existing INFO note about `index.md` not in nav).
+- ✅ **All gate children complete with ROOT SHAs on `main`** (all verified ancestors of HEAD):
+  - t_392c5af7 (docs verification): `a6fa199` — Export/Import chapter grounded in implementation
+  - t_4037a662 (docs + screenshots): `e748242` + `056d67b` — chapter corrected, real screenshots captured
+  - t_89646dd0 (test-suite run): `471615f` — full re-run green
+  - t_ac7104e2 (test expansion): `fe17633` — suite expanded to 18 tests, 100% coverage
+  - t_e110393e (M8 gate): `f50d783` — prior gate PASSED
+  - t_ee866803 (M8 milestone): `de6ed14` — milestone verification complete
+
+**Verdict: M8 Export/Import gate PASSED** — backend implemented (versioned envelope, SHA-256 integrity), UI dialogs wired (SnapshotService, key-selection checklist, file dialogs), comprehensive test suite green (126 M8 tests, 1472 total, 100% coverage on export/import modules), docs chapter verified with real screenshots, mkdocs build green, all artifacts committed and pushed to remote main.
