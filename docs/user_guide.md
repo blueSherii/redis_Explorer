@@ -19,9 +19,8 @@ With Redis Explorer you can:
 
 - Manage connections to many Redis instances from one place using the
   Connection Manager.
-- Browse keys in a tree view, search and filter them, edit TTLs, and
-  delete keys.
-- Inspect and edit values for common Redis types in the value inspector.
+- Browse keys in a tree view, search and filter them, see each key's
+  type and remaining TTL, and delete keys.
 - Run Redis commands interactively with auto-completion, history, and
   syntax highlighting.
 - Visualise memory usage and key distribution as charts.
