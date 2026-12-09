@@ -1087,10 +1087,20 @@ the ring buffer is capped at `slowlog-max-len`.
 ### Export and Import
 
 Export saves the values of selected keys to a JSON snapshot file; Import
-loads such a snapshot back into the connected Redis instance. Both
-commands are available from the application menu as **Export Keys…** and
-**Import Snapshot…**, and require an active connection (you get a
-"connect first" error while disconnected).
+loads such a snapshot back into the connected Redis instance. The feature
+ships as two named commands in the command-runner registry —
+**Export Keys…** (`export_keys`) and **Import Snapshot…**
+(`import_snapshot`) — each opening its own dialog flow. Both require an
+active connection; while disconnected the command reports *"Not connected
+to Redis. Connect first, then retry export."* (or `…retry import.`).
+
+> **Current state.** The two commands are registered through
+> `install_export_import_commands()` and attach to any Tk menu via
+> `attach_menus()`, but the main application window's menu bar does not
+> yet list them; menu-bar integration is tracked as follow-up work. Until
+> then the dialogs are reachable through the command-runner registry and
+> headless dialog hosts (see *Scripting and headless use* below), and the
+> snapshot contract itself is fully usable from scripts.
 
 #### Exporting keys
 
@@ -1105,6 +1115,14 @@ commands are available from the application menu as **Export Keys…** and
    `redis-snapshot-20261204T093000Z.json`.
 4. A confirmation dialog reports how many keys were exported and to
    which path.
+
+![The key-selection dialog as shipped: the filter box narrows the list
+to the six `cache:*` keys, clicked rows toggle between ☐ and ☑ (two are
+checked here), and Select all / Select none act on the filtered
+keys](assets/export-import/select-keys.png)
+
+*The ☐/☑ checklist toggles on click; the filter is case-insensitive and
+matches key-name substrings.*
 
 Cancelling the key selection or the file chooser aborts the export with
 no side effects. Selecting no keys shows a "Nothing to export" notice
@@ -1146,6 +1164,13 @@ The snapshot is a versioned JSON document:
    (Redis `PIPELINE` of `SET` commands). A confirmation reports how many
    keys were imported.
 
+![The import confirmation as shipped: the snapshot file name, export
+timestamp, and key count above the overwrite warning, with Yes and No
+buttons](assets/export-import/confirm-import.png)
+
+*The preview is computed before anything is written: a snapshot that
+fails validation never reaches the confirm step.*
+
 Import applies the snapshot as a whole: if the write step fails, the
 whole import is reported as failed via an error dialog, so fix the cause
 (for example the connection) and run it again rather than expecting a
@@ -1157,6 +1182,60 @@ partial import. Existing keys with the same names are overwritten.
   edit them, because any change breaks the integrity check on import.
 - Both operations use the current connection, including its TLS and ACL
   settings.
+
+#### Scripting and headless use
+
+The snapshot file contract lives in `src/command_runner/export_import.py`
+and is independent of the GUI, so scripts can produce and consume the
+same snapshots the dialogs write:
+
+```python
+import redis
+
+from src.command_runner.export_import import (
+    export_selected_keys,
+    import_snapshot,
+)
+
+client = redis.Redis(host="127.0.0.1", port=6379, decode_responses=True)
+
+# Write a snapshot of two keys (values must be JSON-serialisable).
+export_selected_keys(
+    ["user:1:name", "user:2:name"],
+    "redis-snapshot-20261204T093000Z.json",
+    get_value_callable=client.get,
+)
+
+# Validate and load; raises ValueError on a malformed or tampered file.
+data = import_snapshot("redis-snapshot-20261204T093000Z.json")
+```
+
+- `export_selected_keys(keys, path, get_value_callable=…)` raises
+  `ValueError` with a clear message when the key list is empty, a value
+  cannot be retrieved, or a value is not JSON-serialisable.
+- `import_snapshot(path)` checks the version, the metadata fields, and
+  the SHA-256 integrity hash before returning the `data` dict;
+  `validate_snapshot(snapshot)` runs the same checks on an already
+  loaded dict.
+- Create the client with `decode_responses=True` so values are plain
+  strings — the same convention the GUI flows use.
+
+The dialog flows themselves are drivable without a menu bar: register
+the commands with a Redis client provider and a dialog backend — either
+any `DialogHost` implementation (`host=…`) or the application's Tk root
+window (`root=…`) — then dispatch by id:
+
+```python
+from src import command_runner
+
+# The provider is consulted on every call, so (re)connections are picked
+# up without reinstalling the commands.
+command_runner.install_export_import_commands(
+    lambda: client, root=my_tk_root,
+)
+command_runner.attach_menus(my_menu)  # adds both commands to a Tk menu
+result = command_runner.dispatch("export_keys")  # FlowResult(status=…)
+```
 
 ### Theme Switching
 
@@ -1236,8 +1315,8 @@ selection and a command item for one-click toggling.*
   then check write permissions of the destination directory and
   available disk space. An export failure dialog naming a key usually
   means that key holds a non-string value (see Known Limitations).
-- **Import rejected**: fix the cause named in the error dialog. "No
-  such file" points to a moved snapshot; an integrity/hash mismatch
+- **Import rejected**: fix the cause named in the error dialog. "Snapshot
+  file not found" points to a moved snapshot; an integrity/hash mismatch
   means the file was modified after it was exported — export the keys
   again.
 
@@ -1256,6 +1335,10 @@ selection and a command item for one-click toggling.*
 - Export/import handles string values only; keys holding other Redis
   types (lists, sets, sorted sets, hashes, streams) cannot be included
   in a snapshot yet.
+- The main application window does not yet list **Export Keys…** and
+  **Import Snapshot…** on its menu bar; the commands are available
+  through the command-runner registry (`install_export_import_commands`,
+  `attach_menus`, `dispatch`) and headless dialog hosts.
 - The Key Browser lists, searches, and deletes keys only: TTL editing
   and data-type filtering (MANIFEST §5 M3) are not implemented, the
   `Type / TTL` column is read-only, and deletion works on one selected

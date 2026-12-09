@@ -346,7 +346,7 @@ Exported symbols (`__all__`): `export_selected_keys`, `import_snapshot`,
 {
   "version": 1,
   "metadata": {
-    "exported_at": "2026-12-02T14:30:00Z",
+    "exported_at": "2026-12-02T14:30:00+00:00",
     "hash": "<sha256 of data section>"
   },
   "data": {
