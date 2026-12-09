@@ -16,6 +16,12 @@ Tk tests reuse the session-wide offscreen ``tk_root`` fixture (owned by
 ``src.tests.test_theme``, registered as a plugin in the root conftest) and
 are skipped when no display is available — matching CI, where Xvfb provides
 one (see workflow for t_0abe3723).
+
+The app shell registers the M8 export/import commands on startup and hangs
+them off a **Data** menu (t_770775a8); the tests below lock that wiring:
+menu entries exist, dispatch runs end-to-end through the registry against
+the app's own lazy client hook, and a disconnected shell reports the
+documented "connect first" error instead of crashing.
 """
 
 from __future__ import annotations
@@ -30,6 +36,20 @@ import pytest
 _ROOT = Path(__file__).resolve().parents[2]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
+
+
+@pytest.fixture(autouse=True)
+def _clean_command_registry():
+    """The app shell installs into the global command registry on startup.
+
+    Reset around every test in this module so shell builds cannot leak
+    registrations into other modules' registry expectations.
+    """
+    from src import command_runner
+
+    command_runner.reset_registry()
+    yield
+    command_runner.reset_registry()
 
 
 def test_main_exposes_callable_entry_point():
@@ -234,5 +254,167 @@ def test_flush_console_history_is_noop_without_setup(tk_root, monkeypatch):
     try:
         app._console_setup = None
         app._flush_console_history()  # must not raise
+    finally:
+        app.disconnect(quiet=True)
+
+
+# ---------------------------------------------------------------------------
+# Data menu wiring: M8 export/import commands (t_770775a8)
+# ---------------------------------------------------------------------------
+
+
+def _menu_labels(menu) -> list[str]:
+    """Labels of every entry in *menu*, in order.
+
+    Uses ``menu.index("last")`` (the last entry's index — identical
+    semantics across Tk 8.6/9) plus one. The tempting ``index("end")``
+    count idiom is wrong on Tk 9, where ``entrycget`` past the end wraps
+    instead of raising, so nothing can detect the boundary by probing.
+    """
+    import tkinter as tk
+
+    try:
+        last = int(menu.index("last"))
+    except tk.TclError:  # empty menu
+        return []
+    return [menu.entrycget(i, "label") for i in range(last + 1)]
+
+
+def test_app_menu_bar_includes_export_import_commands(tk_root, monkeypatch):
+    """The shipped menu bar must expose both M8 commands under Data."""
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.main as m
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        top_labels = _menu_labels(app.menubar)
+        assert "Data" in top_labels
+        # Data sits between File and Help (View/theme menu in between).
+        assert top_labels.index("File") < top_labels.index("Data") < top_labels.index("Help")
+        assert _menu_labels(app.data_menu) == ["Export Keys\u2026", "Import Snapshot\u2026"]
+    finally:
+        app.disconnect(quiet=True)
+
+
+def test_menu_dispatch_export_end_to_end_through_app_wiring(tk_root, monkeypatch, tmp_path):
+    """A connected shell's Export Keys… entry writes a real snapshot.
+
+    Exercises the full shipped path: menu entry -> registry dispatch ->
+    ``ExportImportFlows`` -> ``SnapshotService`` -> the app's own
+    ``_get_client`` hook -> the live (fake) redis client. Only the dialog
+    host is faked (the modal picker cannot run unattended); everything
+    else is the real wiring built by ``RedisExplorerApp``.
+    """
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.command_runner.ui.export_import_ui as ui
+    import src.main as m
+    from src.tests.test_command_runner import FakeClient
+    from src.tests.test_export_import_ui import FakeHost
+
+    snap = tmp_path / "snap.json"
+    host = FakeHost(select_result=["user:1"], export_path=str(snap))
+    # install_export_import_commands resolves its host through the ui
+    # module, so swapping TkDialogHost there redirects the app wiring.
+    monkeypatch.setattr(ui, "TkDialogHost", lambda root: host)
+
+    class FakeManager:
+        def __init__(self, client):
+            self._client = client
+
+        def client(self):
+            return self._client
+
+        def invalidate(self):
+            pass
+
+    client = FakeClient({"user:1": {"name": "ada"}})
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        # Pretend the user connected (type: ignore — duck-typed stand-in).
+        app._manager = FakeManager(client)  # type: ignore[assignment]
+
+        # Invoke the *actual* menu entry (not just dispatch): Tk stores the
+        # registered callback name on the entry; evaluating it runs the
+        # menu-safe dispatcher exactly like a user click.
+        export_index = _menu_labels(app.data_menu).index("Export Keys\u2026")
+        callback = app.data_menu.entrycget(export_index, "command")
+        tk_root.tk.eval(callback)
+
+        assert snap.exists(), "menu click did not write the snapshot"
+        payload = json.loads(snap.read_text(encoding="utf-8"))
+        assert payload["version"] == 1
+        assert payload["data"] == {"user:1": {"name": "ada"}}
+    finally:
+        app.disconnect(quiet=True)
+
+
+def test_disconnected_commands_report_connect_first_not_crash(tk_root, monkeypatch, tmp_path):
+    """Acceptance (t_770775a8): disconnected, both commands report the
+    documented "connect first" error through the dialog host instead of
+    crashing the menu callback."""
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.command_runner as command_runner
+    import src.command_runner.ui.export_import_ui as ui
+    import src.main as m
+    from src.command_runner import export_import as backend
+
+    class RecordingMessageBox:
+        """Stand-in for tkinter.messagebox: records, never blocks."""
+
+        def __init__(self):
+            self.errors: list[tuple[str, str]] = []
+            self.infos: list[tuple[str, str]] = []
+
+        def showerror(self, title, message, **kw):
+            self.errors.append((title, message))
+
+        def showinfo(self, title, message, **kw):
+            self.infos.append((title, message))
+
+        def askyesno(self, title, message, **kw):
+            return True
+
+    class RecordingFileDialog:
+        """Stand-in for tkinter.filedialog: hands back one canned path."""
+
+        def __init__(self, path):
+            self.path = path
+
+        def askopenfilename(self, **kw):
+            return self.path
+
+        def asksaveasfilename(self, **kw):
+            return self.path
+
+    box = RecordingMessageBox()
+    monkeypatch.setattr(ui, "messagebox", box)
+
+    # A valid snapshot on disk so import reaches the (disconnected) apply step.
+    snap = tmp_path / "in.json"
+    backend.export_selected_keys(
+        ["k"], str(snap), get_value_callable={"k": "v"}.__getitem__
+    )
+    monkeypatch.setattr(ui, "filedialog", RecordingFileDialog(str(snap)))
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        # No manager -> the app's provider returns None (disconnected).
+        assert app._get_client() is None
+
+        export_result = command_runner.dispatch(command_runner.COMMAND_EXPORT)
+        assert export_result.status == "error"
+        assert "Connect first" in export_result.message
+
+        import_result = command_runner.dispatch(command_runner.COMMAND_IMPORT)
+        assert import_result.status == "error"
+        assert "Connect first" in import_result.message
+
+        # Both errors surfaced through the Tk dialog host (messagebox): the
+        # user sees the documented message instead of a crash or silence.
+        assert len(box.errors) == 2
+        assert all("Connect first" in message for _, message in box.errors)
     finally:
         app.disconnect(quiet=True)

@@ -18,6 +18,11 @@ wiring:
   with ``get_client`` resolving to the live client lazily.
 * **Monitoring tab** — :class:`~src.visualization.dashboard.ServerDashboard`
   embedded as-is (Pub/Sub + slow log, manual start).
+* **Data menu** — **Export Keys…** / **Import Snapshot…** (M8) registered on
+  startup via :func:`src.command_runner.install_export_import_commands`
+  against the same lazy client hook as the console, and attached with
+  :func:`src.command_runner.attach_menus` (t_770775a8). While disconnected
+  the flows report the documented "connect first" error instead of crashing.
 
 Theme switching rides :class:`~src.visualization.ui.theme_menu.ThemeMenu`
 (View menu; M9) over :class:`~src.visualization.theme_manager.ThemeManager`
@@ -138,6 +143,7 @@ if TK_AVAILABLE:
         # -- construction ------------------------------------------------------
         def _build_menu(self) -> None:
             menubar = tk.Menu(self.root)
+            self.menubar = menubar  # kept for tests/automation introspection
             file_menu = tk.Menu(menubar, tearoff=False)
             file_menu.add_command(label="Add Connection Profile…", command=self._add_profile)
             file_menu.add_separator()
@@ -145,6 +151,23 @@ if TK_AVAILABLE:
             file_menu.add_separator()
             file_menu.add_command(label="Exit", command=self._on_close)
             menubar.add_cascade(label="File", menu=file_menu)
+
+            # Data menu: the M8 export/import commands (t_770775a8). The
+            # provider is the console's lazy client hook, so (re)connections
+            # are picked up without reinstalling; while disconnected the
+            # flows report the documented "connect first" error. ``force``
+            # rebinds the registry to *this* window on every app build
+            # (tests build several shells on one root); menu callbacks
+            # dispatch lazily, so the latest install always wins.
+            from src import command_runner
+
+            command_runner.install_export_import_commands(
+                self._get_client, root=self.root, force=True
+            )
+            data_menu = tk.Menu(menubar, tearoff=False)
+            self.data_menu = data_menu
+            command_runner.attach_menus(data_menu)
+            menubar.add_cascade(label="Data", menu=data_menu)
 
             from src.visualization.ui.theme_menu import build_theme_menu
 
