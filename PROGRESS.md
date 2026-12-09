@@ -4489,3 +4489,32 @@ Documentation set finalized from `/Users/sherif/lab/redis_Explorer` on `main` @ 
 
 **Verdict: M10 Documentation set finalized** — all three guides cover MANIFEST §1–4 scope, pass markdown lint and mkdocs build, contain intentional release-notes placeholders, and are grounded in live implementation (no fabricated APIs). Artifacts committed and pushed to remote main.
 
+
+## 2026-12-09 — M8 · Export/Import menu-bar wiring landed (core-development · t_770775a8)
+
+**Task:** `Wire Export/Import commands into the application menu bar` (t_770775a8)
+
+Closes the M8 menu-bar gap tracked since t_4037a662. From `/Users/sherif/lab/redis_Explorer` on `main`:
+
+- ✅ **Data menu wired** (`src/main.py`, commit `aa9f003`): `_build_menu` registers the M8 commands via
+  `command_runner.install_export_import_commands(self._get_client, root=self.root, force=True)` — the console's lazy
+  client hook as provider — and attaches them with `command_runner.attach_menus` as a **Data** menu between File and
+  View: **Export Keys…** / **Import Snapshot…**. `force=True` rebinds the registry to the current window on every app
+  build; menu callbacks dispatch lazily through the registry at click time.
+- ✅ **Disconnected behaviour**: with no connection the flows report the documented "connect first" error (surfaced via
+  `messagebox`) instead of crashing — locked by test.
+- ✅ **Contract tests** (`src/tests/test_main_entry.py`, +3): menu-bar shape (`File < Data < Help`, exact Data labels);
+  real Tk menu callback invoked via `tk.eval` writes a valid version-1 snapshot end-to-end through the shipped wiring;
+  disconnected dispatch returns the "Connect first" error for both commands. Autouse registry reset prevents leakage
+  across modules. Module: **11 passed**.
+- 🐛 **Tk 9 menu-index quirk found & documented**: `menu.index("end")` yields the *last entry's index* (not the count)
+  and `entrycget` past the end *wraps* instead of raising — the usual count idiom silently drops the final entry. The
+  test helper iterates `index("last")+1` (identical semantics on Tk 8.6/9).
+- 🧹 **Pre-existing CI lint fix** (commit `a3c1d2f`): unused `import pytest` in `src/tests/conftest.py` (F401, present
+  since `6bfae70`) failed the repo-wide ruff hard gate and reddened CI on every push since; removed (2 lines).
+- ✅ **Full suite green from ROOT**: `uv run python -m pytest src/tests -q --cov=src --cov=src/packaging
+  --cov-config=.coveragerc --cov-fail-under=90` → **1475 passed** in 135.71s (exit 0), coverage **96.74%** (≥90%).
+- ✅ **Ruff clean**: `uvx ruff@0.8.6 check --select E4,E7,E9,F .` → all checks passed.
+- 📝 **Docs follow-up**: `docs/user_guide.md` still carries the "Current state" blockquote + Known Limitations bullet
+  describing the registry-only availability; per the card, docs update those two passages now that the wiring has
+  landed (docs-owned directory — routed separately).
