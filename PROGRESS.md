@@ -3697,3 +3697,16 @@ green-run URL recorded here.
 - Commit 15629e8 updates docs/assets/theme-switching/dark-theme.png
 
 **Scope:** This fix addresses the tree text legibility (tag_prefix:/tag_string:/tag_ttl). Plain tk widgets (Listbox, Scrollbar, Entry) in other tabs still require direct palette styling from ThemeManager — that's a separate concern outside this card's scope.
+
+## 2026-12-09 — t_5ab389ab · user_guide.md stale "not yet wired" claims fixed: Key Browser + Monitoring tab (documentation)
+
+**Card:** `t_5ab389ab` — Fix remaining stale "not yet wired" claims in user_guide.md (Key Browser, Monitoring)
+**Status:** ✅ Done — the Key Browser and Monitoring "not yet wired/integrated" claims now reflect the shipped four-tab window; the chart-dashboard claims were verified accurate against `src/` and deliberately left unchanged.
+
+- ✅ **Key Browser "Current state" note (Key Browser chapter):** "ships as an embeddable component … not wired into the packaged application window yet" → wired as the **Keys** tab: Connections tab ▸ **Connect** builds a `KeyBrowser` over the live client, attaches the shared `KeyBrowserSession`, and selects the Keys tab (verified in `src/main.py` `_build_keys_tab` L187–193, `_connect` L354–368, `disconnect` L370–381); the embeddable-component API info (`KeyBrowserTreeView` + `KeyBrowserSession`) is retained.
+- ✅ **Known Limitations Key Browser bullet:** dropped the "tree view … not yet wired into the packaged application window" clause; the remaining limitations were re-verified as still accurate (no TTL editing, no data-type filtering, read-only `Type / TTL`, single-key delete, no value inspector — grep of `src/` confirms none exist).
+- ✅ **Known Limitations monitoring bullet (missed by the card's grep — "not yet integrated", not "not yet wired"):** "opens as its own window … not yet integrated into the main application menu" → embedded in the **Monitoring** tab (`ServerDashboard(master=frame)`, `src/main.py` `_build_monitoring_tab` L210–218, landed in cba53d5) with manual **Start** and no saved-profile reuse (its own host/port/channels top bar); the standalone `python -m src.visualization.dashboard` entry is retained.
+- ℹ️ **Chart claims verified accurate, left unchanged:** `src/ui/chart_dashboard.py` still defaults to the `SampleFeed` simulator (injectable `sample_fn` but no live producer shipped; `main()` takes no live-polling options) and the app has no charts tab — so the Data Visualisation note ("INFO memory / DBSIZE … not yet wired") and the Known Limitations chart bullet ("not yet integrated … live Redis polling … not yet wired in") all remain true.
+- ✅ **Gates:** markdownlint 15 = 15 baseline (zero new errors, all pre-existing MD013 in the width-padded profile table); every edited line ≤80 chars; `uv run --with mkdocs mkdocs build` → exit 0 (only the pre-existing index.md-not-in-nav INFO); rendered HTML verified to contain all three new wordings.
+- ℹ️ **Follow-up flagged:** the Introduction's feature bullets still claim "edit TTLs" and "Inspect and edit values … in the value inspector", contradicting the "Value Inspector (planned)" section and Known Limitations — separate defect class (overclaims, not "not yet wired"), follow-up card created.
+- 📝 Commits: `5aad2b3` (user_guide wording) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
