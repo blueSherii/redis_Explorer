@@ -136,6 +136,21 @@ def temp_home(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def display_root(tk_root):
+    """Shared offscreen Tk root; skips when the platform has no display.
+
+    Mirrors the ``ui_frame``/``tk_root`` skip convention (``test_visualization.py``,
+    ``test_connection_editor.py``): widget tests must skip — not crash — on
+    display-less runners. The build-binaries ubuntu leg runs pytest without
+    xvfb (t_aba6e8ff); ci.yaml's leg provisions Xvfb, so nothing is skipped
+    there and the mac/win legs have working Tk.
+    """
+    if not TK_IMPORTABLE or tk_root is None:  # pragma: no cover - display-less CI
+        pytest.skip("Tkinter/display unavailable for widget tests")
+    return tk_root
+
+
+@pytest.fixture
 def home_dialog(tk_root, temp_home):
     """Manager rooted at the temp HOME + a dialog factory on the shared root.
 
@@ -335,7 +350,7 @@ class TestDialogHomeFlow:
         assert "already used" in dialog.status_label.cget("text")
         assert [p.name for p in ConnectionManager().profiles()] == ["alpha"]
 
-    def test_corrupt_home_store_surfaces_via_on_error(self, tk_root, temp_home):
+    def test_corrupt_home_store_surfaces_via_on_error(self, display_root, temp_home):
         """A corrupt default store reaches open_dialog's caller, not a crash."""
         store = store_path(temp_home)
         store.parent.mkdir(parents=True)
@@ -343,7 +358,7 @@ class TestDialogHomeFlow:
 
         manager = ConnectionManager(tester=stub_tester)
         seen: list[Exception] = []
-        assert manager.open_dialog(tk_root, on_error=seen.append) is None
+        assert manager.open_dialog(display_root, on_error=seen.append) is None
         assert len(seen) == 1
         assert isinstance(seen[0], CorruptConnectionsFileError)
 
@@ -354,7 +369,7 @@ class TestDialogHomeFlow:
 
 
 class TestModalOpenDialog:
-    def test_open_dialog_save_round_trip_under_home(self, tk_root, temp_home, monkeypatch):
+    def test_open_dialog_save_round_trip_under_home(self, display_root, temp_home, monkeypatch):
         """open_dialog: fill the modal, Save, profile lands under the temp HOME."""
         manager = ConnectionManager(tester=stub_tester)
 
@@ -366,8 +381,8 @@ class TestModalOpenDialog:
             window.entries["port"].insert(0, "6380")
             window.save()
 
-        monkeypatch.setattr(tk_root, "wait_window", fake_wait_window)
-        result = manager.open_dialog(tk_root, async_test=False)
+        monkeypatch.setattr(display_root, "wait_window", fake_wait_window)
+        result = manager.open_dialog(display_root, async_test=False)
 
         assert result is not None
         assert result.name == "modal"
@@ -377,14 +392,14 @@ class TestModalOpenDialog:
         assert [p.name for p in stored] == ["modal"]
         assert stored[0].port == 6380
 
-    def test_open_dialog_cancel_persists_nothing(self, tk_root, temp_home, monkeypatch):
+    def test_open_dialog_cancel_persists_nothing(self, display_root, temp_home, monkeypatch):
         manager = ConnectionManager(tester=stub_tester)
 
         def fake_wait_window(window):
             window.cancel()
 
-        monkeypatch.setattr(tk_root, "wait_window", fake_wait_window)
-        assert manager.open_dialog(tk_root, async_test=False) is None
+        monkeypatch.setattr(display_root, "wait_window", fake_wait_window)
+        assert manager.open_dialog(display_root, async_test=False) is None
         assert not store_path(temp_home).exists()
 
 
@@ -409,9 +424,9 @@ class TestConnectionVerdictChain:
         dialog.entries["host"].insert(0, "fakehost")
         return manager, dialog, captured
 
-    def test_success_message_shown_in_dialog(self, tk_root, temp_home):
+    def test_success_message_shown_in_dialog(self, display_root, temp_home):
         client = FakeClient()
-        manager, dialog, captured = self._wired(tk_root, temp_home, client)
+        manager, dialog, captured = self._wired(display_root, temp_home, client)
         try:
             dialog.test_button.invoke()
             status = dialog.status_label.cget("text")
@@ -424,9 +439,9 @@ class TestConnectionVerdictChain:
         finally:
             dialog.destroy()
 
-    def test_failure_message_shown_redacted_in_dialog(self, tk_root, temp_home):
+    def test_failure_message_shown_redacted_in_dialog(self, display_root, temp_home):
         client = FakeClient(ping_error=ConnectionError("AUTH denied for password=hunter2"))
-        manager, dialog, _captured = self._wired(tk_root, temp_home, client)
+        manager, dialog, _captured = self._wired(display_root, temp_home, client)
         try:
             dialog.test_button.invoke()
             status = dialog.status_label.cget("text")

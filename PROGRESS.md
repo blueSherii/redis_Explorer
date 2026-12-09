@@ -4589,3 +4589,41 @@ menu instead of the registry-only gap documented in t_4037a662. From `/Users/she
   the 1475 quoted on the card) because t_edb244e8 landed `0fa2c78` (+1 golden-guard test) on main while this run
   executed; the docs-only change cannot affect the test count.
 - 📝 Commits: this docs commit + PROGRESS entry, pushed to `redis_Explorer` main (no force).
+
+## 2026-12-09 — M2 · Connection-manager home-flow tests skip cleanly on display-less CI (testing · t_aba6e8ff)
+
+**Task:** `build-binaries ubuntu leg: test_connection_manager_home_flow fails without $DISPLAY (no xvfb)` (t_aba6e8ff)
+
+Closes the 5 red failures that reddened every `Build binaries` ubuntu run (latest observed `48321067625` @ `cda23e4`):
+3× `_tkinter.TclError: no display name and no $DISPLAY` + 2× cascading `AttributeError: 'None' object has no attribute
+'wait_window'`. Root cause: `ci.yaml` wraps pytest in `xvfb-run -a` (it provisions Xvfb), but the `build-binaries.yml`
+ubuntu leg runs bare `python -m pytest` with no display. Five tests in
+`src/tests/test_connection_manager_home_flow.py` consumed the session `tk_root` fixture **directly** instead of through
+a display-guarded fixture, so on a display-less runner `tk_root` is `None` and the widget calls crashed. From
+`/Users/sherif/lab/redis_Explorer` on `main`:
+
+- ✅ **Fix option 1 (test-side) chosen** — the file is testing-owned and the suite already has an established
+  skip-where-no-display convention (`ui_frame` in `test_visualization.py`, `dialog_factory` in `test_connection_editor.py`,
+  `wired_dialog` in `test_connection_manager.py`, and this file's own `home_dialog`). No `.github/` change needed, so the
+  cicd-owned workflow files are untouched. The module docstring already promised "Tk view classes skip where the platform
+  genuinely has no display"; this makes the code honour that promise.
+- ✅ **New `display_root` fixture** added to `test_connection_manager_home_flow.py`, mirroring the suite convention:
+  `pytest.skip("Tkinter/display unavailable for widget tests")` when `tk_root is None` (or tkinter is unimportable), else
+  yields the shared offscreen root. The 5 previously-crashing tests now request `display_root` instead of `tk_root`:
+  `test_corrupt_home_store_surfaces_via_on_error`, `test_open_dialog_save_round_trip_under_home`,
+  `test_open_dialog_cancel_persists_nothing`, `test_success_message_shown_in_dialog`,
+  `test_failure_message_shown_redacted_in_dialog`. The 5 headless tests (`TestHomePersistenceFlow`, `TestNoRealNetwork`)
+  are untouched and still run everywhere.
+- ✅ **Headless repro verified** — a throwaway plugin forcing `_build_tk_app() → None` (exactly the ubuntu-leg condition)
+  on this display-capable host: the file now reports **5 passed, 10 skipped, 0 failed** (was 5 failed before the fix). The
+  10 skips = the 5 `display_root` tests + the 5 `home_dialog` tests that already skipped.
+- ✅ **No regression on display-capable legs** — with a real display the file still reports **15 passed, 0 skipped**; the
+  macos/windows build-binaries legs and ci.yaml's Xvfb leg keep running all 15 (nothing is skipped there, so ci.yaml's
+  "no test skipped or deselected" convention is preserved).
+- ✅ **Gates**: `uvx ruff@0.8.6 check --select E4,E7,E9,F` on the edited file → **All checks passed**; full suite from ROOT
+  `uv run python -m pytest src/tests -q -m "not docker"` → **1462 passed, 14 deselected, 0 failed** in 54.44s;
+  `--collect-only` → **1476 tests collected**, unchanged (the 14 deselected are the docker-marked topology classes the
+  mac/win legs already exclude; the intended change adds/removes no tests, it only re-points 5 fixtures).
+- ℹ️ **Note on the ubuntu leg's other 3 reds** — run `48321067625` also showed 3 `test_visualization.py` golden failures;
+  those are the platform-dependent-digest bug already fixed by t_edb244e8 (`0fa2c78`), independent of this card.
+- 📝 Commits: this fix + PROGRESS entry, pushed to `redis_Explorer` main (no force); remote tip verified after push.
