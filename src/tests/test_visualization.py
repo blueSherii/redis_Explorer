@@ -35,19 +35,32 @@ Determinism strategy (per the card):
 
 Golden assertions: each representative chart is rendered to the in-memory
 Agg buffer, the RGBA pixel array is extracted via ``buffer_rgba()`` and
-hashed with SHA256, then compared against the ``GOLDEN_*`` constants
-committed below.  Raw PNG file bytes are never compared — PNG metadata
-can vary — only pixel buffers.
+compared against the golden pixel buffer committed under
+``src/tests/fixtures/golden/`` (zlib-compressed 640x480x4 RGBA, one
+``<name>.rgba.z`` file per golden chart).  Raw PNG file bytes are never
+compared — PNG metadata can vary — only pixel buffers.
 
-The golden digests were verified byte-identical on macOS (Python 3.14)
-and Linux (Python 3.11 / 3.12 / 3.13) with matplotlib 3.11.2, the version
-pinned in ``uv.lock``, i.e. they hold for the CI matrix.  If a
-matplotlib/font upgrade changes rendering *intentionally*, regenerate the
-constants with::
+The comparison carries a documented platform tolerance
+(:data:`GOLDEN_MAX_CHANNEL_DELTA` / :data:`GOLDEN_MAX_DIFF_PIXEL_FRACTION`).
+Agg's antialiased rasteriser rounds edge-pixel coverage slightly
+differently across platform toolchains, so an exact SHA256 match against a
+single-platform digest cannot hold on every CI leg.  Measured 2026-12-09
+with matplotlib 3.11.2 (the ``uv.lock`` pin): the Linux and Windows legs
+render byte-identically to each other, while the macOS leg differs on a
+handful of antialiased edge pixels only — worst case 68 of 307,200 pixels
+(0.022%) at max channel delta 1 (multi-line memory chart; card t_edb244e8).
+The tolerances below absorb that rasteriser noise with ~10x headroom; any
+structural regression (colour, layout, geometry, marker change) moves
+orders of magnitude more pixels or produces far larger deltas and fails
+loudly.  ``test_golden_tolerance_detects_corruption`` proves the guard
+still bites.
+
+Regenerate the golden buffers after an *intentional* rendering change::
 
     uv run python -m src.tests.test_visualization
 
-and paste the printed digests into the ``GOLDEN_*`` block below.
+(writes ``src/tests/fixtures/golden/*.rgba.z`` from the current platform;
+commit the updated files — the tolerance keeps them valid on every leg).
 """
 
 from __future__ import annotations
@@ -56,6 +69,7 @@ import hashlib
 import pathlib
 import sys
 import time
+import zlib
 
 import pytest
 
@@ -118,17 +132,83 @@ def deterministic_rc():
         matplotlib.interactive(was_interactive)
 
 
+def render_buffer(chart) -> bytes:
+    """The figure's RGBA pixel buffer as bytes (640x480x4 at golden size).
+
+    The canvas is drawn synchronously first, then the in-memory Agg buffer
+    is extracted.  Identical chart state always yields an identical buffer
+    on a given platform.
+    """
+    chart.fig.canvas.draw()
+    buffer = bytes(chart.fig.canvas.buffer_rgba())
+    assert len(buffer) == BUFFER_WIDTH * BUFFER_HEIGHT * 4
+    return buffer
+
+
 def render_sha256(chart) -> str:
     """SHA256 of the figure's RGBA pixel buffer (never of PNG bytes).
 
-    The canvas is drawn synchronously first, then the in-memory Agg
-    buffer is extracted and hashed.  Identical chart state always yields
-    an identical digest; different state yields a different one.
+    Used by the determinism tests, which compare renders *within* one
+    platform, so platform rasteriser noise cancels out.  Cross-platform
+    golden comparison goes through :func:`assert_chart_matches_golden`
+    instead — exact digests cannot hold across platforms (module docstring).
     """
-    chart.fig.canvas.draw()
-    buffer = chart.fig.canvas.buffer_rgba()
-    assert len(bytes(buffer)) == BUFFER_WIDTH * BUFFER_HEIGHT * 4
-    return hashlib.sha256(bytes(buffer)).hexdigest()
+    return hashlib.sha256(render_buffer(chart)).hexdigest()
+
+
+def load_golden_buffer(name: str) -> bytes:
+    """Decompress the committed golden pixel buffer for *name*."""
+    path = GOLDEN_FIXTURE_DIR / f"{name}.rgba.z"
+    golden = zlib.decompress(path.read_bytes())
+    assert len(golden) == BUFFER_WIDTH * BUFFER_HEIGHT * 4, (
+        f"golden '{name}' has unexpected buffer size {len(golden)}"
+    )
+    return golden
+
+
+def compare_buffers(rendered: bytes, golden: bytes) -> tuple[int, float]:
+    """Return (max channel delta, differing-pixel fraction) of two buffers.
+
+    Pure stdlib: a whole-buffer XOR via big integers (C speed) marks the
+    differing channels, then one 4-byte-aligned scan counts differing
+    pixels and measures the worst per-channel deviation.
+    """
+    if len(rendered) != len(golden):
+        raise ValueError(f"buffer length mismatch: {len(rendered)} != {len(golden)}")
+    xor = int.from_bytes(rendered, "big") ^ int.from_bytes(golden, "big")
+    xor_bytes = xor.to_bytes(len(rendered), "big")
+    n_pixels = len(rendered) // 4
+    differing = 0
+    max_delta = 0
+    for i in range(0, len(rendered), 4):
+        if xor_bytes[i] | xor_bytes[i + 1] | xor_bytes[i + 2] | xor_bytes[i + 3]:
+            differing += 1
+            for j in range(4):
+                delta = abs(rendered[i + j] - golden[i + j])
+                if delta > max_delta:
+                    max_delta = delta
+    return max_delta, differing / n_pixels
+
+
+def assert_buffer_matches_golden(rendered: bytes, name: str) -> None:
+    """Assert *rendered* matches golden buffer *name* within tolerance."""
+    golden = load_golden_buffer(name)
+    max_delta, diff_fraction = compare_buffers(rendered, golden)
+    assert (
+        max_delta <= GOLDEN_MAX_CHANNEL_DELTA
+        and diff_fraction <= GOLDEN_MAX_DIFF_PIXEL_FRACTION
+    ), (
+        f"golden '{name}' mismatch: max channel delta {max_delta} "
+        f"(tolerance {GOLDEN_MAX_CHANNEL_DELTA}), differing pixels "
+        f"{diff_fraction:.4%} (tolerance {GOLDEN_MAX_DIFF_PIXEL_FRACTION:.2%}). "
+        "If the rendering change is intentional, regenerate the goldens: "
+        "uv run python -m src.tests.test_visualization"
+    )
+
+
+def assert_chart_matches_golden(chart, name: str) -> None:
+    """Render *chart* and assert it matches golden buffer *name*."""
+    assert_buffer_matches_golden(render_buffer(chart), name)
 
 
 def _build_chart(chart_cls, data, **kwargs):
@@ -150,16 +230,24 @@ KEYDIST_SEQUENCE_DATA = [5.0, 9.0, 3.0, 12.0]
 KEYDIST_LONG_LABEL_DATA = {"user:profile:cache": 42, "session": 7}
 
 # ---------------------------------------------------------------------------
-# Golden SHA256 constants (regenerate: uv run python -m src.tests.test_visualization)
+# Golden pixel buffers (regenerate: uv run python -m src.tests.test_visualization)
 # ---------------------------------------------------------------------------
 
-GOLDEN_MEMORY_MULTI_LINE_SHA256 = "278362c0928aeaeebcd8de7e119d92425bae20b7a2daec1dc2a3f1d6ae879315"
-GOLDEN_MEMORY_AREA_SHA256 = "28a2a36e3b4fa6c875b5da884433ea60183f8a55580e93cc1229a84cc44ee55c"
-GOLDEN_KEYDIST_BUCKETS_SHA256 = "f405d4ef5d0c268ce680bc3ed0fff5876dffdf33032073fc6e4cd76e7922c10d"
-GOLDEN_KEYDIST_SEQUENCE_SHA256 = "e30eba06d7badb1d7634f33e2acc309bff45635b5c8d02e8363a20c1f1d64d8e"
-GOLDEN_KEYDIST_LONG_LABELS_SHA256 = "64123bcdfd4a0fc9e828ff5d37ba5afec8fa679f4ee30799cd5c04eb0d2fe82f"
-GOLDEN_DASHBOARD_MEMORY_SHA256 = "f5169426b2e187bed3cfeea98fc184cc91857f13e847d71c48183d43650318c4"
-GOLDEN_DASHBOARD_KEYS_SHA256 = "64e44586fdd128aa5e2f94356b78bc8aaf3afdd1f1ed8975cbe9acaeaab72606"
+#: Directory with the committed golden pixel buffers: one ``<name>.rgba.z``
+#: file per golden chart = zlib-compressed 640x480x4 RGBA (raw Agg buffer,
+#: no PNG container, so no metadata can vary).
+GOLDEN_FIXTURE_DIR = pathlib.Path(__file__).resolve().parent / "fixtures" / "golden"
+
+#: Platform tolerance for golden comparison (card t_edb244e8).  Agg's
+#: antialiased rasteriser rounds edge-pixel coverage slightly differently
+#: across platform toolchains: measured 2026-12-09 (matplotlib 3.11.2), the
+#: worst golden differed between the macOS and Linux/Windows legs on 68 of
+#: 307,200 pixels (0.022%) at max channel delta 1.  The caps below leave
+#: ~10x headroom over that noise; structural regressions (colour/layout/
+#: geometry/marker changes) exceed both by orders of magnitude.  See the
+#: module docstring and ``test_golden_tolerance_detects_corruption``.
+GOLDEN_MAX_CHANNEL_DELTA = 2
+GOLDEN_MAX_DIFF_PIXEL_FRACTION = 0.002
 
 
 # ---------------------------------------------------------------------------
@@ -208,13 +296,13 @@ def _golden_dashboard_keys():
 
 
 _GOLDEN_BUILDERS = {
-    "GOLDEN_MEMORY_MULTI_LINE_SHA256": _golden_memory_multi_line,
-    "GOLDEN_MEMORY_AREA_SHA256": _golden_memory_area,
-    "GOLDEN_KEYDIST_BUCKETS_SHA256": _golden_keydist_buckets,
-    "GOLDEN_KEYDIST_SEQUENCE_SHA256": _golden_keydist_sequence,
-    "GOLDEN_KEYDIST_LONG_LABELS_SHA256": _golden_keydist_long_labels,
-    "GOLDEN_DASHBOARD_MEMORY_SHA256": _golden_dashboard_memory,
-    "GOLDEN_DASHBOARD_KEYS_SHA256": _golden_dashboard_keys,
+    "memory_multi_line": _golden_memory_multi_line,
+    "memory_area": _golden_memory_area,
+    "keydist_buckets": _golden_keydist_buckets,
+    "keydist_sequence": _golden_keydist_sequence,
+    "keydist_long_labels": _golden_keydist_long_labels,
+    "dashboard_memory": _golden_dashboard_memory,
+    "dashboard_keys": _golden_dashboard_keys,
 }
 
 
@@ -240,17 +328,51 @@ class TestDeterminismHarness:
     def test_chart_rendering_is_time_independent(self, deterministic_rc, monkeypatch):
         """Wall-clock values never leak into rendered output.
 
-        Freezing time.time/time.strftime around a golden render must not
-        change the digest — charts plot sample indices only.
+        The golden chart is rendered twice — once with the clock running,
+        once with time.time/time.strftime frozen — and the two RGBA buffers
+        must be identical: charts plot sample indices only.  The comparison
+        is render-vs-render on the same platform, so it holds everywhere
+        (an exact golden-digest comparison here would not — see the module
+        docstring).
         """
+        baseline_chart = _golden_memory_multi_line()
+        try:
+            baseline = render_buffer(baseline_chart)
+        finally:
+            baseline_chart.close()
+
         frozen = 1_700_000_000.0
         monkeypatch.setattr(time, "time", lambda: frozen)
         monkeypatch.setattr(time, "strftime", lambda fmt: "FROZEN")
         chart = _golden_memory_multi_line()
         try:
-            assert render_sha256(chart) == GOLDEN_MEMORY_MULTI_LINE_SHA256
+            assert render_buffer(chart) == baseline
         finally:
             chart.close()
+
+    def test_golden_tolerance_detects_corruption(self):
+        """The platform tolerance must not become a rubber stamp.
+
+        (a) one pixel pushed +50 in a channel breaches the delta tolerance;
+        (b) two full rows nudged by delta 1 breach the differing-pixel
+        fraction tolerance even though the delta stays within cap.  Both
+        must fail the golden assertion.
+        """
+        golden = load_golden_buffer("memory_multi_line")
+
+        corrupted = bytearray(golden)
+        corrupted[0] = (corrupted[0] + 50) % 256
+        with pytest.raises(AssertionError):
+            assert_buffer_matches_golden(bytes(corrupted), "memory_multi_line")
+
+        corrupted = bytearray(golden)
+        for i in range(0, 2 * BUFFER_WIDTH * 4):
+            corrupted[i] ^= 0x01
+        max_delta, fraction = compare_buffers(bytes(corrupted), golden)
+        assert max_delta <= GOLDEN_MAX_CHANNEL_DELTA
+        assert fraction > GOLDEN_MAX_DIFF_PIXEL_FRACTION
+        with pytest.raises(AssertionError):
+            assert_buffer_matches_golden(bytes(corrupted), "memory_multi_line")
 
 
 # ---------------------------------------------------------------------------
@@ -261,14 +383,14 @@ class TestMemoryChartGolden:
     def test_multi_line_chart_matches_golden(self, deterministic_rc):
         chart = _golden_memory_multi_line()
         try:
-            assert render_sha256(chart) == GOLDEN_MEMORY_MULTI_LINE_SHA256
+            assert_chart_matches_golden(chart, "memory_multi_line")
         finally:
             chart.close()
 
     def test_area_chart_matches_golden(self, deterministic_rc):
         chart = _golden_memory_area()
         try:
-            assert render_sha256(chart) == GOLDEN_MEMORY_AREA_SHA256
+            assert_chart_matches_golden(chart, "memory_area")
         finally:
             chart.close()
 
@@ -321,14 +443,14 @@ class TestKeyDistChartGolden:
     def test_bucket_chart_matches_golden(self, deterministic_rc):
         chart = _golden_keydist_buckets()
         try:
-            assert render_sha256(chart) == GOLDEN_KEYDIST_BUCKETS_SHA256
+            assert_chart_matches_golden(chart, "keydist_buckets")
         finally:
             chart.close()
 
     def test_sequence_chart_matches_golden(self, deterministic_rc):
         chart = _golden_keydist_sequence()
         try:
-            assert render_sha256(chart) == GOLDEN_KEYDIST_SEQUENCE_SHA256
+            assert_chart_matches_golden(chart, "keydist_sequence")
         finally:
             chart.close()
 
@@ -336,7 +458,7 @@ class TestKeyDistChartGolden:
         """Long labels take the rotated-tick path; still deterministic."""
         chart = _golden_keydist_long_labels()
         try:
-            assert render_sha256(chart) == GOLDEN_KEYDIST_LONG_LABELS_SHA256
+            assert_chart_matches_golden(chart, "keydist_long_labels")
         finally:
             chart.close()
 
@@ -478,14 +600,14 @@ class TestDashboardDeterminism:
     def test_dashboard_memory_chart_matches_golden(self, deterministic_rc):
         controller = _dashboard_controller()
         try:
-            assert render_sha256(controller.memory_chart) == GOLDEN_DASHBOARD_MEMORY_SHA256
+            assert_chart_matches_golden(controller.memory_chart, "dashboard_memory")
         finally:
             controller.close()
 
     def test_dashboard_keys_chart_matches_golden(self, deterministic_rc):
         controller = _dashboard_controller()
         try:
-            assert render_sha256(controller.key_dist_chart) == GOLDEN_DASHBOARD_KEYS_SHA256
+            assert_chart_matches_golden(controller.key_dist_chart, "dashboard_keys")
         finally:
             controller.close()
 
@@ -596,16 +718,18 @@ class TestDashboardView:
             view.on_close()
 
     def test_embedded_canvas_matches_golden_render(self, ui_frame, deterministic_rc):
-        """The Tk-embedded chart renders byte-identically to the headless
-        golden chart built from the same seeded feed — embedding a figure in
-        a FigureCanvasTkAgg does not alter its pixels."""
+        """The Tk-embedded chart renders identically to the headless golden
+        chart built from the same seeded feed — embedding a figure in a
+        FigureCanvasTkAgg does not alter its pixels (within the documented
+        platform tolerance)."""
         controller = _dashboard_controller()
         view = cd.ChartDashboard(master=ui_frame, controller=controller)
         try:
             ui_frame.update_idletasks()
             view.memory_canvas.draw()
-            embedded = hashlib.sha256(bytes(view.memory_canvas.buffer_rgba())).hexdigest()
-            assert embedded == GOLDEN_DASHBOARD_MEMORY_SHA256
+            assert_buffer_matches_golden(
+                bytes(view.memory_canvas.buffer_rgba()), "dashboard_memory"
+            )
         finally:
             view.on_close()
             controller.close()
@@ -673,9 +797,17 @@ class TestDashboardView:
 
 if __name__ == "__main__":  # pragma: no cover - maintenance helper
     _apply_deterministic_rcparams()
+    GOLDEN_FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
     for _name, _build in _GOLDEN_BUILDERS.items():
         _chart = _build()
         try:
-            print(f"{_name} = {render_sha256(_chart)!r}")
+            _buffer = render_buffer(_chart)
+            _path = GOLDEN_FIXTURE_DIR / f"{_name}.rgba.z"
+            _path.write_bytes(zlib.compress(_buffer, 9))
+            print(
+                f"{_name}: wrote {_path.name} ({_path.stat().st_size} bytes, "
+                f"buffer sha256 {hashlib.sha256(_buffer).hexdigest()[:16]}...)"
+            )
         finally:
             _chart.close()
+    print(f"commit {GOLDEN_FIXTURE_DIR}/*.rgba.z")
