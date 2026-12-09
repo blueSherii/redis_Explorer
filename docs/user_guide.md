@@ -405,13 +405,17 @@ demo keys; the status bar reads `42 keys`.*
 
 #### Opening the Key Browser
 
-**Current state.** The Key Browser ships as an embeddable component
-(`src.key_browser.ui`); it is not wired into the packaged application
-window yet. Embed `KeyBrowserTreeView` in any Tk parent and attach a
-`KeyBrowserSession` backed by a connected `KeyBrowser`; the API
-Reference documents both contracts (`KeyBrowserSession`,
-`KeyBrowserTreeView`) with a wiring example. Everything below
-describes the component's behaviour once embedded.
+**Current state.** The Key Browser is wired into the packaged
+application as the **Keys** tab: select a profile on the Connections
+tab and press **Connect**, and the app builds a `KeyBrowser` over the
+live client, attaches it to the shared `KeyBrowserSession`, and
+switches to the Keys tab. Before you connect, the tab shows only the
+`(no keys)` filler row. The browser also ships as an embeddable
+component (`src.key_browser.ui`): embed `KeyBrowserTreeView` in any
+Tk parent and attach a `KeyBrowserSession` backed by a connected
+`KeyBrowser`; the API Reference documents both contracts
+(`KeyBrowserSession`, `KeyBrowserTreeView`) with a wiring example.
+Everything below describes the browser's behaviour once attached.
 
 Once opened, the browser shows:
 
@@ -1251,14 +1255,14 @@ selection and a command item for one-click toggling.*
   in a snapshot yet.
 - The Key Browser lists, searches, and deletes keys only: TTL editing
   and data-type filtering (MANIFEST §5 M3) are not implemented, the
-  `Type / TTL` column is read-only, deletion works on one selected key
-  at a time (no multi-select), and the tree view is an embeddable
-  component (`src.key_browser.ui`) not yet wired into the packaged
-  application window. The value inspector described in MANIFEST §1 has
-  no implementation yet.
-- The real-time monitoring dashboard opens as its own window (via
-  `python -m src.visualization.dashboard`) and is not yet integrated
-  into the main application menu.
+  `Type / TTL` column is read-only, and deletion works on one selected
+  key at a time (no multi-select). The value inspector described in
+  MANIFEST §1 has no implementation yet.
+- The real-time monitoring dashboard is embedded in the main
+  application's **Monitoring** tab, but it does not reuse a saved
+  connection profile: enter the host, port, and channels on its top
+  bar and press **Start** manually. It also opens as its own window
+  via `python -m src.visualization.dashboard`.
 - Monitoring panes are live tails capped at 500 lines with no save or
   export of the captured history, and Pub/Sub subscriptions do not
   support channel-name patterns.
