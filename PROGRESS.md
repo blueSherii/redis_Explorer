@@ -3902,3 +3902,39 @@ All deliverables landed on `main` and pushed to `redis_Explorer` remote:
 
 **Verdict:** M3 Key Browser UI **complete** — data layer, tree-view widget, search/filter controls, and integration tests all verified green from ROOT; acceptance criteria met; all artifacts on `main` and pushed.
 
+## 2026-12-09 — t_465199ef · [M3] Add tests for key browser (project-lead)
+
+**Card:** `t_465199ef` — Write pytest UI tests that verify key listing, search, and delete.
+**Status:** ✅ Done — Key browser UI tests verified complete on main. 27 hermetic Tk tests covering listing, search, and delete operations; full suite green (1355 tests); key_browser coverage 95% (≥90% requirement met).
+
+### Deliverables verified on main
+
+- ✅ **UI test suite** (`src/tests/test_key_browser.py`, commit `3e4d20b`): 27 black-box Tk UI tests using the repo's offscreen tk_root harness (pytest-qt inapplicable — GUI is Tkinter per MANIFEST §1). Coverage includes:
+  - **Initial listing:** sorted/grouped tree population, refresh after out-of-band writes, disconnected session handling
+  - **Search filtering:** case-insensitive substring matching, Redis-glob case-sensitive semantics, clear/whitespace handling, search mode switching
+  - **Empty/no-match states:** placeholder display, status line accuracy, delete-last-key placeholder
+  - **Delete operations:** key removal from Redis and tree, folder count updates, selection consistency, folder/empty-selection refusals, filter survives refresh
+  - **Confirmation and errors:** askyesno dialog gate (No keeps key, Yes deletes), stale-on-error refresh/delete banners, failed operation recovery
+- ✅ **Test collection:** `uv run python -m pytest --collect-only -q src/tests/test_key_browser.py` → 27 tests collected, exit 0
+- ✅ **Test execution:** `uv run python -m pytest src/tests/test_key_browser.py -q` → 27 passed, exit 0
+- ✅ **Coverage:** `uv run python -m pytest src/tests --cov=src.key_browser --cov-report=term` → **TOTAL 95%** (421 stmts, 22 miss)
+  - `src/key_browser/__init__.py`: **100%** (2 stmts)
+  - `src/key_browser/browser.py`: **99%** (135 stmts, 2 miss)
+  - `src/key_browser/ui/__init__.py`: **100%** (6 stmts)
+  - `src/key_browser/ui/session.py`: **90%** (186 stmts, 19 miss)
+  - `src/key_browser/ui/tree_model.py`: **99%** (81 stmts, 1 miss)
+  - `src/key_browser/ui/tree_view.py`: **100%** (11 stmts)
+- ✅ **Full suite:** `uv run python -m pytest src/tests -q` → **1355 passed**, exit 0 (135.33s)
+- ✅ **No test manipulation:** zero skips, renames, moves, or deselects
+
+### Verification from ROOT
+
+All tests run from `/Users/sherif/lab/redis_Explorer` on clean `main` branch synced with `redis_Explorer` remote.
+
+### Commit lineage
+
+- `3e4d20b`: t_280bbbd3 hermetic key-browser UI tests (480 lines, 27 tests)
+- `3f9065a`: PROGRESS entry for t_debdb31c M3 key browser UI complete
+
+**Verdict:** M3 Key Browser UI tests **complete** — 27 hermetic Tk tests verify listing, search, and delete operations; coverage 95% (≥90% requirement met); full suite green (1355 passed, exit 0); all artifacts on `main` and pushed.
+
