@@ -30,7 +30,9 @@ if str(_ROOT) not in sys.path:
 
 from src import command_runner  # noqa: E402
 from src.command_runner import (  # noqa: E402
+    CommandResult,
     CommandRunner,
+    CommandStatus,
     JsonFileHistoryStore,
 )
 from src.command_runner.ui import export_import_ui as ui  # noqa: E402
@@ -408,3 +410,241 @@ class TestCommandEntrySmoke:
         runner = make_runner(mini_redis)
         runner.execute("SET demo:k v")
         assert runner.execute("DBSIZE").output == "1"
+
+
+# ---------------------------------------------------------------------------
+# Formatted output: the reply-rendering table (contract §4) as seen through
+# CommandResult.output — the presentation-ready text the transcript renders.
+# ---------------------------------------------------------------------------
+
+
+class TestFormattedOutput:
+    def test_status_reply_renders_raw(self, make_runner):
+        result = make_runner(ScriptedClient(["OK"])).execute("SET k v")
+        assert result.ok and result.output == "OK"
+
+    def test_bulk_string_reply_renders_raw(self, make_runner):
+        result = make_runner(ScriptedClient([b"raw bulk"])).execute("GET k")
+        assert result.ok and result.output == "raw bulk"
+
+    def test_nil_reply_renders_parenthesized(self, make_runner):
+        result = make_runner(ScriptedClient([None])).execute("GET missing")
+        assert result.ok and result.output == "(nil)" and result.reply is None
+
+    def test_integer_and_float_replies_render_bare(self, make_runner):
+        assert make_runner(ScriptedClient([42])).execute("DBSIZE").output == "42"
+        assert make_runner(ScriptedClient([2.5])).execute("HINCRBYFLOAT k f 2.5").output == "2.5"
+
+    def test_boolean_reply_renders_as_word(self, make_runner):
+        assert make_runner(ScriptedClient([True])).execute("EXPIRE k 0").output == "True"
+
+    def test_array_reply_is_numbered_with_quoted_bulk_elements(self, make_runner):
+        result = make_runner(ScriptedClient([[b"alpha", b"beta"]])).execute("MGET a b")
+        assert result.output == '1) "alpha"\n2) "beta"'
+
+    def test_nested_array_indents_three_spaces_per_level(self, make_runner):
+        # The contract §4 verified LRANGE sample: a nested array inside a
+        # numbered list indents three spaces per level.
+        reply = [b"alpha", b"beta", [b"nested", 1]]
+        result = make_runner(ScriptedClient([reply])).execute("LRANGE demo:list 0 -1")
+        assert result.output == '1) "alpha"\n2) "beta"\n3) 1) "nested"\n   2) 1'
+
+    def test_empty_array_renders_placeholder(self, make_runner):
+        assert make_runner(ScriptedClient([[]])).execute("LRANGE k 0 -1").output == (
+            "(empty array)"
+        )
+
+    def test_bulk_elements_are_quoted_and_escaped(self, make_runner):
+        # Escapes keep types visible: quotes escaped, real newlines shown \n.
+        reply = [b'has "quotes"', b"two\nlines"]
+        result = make_runner(ScriptedClient([reply])).execute("MGET a b")
+        assert result.output == '1) "has \\"quotes\\""\n2) "two\\nlines"'
+
+    def test_dict_reply_flattens_to_resp2_field_value_pairs(self, make_runner):
+        # HGETALL shape: flat numbered field/value alternation (contract §4).
+        reply = {"name": b"sherif", "role": b"admin"}
+        result = make_runner(ScriptedClient([reply])).execute("HGETALL demo:user:1")
+        assert result.output == '1) "name"\n2) "sherif"\n3) "role"\n4) "admin"'
+
+    def test_set_reply_sorts_for_stable_display(self, make_runner):
+        result = make_runner(ScriptedClient([{b"beta", b"alpha"}])).execute("SMEMBERS s")
+        assert result.output == '1) "alpha"\n2) "beta"'
+
+    def test_raw_reply_is_carried_alongside_output(self, make_runner):
+        reply = [b"x"]
+        result = make_runner(ScriptedClient([reply])).execute("MGET a")
+        assert result.reply is reply  # rich views consume the raw reply
+
+
+# ---------------------------------------------------------------------------
+# Command syntax (contract §2): verb casing, shlex quoting, piped verbs
+# ---------------------------------------------------------------------------
+
+
+class TestCommandSyntax:
+    def test_verb_is_case_insensitive_and_echoes_as_typed(self, make_runner, mini_redis):
+        result = make_runner(mini_redis).execute("  get demo:greeting  ")
+        assert result.ok
+        assert result.command == "get demo:greeting"  # echoed trimmed, casing as typed
+        assert mini_redis.calls == [("GET", ("demo:greeting",))]  # verb uppercased
+
+    def test_piped_subcommand_verb_is_valid(self, make_runner):
+        client = ScriptedClient(["{}"])
+        result = make_runner(client).execute("CLIENT|INFO")
+        assert result.ok
+        assert client.calls == [("CLIENT|INFO", ())]
+
+    def test_backslash_escaped_space_is_one_argument(self, make_runner):
+        client = ScriptedClient(["v"])
+        make_runner(client).execute(r"GET a\ b")
+        assert client.calls == [("GET", ("a b",))]
+
+    def test_escaped_quote_survives_as_literal_character(self, make_runner, mini_redis):
+        runner = make_runner(mini_redis)
+        assert runner.execute('SET k "say \\"hi\\""').output == "OK"
+        assert mini_redis.data["k"] == 'say "hi"'
+        assert runner.execute("GET k").output == 'say "hi"'
+
+
+# ---------------------------------------------------------------------------
+# Error table (contract §8): exact user-facing messages, never a raise
+# ---------------------------------------------------------------------------
+
+
+class TestFormattedErrors:
+    def test_blank_input_error_message(self, make_runner):
+        result = make_runner(ScriptedClient()).execute("")
+        assert result.status is CommandStatus.ERROR
+        assert result.error == (
+            "Empty command — type a Redis command (e.g. PING) and press Enter."
+        )
+
+    def test_whitespace_only_input_error_message(self, make_runner):
+        result = make_runner(ScriptedClient()).execute("   \t \n ")
+        assert result.status is CommandStatus.ERROR
+        assert "Empty command" in result.error
+
+    def test_unbalanced_quote_error_message(self, make_runner):
+        result = make_runner(ScriptedClient()).execute('SET k "unclosed')
+        assert result.status is CommandStatus.ERROR
+        assert result.error == "Could not parse command: No closing quotation."
+
+    def test_invalid_verb_error_message(self, make_runner):
+        result = make_runner(ScriptedClient()).execute("123bad x")
+        assert result.status is CommandStatus.ERROR
+        assert result.error == (
+            "Invalid command name '123bad': must start with a letter and "
+            "contain only letters, digits, '_', '.', '-' or '|'."
+        )
+
+    def test_not_connected_error_message(self, make_runner):
+        result = make_runner(None).execute("PING")  # provider returns None
+        assert result.status is CommandStatus.ERROR
+        assert result.error == (
+            "Not connected to Redis. Open a connection first, then retry."
+        )
+
+    def test_server_error_shown_verbatim_without_class_prefix(self, make_runner):
+        server_msg = "ERR wrong number of arguments for 'get' command"
+        result = make_runner(ScriptedClient([ResponseError(server_msg)])).execute("GET")
+        assert result.status is CommandStatus.ERROR
+        # redis-cli style: the server message raw, no "ResponseError:" prefix.
+        assert result.error == server_msg
+
+    def test_transport_error_keeps_class_name(self, make_runner):
+        result = make_runner(ScriptedClient([ConnectionError("broken pipe")])).execute(
+            "PING"
+        )
+        assert result.status is CommandStatus.ERROR
+        assert result.error == "ConnectionError: broken pipe"
+
+    def test_non_string_input_fails_without_raising(self, make_runner):
+        result = make_runner(ScriptedClient()).execute(None)  # type: ignore[arg-type]
+        assert result.status is CommandStatus.ERROR
+        assert result.error == "Command must be a string."
+
+
+# ---------------------------------------------------------------------------
+# Timing semantics (contract §5 footer nuance)
+# ---------------------------------------------------------------------------
+
+
+class TestTimingSemantics:
+    @pytest.mark.parametrize("line", ["", "   ", 'SET k "unclosed', "123bad x"])
+    def test_local_validation_failures_are_not_timed(self, make_runner, line):
+        result = make_runner(ScriptedClient()).execute(line)
+        assert result.status is CommandStatus.ERROR
+        assert result.duration_ms is None  # no footer for local rejections
+
+    def test_success_is_timed(self, make_runner):
+        result = make_runner(ScriptedClient(["PONG"])).execute("PING")
+        assert result.duration_ms is not None and result.duration_ms >= 0.0
+
+    def test_server_failure_is_timed(self, make_runner):
+        result = make_runner(ScriptedClient([ResponseError("ERR boom")])).execute("BOOM")
+        assert result.duration_ms is not None and result.duration_ms >= 0.0
+
+    def test_not_connected_is_timed(self, make_runner):
+        result = make_runner(None).execute("PING")
+        assert result.duration_ms is not None and result.duration_ms >= 0.0
+
+
+# ---------------------------------------------------------------------------
+# Execution discipline (contract §2): one round trip, reconnect-safe wiring
+# ---------------------------------------------------------------------------
+
+
+class TestExecutionDiscipline:
+    def test_one_execute_call_is_exactly_one_round_trip(self, make_runner):
+        client = ScriptedClient([ResponseError("ERR simulated")])
+        make_runner(client).execute("GET k")
+        assert len(client.calls) == 1  # no retries, no implicit re-runs
+
+    def test_provider_is_consulted_on_every_execution(self):
+        """Reconnects are picked up without re-wiring (contract §10)."""
+        holder = {"client": ScriptedClient(["PONG"])}
+        runner = CommandRunner(lambda: holder["client"])
+        assert runner.execute("PING").ok
+
+        holder["client"] = ScriptedClient(["PONG"])
+        assert runner.execute("PING").ok
+        assert holder["client"].calls == [("PING", ())]
+
+    def test_is_available_reflects_provider_state(self):
+        assert CommandRunner(lambda: ScriptedClient()).is_available()
+        assert not CommandRunner(lambda: None).is_available()
+
+        def boom():
+            raise RuntimeError("manager is down")
+
+        assert not CommandRunner(boom).is_available()
+
+    def test_raising_provider_is_reported_as_error_result(self):
+        def boom():
+            raise RuntimeError("manager is down")
+
+        result = CommandRunner(boom).execute("PING")
+        assert result.status is CommandStatus.ERROR
+        assert result.error == "RuntimeError: manager is down"
+
+
+# ---------------------------------------------------------------------------
+# CommandResult invariants (results.py): the single currency between
+# backend and renderers — success carries no error; failure always does.
+# ---------------------------------------------------------------------------
+
+
+class TestResultInvariants:
+    def test_success_result_has_no_error(self):
+        result = CommandResult.success("PING", "PONG", reply="PONG")
+        assert result.ok and result.status is CommandStatus.SUCCESS
+        assert result.error is None
+
+    def test_failure_result_always_carries_an_error(self):
+        result = CommandResult.failure("PING", "Not connected")
+        assert not result.ok and result.status is CommandStatus.ERROR
+        assert result.error == "Not connected"
+
+    def test_failure_requires_nonempty_error(self):
+        with pytest.raises(ValueError, match="user-facing error message"):
+            CommandResult.failure("PING", "   ")
