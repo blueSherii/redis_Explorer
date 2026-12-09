@@ -4269,3 +4269,22 @@ topology.py coverage 99%, full suite 1460 passed, all artifacts committed and pu
 - ✅ **Dialog-UI wording corrected:** "Choosing a topology" described a *radio group* + **Connect** button the app never shipped — `src/ui/topology_selector.py`'s radio UI is not wired into `src/main.py` (only re-exported by `src/ui/__init__.py`); the shipped dialog (`src/connection/ui/dialog.py`, `TOPOLOGY_LABELS` L72, combobox L179) uses a **Topology** combobox with **Test Connection / Save / Cancel** and red `Field: message` validation lines. The subsection now describes the shipped dialog and cross-links to the Connection Manager chapter (whose description was already correct); "**DB** index" → "**Database (db)**" to match the dialog label.
 - ✅ **Gates from ROOT:** markdownlint-cli2 v0.24.2 with MD013 off per repo convention → **0 issues** (raw run: 15 MD013 = 15 baseline — HEAD version identical, all pre-existing width-padded profile-table lines L343–379, none in the edited region); `uv run --with mkdocs mkdocs build --strict` → exit 0, "Documentation built in 0.13 seconds"; built-site internal-link check → **48 refs, 0 broken** (new `#connection-manager` anchor verified both ends); full suite `uv run python -m pytest src/tests -q` → **1460 passed** in 130.57s, exit 0.
 - 📝 Commits: `9af7633` (user_guide wording) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
+
+## 2026-12-09 — M6 · Topology support gate PASSED (project-lead · t_bc463059)
+
+**Task:** `[M6] Gate: verify topology support` (t_bc463059)
+
+Independent re-verification from `/Users/sherif/lab/redis_Explorer` on `main` @ `ba2e8cd` (local == `redis_Explorer/main`, working tree clean):
+
+- ✅ **Full test suite green**: `uv run python -m pytest src/tests -q` → **1460 passed** in 138.10s, exit 0. No tests skipped, renamed, moved or deselected.
+- ✅ **Topology suites green**: `uv run python -m pytest src/tests/test_topology.py src/tests/test_topology_integration.py src/tests/test_topology_selector.py -q` → **139 passed** in 108.90s, exit 0. Covers MANIFEST §5 M6 criteria (cluster discovery, Sentinel monitoring, fail-over handling) including live Docker integration layers.
+- ✅ **Documentation build green**: `uv run --with mkdocs mkdocs build` → exit 0, "Documentation built in 0.15 seconds". Topology Support chapter anchor verified in built HTML (`site/user_guide/index.html` contains `topology-support`).
+- ✅ **All parent tasks landed on `main`** and pushed to `redis_Explorer/main`:
+  - t_104a0718 (topology module + selector UI): `3cee3fd`, `b67390c`, `575e132`, `638f741`, `7f17f13`
+  - t_3a10e53b (topology tests): `5b0fd75`, `5f3c86b`
+  - t_4c37ed98 (topology docs): `f930061`
+  - t_7ce1d326 (topology docs verification + UI wording): `9af7633`, `ba2e8cd`
+  - t_912b8354 (prior M6 gate): `fb8f0be`
+  - t_e34a1490 (test-suite re-run): `2637169`
+
+**Verdict: M6 topology support gate PASSED** — cluster discovery, Sentinel monitoring, fail-over handling all implemented, tested (139 topology tests, 1460 total), and documented. Full suite green, docs build green, all artifacts committed and pushed to remote main.
