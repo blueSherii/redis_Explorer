@@ -4009,3 +4009,44 @@ All acceptance criteria verified from ROOT on `main` @ `5963b59`:
   - Command history persists across sessions (verified: `build_command_console(history_path=...)` → close → reopen → `history_store.commands()` contains the command)
 
 **Verdict: M4 Command Runner UI COMPLETE** — all parent tasks landed, tests green, acceptance criteria verified from ROOT.
+
+## 2026-12-09 — M4 · Command runner output & history coverage (testing)
+
+**Task:** `Add pytest coverage for command runner output and history` (t_9b2d812a)
+
+All acceptance criteria verified from ROOT on `main`:
+
+- ✅ `src/tests/test_command_runner.py` extended with **64 new tests** (16 → 80 in
+  the file), simulating command entry through `CommandRunner.execute` — the exact
+  call the console widget makes on Enter — against duck-typed fakes
+  (`MiniRedis`, `ScriptedClient`); no Tkinter, no redis-py, no live Redis, and
+  history persistence confined to `tmp_path`.
+- ✅ **Formatted output** verified against the M4 contract (`COMMAND_RUNNER_CONTRACT.md`
+  §4): raw status/bulk replies, `(nil)`, bare integers/floats, numbered arrays with
+  three-space nested indentation (the verified `LRANGE` sample), `(empty array)`,
+  RESP2 map flattening (the verified `HGETALL` sample), sorted sets, escape
+  rendering, and raw-reply passthrough.
+- ✅ **Syntax & errors** (§2/§8): verb casing/echo, piped `CLIENT|INFO` verbs,
+  shlex quoting incl. backslash-escaped spaces and escaped quotes; exact
+  user-facing messages for blank input, unbalanced quotes, invalid verbs,
+  disconnected Redis, server -ERR passthrough (no class prefix), transport
+  errors (class name kept), and non-string input.
+- ✅ **Timing** (§5 footer nuance): local validation failures are untimed
+  (`duration_ms is None`); success, server failure and not-connected are timed.
+- ✅ **History** (§6): addition ("attempted commands count", garbage never
+  recorded, literal casing), ordering (oldest-first, snapshot independence),
+  retrieval/replay (save → new-store restore, versioned file layout, default
+  path), and edge cases — empty/whitespace input, consecutive dedup,
+  non-consecutive repeats, cap eviction, non-strings, clear + persist,
+  idempotent save, missing/corrupt/wrong-shape files starting empty per the
+  §9 logging policy, autosave clear, and save-failure cleanup propagating the
+  original error.
+- ✅ **Commits** (small, per working agreement): `b96de95` scaffold/fixtures +
+  §7 smoke tests → `a69bdde` output/syntax/error/timing tests → `deb8c4e`
+  history tests → this PROGRESS entry. No production code touched.
+- ✅ **Suite green**: `uv run python -m pytest src/tests -q` → **1419 passed**,
+  exit 0 (was 1355 at baseline).
+- ✅ **Coverage ≥90%**: `--cov=src.command_runner` → **TOTAL 99%** (1021 stmts,
+  10 miss). `history.py` and `results.py` went 95%→**100%** and 96%→**100%**;
+  the remaining misses are Tk-widget/platform branches in `integration.py`
+  (96%) and `ui/console.py` (97%) already exercised by the UI-behaviour suite.
