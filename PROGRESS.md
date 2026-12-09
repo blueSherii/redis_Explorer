@@ -4308,3 +4308,26 @@ Re-verified from `/Users/sherif/lab/redis_Explorer` on `main` @ `13677d0` (local
   - t_b62eaf56 (M7 milestone verification): completed 2026-12-09 12:24, all widgets implemented, tested (77 tests, 100% coverage), documented, integrated. Full suite 1460 tests green.
 
 **Verdict: M7 documentation milestone PASSED** — Real-time Monitoring chapter present, screenshots live, implementation match verified, docs build green, all artifacts committed and pushed to remote main.
+
+## 2026-12-09 — M7 · Monitoring gate PASSED (project-lead · t_f17fbe6f)
+
+**Task:** `[M7] Gate: verify monitoring` (t_f17fbe6f)
+
+Re-verified from `/Users/sherif/lab/redis_Explorer` on `main` @ `7f123c0` (local == `redis_Explorer/main`, working tree clean, remote tip confirmed `7f123c0bdc79749bee79f814509050c9cf41620c`):
+
+- ✅ **Full test suite green**: `uv run python -m pytest -q` → **1460 passed** (exit 0), no skips/renames/deselects.
+- ✅ **M7 monitoring suites green**: `uv run python -m pytest src/tests/test_monitoring.py src/tests/test_monitoring_widgets.py -q` → **77 passed** (exit 0).
+- ✅ **Coverage ≥90% on monitoring modules** (full suite, `--cov=src.visualization.{dashboard,pubsub_widget,slowlog_widget}`): dashboard.py **100%** (197 stmts, 0 miss), pubsub_widget.py **100%** (108/0), slowlog_widget.py **100%** (136/0), TOTAL **100%** (441/0).
+- ✅ **Monitoring chapter present in docs**: `docs/user_guide.md` § *Real-time Monitoring* (line 949) with three live screenshots; chapter anchor `Real-time Monitoring` present in built `site/user_guide/index.html` (2 occurrences); all three PNGs resolve under `site/assets/`.
+- ✅ **Docs build green**: `uv run --with mkdocs mkdocs build` → exit **0**, "Documentation built in 0.15 seconds" (only pre-existing INFO note about `index.md` not in nav).
+- ✅ **Gate children all complete with ROOT SHAs on `main`** (all verified ancestors of HEAD):
+  - t_341f6586 (test lane) → `9345118`
+  - t_a09f2b53 (docs lane) → `44ccc46`
+  - t_1ae9202a (aggregated gate) → `811e02b`
+  - t_99ed2160 (ephemeral-redis fixtures) → `2251f77`
+  - t_2fb38ccc (MANIFEST §§1-4 update matrix) → `0620220`
+  - t_00d14c4b (M7 test contract) → verified, tip `13677d0`
+  - t_b62eaf56 (M7 milestone) → verified complete
+  - t_84648a50 (M7 docs milestone) → `7f123c0`
+
+**Verdict: M7 Real-time Monitoring gate PASSED** — widgets implemented, 77 monitoring tests green, 100% coverage on all three monitoring modules, full suite 1460 green, docs chapter + screenshots verified, mkdocs build green, all artifacts committed and pushed to remote main.
