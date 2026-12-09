@@ -4517,4 +4517,10 @@ Closes the M8 menu-bar gap tracked since t_4037a662. From `/Users/sherif/lab/red
 - ✅ **Ruff clean**: `uvx ruff@0.8.6 check --select E4,E7,E9,F .` → all checks passed.
 - 📝 **Docs follow-up**: `docs/user_guide.md` still carries the "Current state" blockquote + Known Limitations bullet
   describing the registry-only availability; per the card, docs update those two passages now that the wiring has
-  landed (docs-owned directory — routed separately).
+  landed (docs-owned directory — routed separately, card `t_a181b93d`).
+- 🔧 **CI triage** (commits `cda23e4`, pushed): CI's Tk 8.6/X11 exposed a second menu-wrinkle — a menu built with the
+  default `tearoff=1` carries a tear-off entry at index 0 with no `-label` option, so `entrycget(0, "label")` raises
+  `unknown option "-label"`; `_menu_labels` now skips label-less entries (Tk 8.6 + 9 safe). After that fix, CI runs
+  lint green and **zero failures in `test_main_entry`** on every executed leg. Remaining CI red is limited to 3
+  **pre-existing** `test_visualization.py` golden-digest failures (macOS-generated digests vs Linux CI rendering,
+  present since `f8412d8` and confirmed on `3beb6d5` before this task) — tracked as card `t_edb244e8` (testing).
