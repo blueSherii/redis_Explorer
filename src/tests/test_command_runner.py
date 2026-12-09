@@ -19,6 +19,8 @@ Two scopes live in this module:
 from __future__ import annotations
 
 import json
+import logging
+import os
 import pathlib
 import sys
 
@@ -34,6 +36,10 @@ from src.command_runner import (  # noqa: E402
     CommandRunner,
     CommandStatus,
     JsonFileHistoryStore,
+)
+from src.command_runner.history import (  # noqa: E402
+    HISTORY_FILE_VERSION,
+    default_history_path,
 )
 from src.command_runner.ui import export_import_ui as ui  # noqa: E402
 from src.tests.test_export_import_ui import FakeHost  # noqa: E402
@@ -648,3 +654,189 @@ class TestResultInvariants:
     def test_failure_requires_nonempty_error(self):
         with pytest.raises(ValueError, match="user-facing error message"):
             CommandResult.failure("PING", "   ")
+
+
+# ---------------------------------------------------------------------------
+# History handling (contract §6): addition, ordering, retrieval/replay and
+# edge cases — exercised both through the runner ("attempted counts") and
+# directly on the JSON store. All persistence goes to tmp_path only.
+# ---------------------------------------------------------------------------
+
+
+class TestHistoryAddition:
+    def test_attempted_commands_are_recorded_once_per_execution(
+        self, make_runner, history_store
+    ):
+        client = ScriptedClient(["PONG", ResponseError("ERR denied")])
+        runner = make_runner(client, history=history_store)
+        assert runner.history is history_store
+
+        assert runner.execute("PING").ok
+        # Server -ERR replies count too: "attempted commands count".
+        assert runner.execute("FLUSHALL").status is CommandStatus.ERROR
+        assert history_store.commands() == ("PING", "FLUSHALL")
+
+    def test_garbage_never_reaches_history(self, make_runner, history_store):
+        runner = make_runner(ScriptedClient(["OK"]), history=history_store)
+        runner.execute("")  # blank
+        runner.execute('SET k "unclosed')  # parse failure
+        runner.execute("1bad")  # invalid verb
+        assert history_store.commands() == ()
+
+    def test_history_is_literal_not_case_folded(self, make_runner, history_store):
+        runner = make_runner(ScriptedClient(["PONG"]), history=history_store)
+        runner.execute("PING")
+        runner.execute("ping ")  # strips to "ping" — a different literal, kept
+        assert history_store.commands() == ("PING", "ping")
+
+    def test_runner_without_history_runs_clean(self, make_runner, mini_redis):
+        runner = make_runner(mini_redis, history=None)  # kiosk/test mode
+        assert runner.history is None
+        assert runner.execute("PING").ok
+
+
+class TestHistoryOrdering:
+    def test_commands_are_oldest_first(self, history_store):
+        for cmd in ("SET a 1", "GET a", "  DEL a  "):
+            history_store.append(cmd)
+        # Chronological order, oldest first — the ↑ recall contract walks
+        # backwards over exactly this tuple.
+        assert history_store.commands() == ("SET a 1", "GET a", "DEL a")
+
+    def test_snapshot_is_independent_of_later_appends(self, history_store):
+        history_store.append("PING")
+        snapshot = history_store.commands()
+        history_store.append("GET k")
+        assert snapshot == ("PING",)
+
+
+class TestHistoryRetrievalReplay:
+    def test_saved_history_replays_in_new_store(self, tmp_path):
+        path = tmp_path / "replay.json"
+        first = JsonFileHistoryStore(path, autosave=False)
+        for cmd in ("SET a 1", "GET a", "DEL a"):
+            first.append(cmd)
+        first.save()
+
+        second = JsonFileHistoryStore(path, autosave=False)  # next session
+        assert second.commands() == ("SET a 1", "GET a", "DEL a")
+        # The restored session keeps appending in order.
+        second.append("PING")
+        assert second.commands() == ("SET a 1", "GET a", "DEL a", "PING")
+
+    def test_file_layout_is_versioned_commands_list(self, tmp_path):
+        path = tmp_path / "layout.json"
+        store = JsonFileHistoryStore(path, autosave=False)
+        store.append("PING")
+        store.save()
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        assert payload == {"version": HISTORY_FILE_VERSION, "commands": ["PING"]}
+
+    def test_default_history_path_points_at_app_directory(self):
+        path = default_history_path()
+        assert path.is_absolute()
+        assert path.parts[-2:] == (".redis_explorer", "command_history.json")
+
+
+class TestHistoryEdgeCases:
+    def test_blank_and_whitespace_inputs_are_ignored(self, history_store):
+        for junk in ("", "   ", "\n\t"):
+            history_store.append(junk)
+        assert history_store.commands() == ()
+
+    def test_consecutive_repeats_are_deduped(self, history_store):
+        for _ in range(3):
+            history_store.append("PING")
+        assert history_store.commands() == ("PING",)
+
+    def test_non_consecutive_repeats_are_kept(self, history_store):
+        for cmd in ("A", "B", "A"):
+            history_store.append(cmd)
+        assert history_store.commands() == ("A", "B", "A")
+
+    def test_cap_evicts_oldest_first(self, tmp_path):
+        store = JsonFileHistoryStore(
+            tmp_path / "cap.json", limit=3, autosave=False
+        )
+        for cmd in ("c1", "c2", "c3", "c4", "c5"):
+            store.append(cmd)
+        assert store.commands() == ("c3", "c4", "c5")
+        assert len(store) == 3
+
+    def test_non_string_inputs_are_ignored(self, history_store):
+        history_store.append(None)  # type: ignore[arg-type]
+        history_store.append(42)  # type: ignore[arg-type]
+        assert history_store.commands() == ()
+
+    def test_clear_empties_and_persists(self, tmp_path):
+        path = tmp_path / "clear.json"
+        store = JsonFileHistoryStore(path, autosave=False)
+        store.append("PING")
+        store.save()
+        store.clear()
+        store.save()
+        assert json.loads(path.read_text(encoding="utf-8"))["commands"] == []
+
+    def test_save_is_idempotent_when_nothing_changed(self, history_store):
+        history_store.append("PING")
+        history_store.save()
+        history_store.save()  # repeatable, no error
+        assert len(history_store) == 1
+
+    def test_missing_file_starts_empty_silently(self, tmp_path, caplog):
+        with caplog.at_level(logging.WARNING, logger="src.command_runner.history"):
+            store = JsonFileHistoryStore(tmp_path / "first-run.json")
+        assert store.commands() == ()
+        assert caplog.text == ""  # first run is the normal state: no noise
+
+    def test_corrupt_json_file_starts_empty_with_warning(self, tmp_path, caplog):
+        path = tmp_path / "corrupt.json"
+        path.write_text("{not json at all", encoding="utf-8")
+        with caplog.at_level(logging.WARNING, logger="src.command_runner.history"):
+            store = JsonFileHistoryStore(path)
+        assert store.commands() == ()
+        assert "corrupt" in caplog.text
+
+    def test_non_list_payload_starts_empty_with_warning(self, tmp_path, caplog):
+        # Valid JSON, wrong shape: the loader must refuse it, not raise.
+        path = tmp_path / "shape.json"
+        path.write_text(
+            json.dumps({"version": 1, "commands": "not-a-list"}), encoding="utf-8"
+        )
+        with caplog.at_level(logging.WARNING, logger="src.command_runner.history"):
+            store = JsonFileHistoryStore(path)
+        assert store.commands() == ()
+        assert "corrupt" in caplog.text
+
+    def test_store_exposes_path_and_limit(self, tmp_path):
+        path = tmp_path / "introspect.json"
+        store = JsonFileHistoryStore(path, limit=7, autosave=False)
+        assert store.path == path
+        assert store.limit == 7
+
+    def test_clear_with_autosave_persists_via_close(self, tmp_path):
+        path = tmp_path / "autosave-clear.json"
+        store = JsonFileHistoryStore(path, autosave=True, autosave_delay_s=3600)
+        store.append("PING")
+        store.clear()  # schedules the debounced write (autosave branch)
+        store.close()  # synchronous flush instead of waiting an hour
+        assert json.loads(path.read_text(encoding="utf-8"))["commands"] == []
+
+    def test_save_failure_with_failed_cleanup_propagates_original_error(
+        self, tmp_path, monkeypatch
+    ):
+        # Atomic write: replace fails -> cleanup (unlink) is best effort ->
+        # the ORIGINAL error must still propagate to the caller.
+        store = JsonFileHistoryStore(tmp_path / "broken.json", autosave=False)
+        store.append("PING")
+
+        def broken_replace(src, dst):
+            raise OSError("disk full")
+
+        def broken_unlink(self, missing_ok=False):
+            raise OSError("cleanup also failed")
+
+        monkeypatch.setattr(os, "replace", broken_replace)
+        monkeypatch.setattr(pathlib.Path, "unlink", broken_unlink)
+        with pytest.raises(OSError, match="disk full"):
+            store.save()
