@@ -3787,3 +3787,34 @@ green-run URL recorded here.
 - ✅ **No skips, renames, or deselects:** all 214 tests run and pass; no test manipulation to achieve green
 
 - 📝 **Commits:** test suite landed in `865c40d` (169 base tests) + `a481961` (45 coverage supplement tests); this PROGRESS.md entry records the verification from card `t_9eef038c`
+
+## 2026-12-09 — t_0edd9b35 · [M2] Document connection manager — closeout verification (project-lead)
+
+**Card:** `t_0edd9b35` — Add section to `docs/user_guide.md` describing how to configure connections, including TLS/ACL.
+**Status:** ✅ Done — the Connection Manager chapter is complete on `main` with screenshots and example JSON; all deliverables verified.
+
+### Deliverables verified on main
+
+- ✅ **Connection Manager chapter** (`docs/user_guide.md` §Configuration): full chapter grounded in `src/connection/CONNECTION_CONFIG_SPEC.md` (t_21dc7592) and cross-checked against shipped code — dialog layout, Test/Save/Cancel semantics, TLS rules (cert/key pairing, hostname verification), ACL incl. requirepass-only servers and Sentinel-node credentials, versioned `connections.json` envelope (0600, atomic write), key/default table, troubleshooting table citing shipped error strings.
+- ✅ **Screenshots embedded** (t_0f3a34c3, commit `8a6fb7d`): `docs/assets/connection-manager/editor.png` (667×695, Standalone topology with live PING success) + `tls-acl.png` (667×695, TLS enabled with ACL credentials and cert paths). Both real Tkinter captures via `scripts/capture_connection_manager.py`; zero 📷 placeholders remain.
+- ✅ **Example JSON profiles** (t_6cd375f9, commit `a74ddbe`): four machine-verified profiles (standalone, cluster, sentinel, TLS+ACL) round-tripped through `ConnectionConfig.from_dict` + `save_profiles`/`load_profiles` with envelope version=1 and mode 0600.
+- ✅ **Review gate PASSED** (t_7a8d7fe4, commit `440c0e5`): chapter verified against MANIFEST §1–§4; TLS/ACL rules, error strings, and persistence contract all match shipped `src/connection` code verbatim.
+- ✅ **Current-state note accurate** (t_08af60df): File ▸ Add Connection Profile… and Connections-tab Add/Edit buttons open `ConnectionEditorDialog`; standalone entry (`uv run python -m src.connection.ui.dialog`) prints without persisting.
+
+### Verification from ROOT
+
+- ✅ **Tests:** `uv run python -m pytest src/tests -q` → **1355 passed**, exit 0 (no skips, renames, or deselects).
+- ✅ **Docs build:** `uv run --with mkdocs mkdocs build --strict` → exit 0, "Documentation built in 0.13 seconds" (only pre-existing `index.md`-not-in-nav INFO).
+- ✅ **Structural check:** 12 internal anchors, 17 images (both CM screenshots embedded), 56 headers including `Connection Manager` and `Connection Manager troubleshooting`.
+- ✅ **Git state:** tip `b59683a`, branch `main` in sync with `redis_Explorer/main`, working tree clean.
+
+### Commit lineage
+
+All deliverables landed on `main` and pushed:
+- `a74ddbe` (2026-12-06): Connection Manager chapter (t_6cd375f9)
+- `bb0a765`: PROGRESS entry for chapter
+- `440c0e5`: review gate PASSED (t_7a8d7fe4)
+- `8a6fb7d` (2026-12-08): screenshots embedded (t_0f3a34c3)
+- `8406af3`: PROGRESS entry for screenshots
+
+**Verdict:** M2 Connection Manager documentation complete — chapter, screenshots, and example JSON all verified against shipped code; tests green; strict build green; all artifacts on `main` and pushed.
