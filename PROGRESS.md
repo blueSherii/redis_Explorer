@@ -4288,3 +4288,23 @@ Independent re-verification from `/Users/sherif/lab/redis_Explorer` on `main` @ 
   - t_e34a1490 (test-suite re-run): `2637169`
 
 **Verdict: M6 topology support gate PASSED** — cluster discovery, Sentinel monitoring, fail-over handling all implemented, tested (139 topology tests, 1460 total), and documented. Full suite green, docs build green, all artifacts committed and pushed to remote main.
+
+## 2026-12-09 — M7 · Documentation milestone t_84648a50 verified (project-lead)
+
+**Task:** `[M7] Document monitoring widgets` (t_84648a50)
+
+Re-verified from `/Users/sherif/lab/redis_Explorer` on `main` @ `13677d0` (local == `redis_Explorer/main`, working tree clean):
+
+- ✅ **Chapter present**: `docs/user_guide.md` § *Real-time Monitoring* (line 949) covers MANIFEST M7 in full — dashboard launch (`uv run python -m src.visualization.dashboard`), window layout, Pub/Sub watching, slow-log polling with filters, shared behaviour, troubleshooting. Chapter drafted by `t_92ced145` (commit `134822f`), screenshots captured by `t_0201bdb8` (commit `2ae804d`), integrated and verified by `t_37b23bb1` (commits `020df74`, `297c1f1`).
+- ✅ **Implementation match**: all behavioral claims traced to `src/visualization/{dashboard,pubsub_widget,slowlog_widget}.py` — defaults `localhost:6379`, channels `alerts`, 2s pub/sub reconnect, 2s slow-log poll, 500-line live tails, UTC ISO-8601 timestamps, `[ts] id=… duration=…ms CMD: …` line format, case-insensitive `command contains`, filtered-out polls never replayed. No menu path invented (dashboard documented as its own window).
+- ✅ **Screenshots present**: three live-captured PNGs under `docs/assets/` — `monitoring-dashboard.png` (94K, 1000×808), `monitoring-pubsub.png` (41K, 994×190), `monitoring-slow-log.png` (67K, 994×533). All valid, linked in chapter, resolve under `site/assets/` in built output.
+- ✅ **Documentation build green**: `mkdocs build` from ROOT → exit **0**, "Documentation built in 0.14 seconds". Only pre-existing INFO warning about `index.md` missing from `mkdocs.yml` nav (root-owned, not a docs defect).
+- ✅ **All parent tasks landed on `main`** and pushed to `redis_Explorer/main`:
+  - t_92ced145 (chapter draft): `134822f`, `8417b02`
+  - t_0201bdb8 (screenshots): `2ae804d`
+  - t_37b23bb1 (integration + prerequisites): `020df74`, `297c1f1`
+  - t_a09f2b53 (docs gate evidence): `44ccc46`
+  - t_1ae9202a (M7 aggregated gate): `811e02b`
+  - t_b62eaf56 (M7 milestone verification): completed 2026-12-09 12:24, all widgets implemented, tested (77 tests, 100% coverage), documented, integrated. Full suite 1460 tests green.
+
+**Verdict: M7 documentation milestone PASSED** — Real-time Monitoring chapter present, screenshots live, implementation match verified, docs build green, all artifacts committed and pushed to remote main.
