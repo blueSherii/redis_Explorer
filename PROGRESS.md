@@ -4221,3 +4221,41 @@ All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`
 failover handling, TLS/ACL options all implemented and verified against live Redis instances.
 UI shows topology selector, connects to Redis Cluster and Sentinel in integration tests.
 Full suite green (1460 passed, 18 topology-specific integration tests), all artifacts committed and pushed to remote main.
+
+## 2026-12-09 — M6 · Test topology support (project-lead · t_3a10e53b)
+
+**Task:** `[M6] Test topology support` (t_3a10e53b)
+
+All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`:
+
+- ✅ **Topology integration test suite** (`src/tests/test_topology.py`, 83 tests, commit `5b0fd75`):
+  - **Unit layer** (65 tests): hermetic tests covering config model, endpoint parsing, TLS/ACL options,
+    cluster discovery through manager cache, client build kwargs, Sentinel master resolution with
+    dead-Sentinel rotation, failover recovery paths — all with fakes, no server or Tk required.
+  - **Live Docker layer** (18 tests): real 6-node Redis Cluster (3 masters + 3 replicas) from compose
+    fixture and authenticated 1M/2R/3S Sentinel stack, covering startup, connections, node discovery,
+    slot mapping (0..16383), MOVED/ASK redirects, reconnect after hard master failure with replica
+    promotion, graceful SIGTERM shutdown, Sentinel quorum rotation, replica registration, auth failures,
+    timeouts, and SIGKILL failover with event emission.
+- ✅ **Fixture cleanup hardening** (commit `5b0fd75`): added `_purge_stale_topo_stacks()` at fixture
+  start to best-effort remove leftover `topo-*` containers/networks from interrupted prior runs.
+  Orphan residue exhausts the ephemeral port space and causes spurious `--cluster create` failures
+  in subsequent runs (observed when prior runs are killed mid-teardown); the helper never fails the suite.
+- ✅ **Coverage ≥90%**: `src/connection/topology.py` at **99%** (458 stmts, 2 miss), well above the
+  ≥90% bar.
+- ✅ **Full test suite green**: `uv run python -m pytest src/tests -q` → **1460 passed** in 140.23s, exit 0.
+- ✅ **Topology integration suite**: `uv run python -m pytest src/tests/test_topology.py -q` → **83 passed**
+  in 80.76s, exit 0.
+- ✅ **No skips, renames, moves or deselections**: all tests run against live Docker Cluster and Sentinel
+  stacks; missing daemon fails loudly via `_require_docker()`.
+- ✅ **Cleaned up 73 orphan containers + 10 stale networks** left by prior interrupted runs before
+  verification (manual cleanup); the new fixture helper prevents recurrence.
+- ✅ **All parent tasks landed on `main`** and pushed to `redis_Explorer/main`:
+  - t_0d9afbc9 (finalization + coverage boost): `f1b8b35`, `e7c04c7`
+  - t_512c9e98 (Docker Cluster integration): `3c0bc9f`
+  - t_d1705b7f (Docker Sentinel integration): `4d2fb5b`, `1dfd7a6`, `cd70d8e`
+  - t_76b8a4e7 (test plan): `542aa42`, `a075d84`
+  - t_104a0718 (topology module + selector UI): `3cee3fd`, `b67390c`, `575e132`, `638f741`
+
+**Verdict: M6 topology test support complete** — 83 integration tests (65 unit + 18 live Docker) green,
+topology.py coverage 99%, full suite 1460 passed, all artifacts committed and pushed to remote main.
