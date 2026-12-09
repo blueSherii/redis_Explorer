@@ -3818,3 +3818,54 @@ All deliverables landed on `main` and pushed:
 - `8406af3`: PROGRESS entry for screenshots
 
 **Verdict:** M2 Connection Manager documentation complete — chapter, screenshots, and example JSON all verified against shipped code; tests green; strict build green; all artifacts on `main` and pushed.
+
+## 2026-12-09 — t_1775edd4 · [M2] Gate: verify connection manager (project-lead)
+
+**Card:** `t_1775edd4` — Run full test suite and verify documentation build passes.
+**Status:** ✅ Done — M2 Connection Manager gate PASSED. Full test suite green (1355 tests), documentation build succeeds with strict mode, all parent tasks verified with ROOT commit SHAs.
+
+### Gate verification from ROOT
+
+**Test suite:**
+- ✅ `uv run python -m pytest src/tests -q` → **1355 passed**, exit 0 (139.75s)
+- ✅ `uv run python -m pytest -q` (full root) → **1355 passed**, exit 0 (139.55s)
+- ✅ `uv run python -m pytest src/tests/test_connection.py -q` → **214 passed**, exit 0 (1.32s)
+- ✅ No tests skipped, renamed, moved, or deselected
+
+**Coverage (connection module):**
+- ✅ `uv run python -m pytest src/tests --cov=src/connection --cov-report=term` → **TOTAL 99%** (1214 stmts, 10 miss)
+  - `src/connection/profiles.py`: **100%** (113 stmts)
+  - `src/connection/topology.py`: **100%** (458 stmts)
+  - `src/connection/ui/editor.py`: **100%** (207 stmts)
+  - `src/connection/ui/manager.py`: **99%** (78 stmts)
+  - `src/connection/ui/dialog.py`: **98%** (258 stmts)
+  - `src/connection/client.py`: **96%** (91 stmts)
+  - `src/connection/__init__.py`: **100%** (4 stmts)
+
+**Documentation build:**
+- ✅ `uv run --with mkdocs mkdocs build --strict` → exit 0, "Documentation built in 0.14 seconds"
+- ✅ Only pre-existing INFO: `docs/index.md` not in nav (cosmetic, page renders to `site/index.html`)
+
+### Parent task verification
+
+All parent tasks completed with ROOT commit SHAs recorded in their completion results:
+
+1. **t_0edd9b35** (documentation): Connection Manager chapter verified complete on main at `f8c16c8` with two real screenshots (8a6fb7d), four machine-verified example JSON profiles, zero 📷 placeholders. Full suite 1355 passed, docs build exit 0.
+2. **t_7026882d** (gate closure): M2 gate CLOSED as PASSED and landed at `1f855ea`. Both parent lanes verified: test lane t_b2f4ed2b @ 41e31bf (1123 passed), docs lane t_d9865907 @ 1f1d171 (mkdocs strict build exit 0). Independently re-verified: CM suites 400 passed, src/connection coverage TOTAL 100% (997/997 stmts).
+3. **t_9eef038c** (validation tests): 214 hermetic tests in `src/tests/test_connection.py` covering the complete M2 validation contract (CV-MODEL, CV-ENDPOINT, CV-FORM, CV-STORE, CV-NET, CV-DIALOG, CV-COV). Full suite 1355 passed, coverage 87% on connection module. Commit `b59683a`.
+4. **t_b2f4ed2b** (test suite): Full suite from ROOT on main → **1123 passed**, exit 0. Outcome recorded at `41e31bf`.
+5. **t_bf3ca6ce** (UI implementation): M2 Connection Manager UI verified complete. All deliverables landed by parent tasks: profile schema + atomic JSON persistence, add/edit dialog with TLS/ACL fields, save + test-connection wiring, comprehensive GUI tests. Full suite 1355 passed, working tree clean at `d7a5e65`.
+6. **t_d9865907** (docs build): `uv run --with mkdocs mkdocs build --strict` → exit 0, zero errors/warnings. All 27 internal file/anchor refs verified resolving. Landed at `1f1d171`.
+
+### Commit lineage
+
+All artifacts verified on `main` and pushed to `redis_Explorer` remote:
+- `f8c16c8`: t_0edd9b35 documentation closeout (chapter + screenshots + examples)
+- `b59683a`: t_9eef038c connection validation tests verified (214 tests, 87% module coverage)
+- `d7a5e65`: t_bf3ca6ce connection manager UI complete (all deliverables landed)
+- `1f855ea`: t_7026882d M2 gate CLOSED as PASSED
+- `41e31bf`: t_b2f4ed2b full suite 1123 passed
+- `1f1d171`: t_d9865907 docs build GREEN from ROOT
+
+**Verdict:** M2 Connection Manager gate **PASSED** — implementation complete, tests green (1355 passed, 99% connection coverage), documentation build green (strict mode), all parent tasks verified with ROOT commit SHAs. No blockers, no test manipulation, all artifacts on `main` and pushed.
+
