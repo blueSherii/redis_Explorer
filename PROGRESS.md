@@ -4559,3 +4559,33 @@ let runs reach the test step). From `/Users/sherif/lab/redis_Explorer` on `main`
   the current platform; commit them after any intentional rendering change.
 - ℹ️ **Follow-up routed**: the build-binaries ubuntu leg still carries 5 unrelated pre-existing failures in
   `test_connection_manager_home_flow.py` (`TclError: no $DISPLAY` — that leg runs without xvfb); separate card.
+
+## 2026-12-09 — M8 · Export/Import menu-bar gap closed in user guide (documentation · t_a181b93d)
+
+**Task:** `Update Export/Import docs: menu-bar wiring landed` (t_a181b93d)
+
+Docs follow-up for t_770775a8 (wiring landed `aa9f003`): `docs/user_guide.md` now describes the shipped **Data**
+menu instead of the registry-only gap documented in t_4037a662. From `/Users/sherif/lab/redis_Explorer` on `main`:
+
+- ✅ **"Current state" blockquote rewritten** (Export and Import chapter): the menu bar reads **File ▸ Data ▸ View ▸
+  Help**; the Data menu holds **Export Keys…** / **Import Snapshot…** opening the TkDialogHost dialogs end-to-end;
+  wired via `install_export_import_commands()` with the console's lazy client hook; disconnected entries report the
+  documented "connect first" error; menu shape + flows locked by contract tests in `src/tests/test_main_entry.py`.
+  Every claim re-verified against `src/main.py::_build_menu` and `src/tests/test_main_entry.py` before writing.
+- ✅ **Chapter intro + procedure steps updated**: intro now names the **Data ▸ Export Keys…** /
+  **Data ▸ Import Snapshot…** paths (registry ids `export_keys` / `import_snapshot` retained for scripting);
+  Export step 2 and Import step 2 use the menu paths. The *Scripting and headless use* examples stay as-is —
+  registry dispatch is unchanged and still valid.
+- ✅ **Known Limitations bullet removed**: the "main application window does not yet list Export Keys… / Import
+  Snapshot…" bullet is deleted (limitation no longer exists). Stale-claim sweep
+  (`not yet wired|not yet integrated|does not yet list|registry-only|menu-bar integration`) confirms no other
+  export/import menu-gap text remains; remaining "not yet" claims (charts, TTL analysis, value inspector) were
+  re-verified accurate and left untouched.
+- ℹ️ **PROGRESS.md historical gate entries** (t_5ca0474f M8 gate, t_770775a8) mentioning the gap are append-only
+  history — not rewritten, per the card.
+- ✅ **Gates**: `npx -y markdownlint-cli2 docs/user_guide.md` → **0 issues**; every edited line ≤80 chars;
+  `uv run --with mkdocs mkdocs build --strict` → exit 0, **zero warnings** (only the index.md-not-in-nav INFO);
+  full suite from ROOT `uv run python -m pytest src/tests -q` → **1476 passed** in 150.05s. The count is 1476 (not
+  the 1475 quoted on the card) because t_edb244e8 landed `0fa2c78` (+1 golden-guard test) on main while this run
+  executed; the docs-only change cannot affect the test count.
+- 📝 Commits: this docs commit + PROGRESS entry, pushed to `redis_Explorer` main (no force).
