@@ -4524,3 +4524,38 @@ Closes the M8 menu-bar gap tracked since t_4037a662. From `/Users/sherif/lab/red
   lint green and **zero failures in `test_main_entry`** on every executed leg. Remaining CI red is limited to 3
   **pre-existing** `test_visualization.py` golden-digest failures (macOS-generated digests vs Linux CI rendering,
   present since `f8412d8` and confirmed on `3beb6d5` before this task) — tracked as card `t_edb244e8` (testing).
+
+## 2026-12-09 — M5 · Platform-independent visualization goldens landed (testing · t_edb244e8)
+
+**Task:** `Fix platform-dependent visualization golden digests (CI red on Linux)` (t_edb244e8)
+
+Closes the 3 CI failures that have reddened every run since `f8412d8` (unmasked once the F401 lint fix `a3c1d2f`
+let runs reach the test step). From `/Users/sherif/lab/redis_Explorer` on `main`:
+
+- 🔬 **Root cause established empirically**, not guessed: cross-platform render probes (macOS arm64 vs Docker
+  ubuntu 24.04 aarch64, both matplotlib 3.11.2 from `uv.lock`) + pixel diff show the divergence is **Agg
+  antialiasing rounding (±1)** on a handful of edge pixels — multi-line golden: 68 of 307,200 pixels (0.022%),
+  area: 19 pixels, max channel delta 1 everywhere; the other five goldens are byte-identical on every platform.
+  **macOS is the outlier — Linux and Windows render byte-identically to each other** (CI failure hashes match the
+  Docker probe exactly). Exact SHA256 pixel goldens recorded on one platform therefore cannot hold across the
+  matrix; the old docstring claim "verified byte-identical on macOS and Linux" was false and is corrected.
+- 🔧 **Fix** (`src/tests/test_visualization.py`, testing-owned): the seven `GOLDEN_*_SHA256` constants are
+  replaced by **golden pixel buffers** under `src/tests/fixtures/golden/*.rgba.z` — zlib-compressed 640×480×4
+  raw Agg buffers (~109 KB total, stdlib only: no new dependency, no PNG container so no metadata can vary).
+  Comparison is now **tolerance-based**: max channel delta ≤ 2 **and** differing-pixel fraction ≤ 0.2% — ~10×
+  headroom over the measured 0.022%/Δ1 rasteriser noise, while any structural regression (colour, layout,
+  geometry, marker change) exceeds both caps by orders of magnitude and fails loudly with a regenerate hint.
+- 🔁 **Time-independence test restructured**: render-vs-render self-comparison (clock running vs `time.time`/
+  `time.strftime` frozen) — platform-independent by construction, no golden digest involved.
+- 🛡️ **New guard test** `test_golden_tolerance_detects_corruption`: a single pixel pushed +50 (delta breach)
+  and a two-row Δ1 band (fraction breach, delta within cap) must both fail the golden assertion — the
+  tolerance cannot become a rubber stamp. Module count: **42 tests** (41 + guard), 0 skipped.
+- ✅ **Local**: module 42 passed; full suite from root `uv run python -m pytest src/tests -q` → **1476 passed**
+  in 142.79s; `uvx ruff@0.8.6 check --select E4,E7,E9,F .` clean.
+- ✅ **Linux verified in the failing scenario itself**: ubuntu:24.04 container, Python 3.12, mpl 3.11.2 from
+  `uv.lock`, under xvfb (Tk view tests execute — no skips) → **42 passed in 6.14s** against the macOS-generated
+  fixtures. The Windows CI leg renders byte-identically to Linux (measured), so the same tolerance covers it.
+- 🔧 **Regenerator**: `uv run python -m src.tests.test_visualization` now writes the `*.rgba.z` fixtures from
+  the current platform; commit them after any intentional rendering change.
+- ℹ️ **Follow-up routed**: the build-binaries ubuntu leg still carries 5 unrelated pre-existing failures in
+  `test_connection_manager_home_flow.py` (`TclError: no $DISPLAY` — that leg runs without xvfb); separate card.
