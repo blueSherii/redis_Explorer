@@ -792,6 +792,45 @@ def _require_docker() -> None:
     comp = subprocess.run(["docker", "compose", "version"], capture_output=True, text=True, timeout=30)
     if comp.returncode != 0:
         raise RuntimeError(f"`docker compose` plugin unavailable: {comp.stderr.strip()[:300]}")
+    _purge_stale_topo_stacks()
+
+
+def _purge_stale_topo_stacks() -> None:
+    """Remove leftover topo-* containers/networks from interrupted prior runs.
+
+    Orphan residue exhausts the ephemeral port space and causes spurious
+    ``--cluster create`` failures in subsequent test runs (observed in CI
+    where prior runs are killed mid-teardown). This is a best-effort cleanup
+    at fixture start; it never fails the suite.
+    """
+    import contextlib
+
+    with contextlib.suppress(Exception):
+        # list containers whose names start with topo- (our fixture projects)
+        proc = subprocess.run(
+            ["docker", "ps", "-a", "--filter", "name=topo-", "--format", "{{.Names}}"],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            names = proc.stdout.strip().splitlines()
+            if names:
+                subprocess.run(
+                    ["docker", "rm", "-f", *names],
+                    capture_output=True, timeout=60, check=False,
+                )
+
+    with contextlib.suppress(Exception):
+        proc = subprocess.run(
+            ["docker", "network", "ls", "--filter", "name=topo-", "--format", "{{.Name}}"],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            names = proc.stdout.strip().splitlines()
+            if names:
+                subprocess.run(
+                    ["docker", "network", "rm", *names],
+                    capture_output=True, timeout=60, check=False,
+                )
 
 
 def _wait_dc(predicate, *, what: str, timeout: float = _DOCKER_WAIT_S) -> None:
