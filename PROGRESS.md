@@ -4120,3 +4120,27 @@ All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`
   - t_411c25ef (test suites): `f886458`
 
 **Verdict: M5 core visualisation charts complete** — memory usage and key distribution charts render with sample data, update on refresh, embedded in Tkinter UI, all tests green (1419 total, 48 chart-specific), no regressions.
+
+## 2026-12-09 — M5 · Data Visualisation documentation (project-lead — t_df52ea32)
+
+**Task:** `[M5] Document visualisation` (t_df52ea32)
+
+All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`:
+
+- ✅ **Data Visualisation chapter present** in `docs/user_guide.md` (lines 697–820): overview, Opening the Dashboard, Chart Types, Interpreting the Charts, and troubleshooting — all claims grounded against `src/ui/chart_dashboard.py`, `src/visualization/memory_chart.py`, and `src/visualization/key_dist_chart.py`.
+- ✅ **Three chart screenshots integrated** with descriptive alt text and relative image references:
+  - `assets/visualisation/visualisation-dashboard.png` — memory area chart above, key-distribution bar chart below
+  - `assets/visualisation/visualisation-memory-usage.png` — used/peak legend, Time (sample)/Memory (MB)
+  - `assets/visualisation/visualisation-key-distribution.png` — string/hash/list/zset/set, Bucket/Count
+- ✅ **No placeholders remain** — all `{{visualisation_chart_1..3}}` replaced with actual image references.
+- ✅ **Documentation build succeeds**: `uv run --with mkdocs mkdocs build` → exit 0, "Documentation built in 0.14 seconds", zero errors (only pre-existing nav docs/-prefix warning, outside docs/ ownership).
+- ✅ **Internal links verified**: all relative markdown links and image references across user_guide.md, developer_guide.md, and api_reference.md resolve to existing files.
+- ✅ **Full test suite green**: `uv run pytest -q` → **1419 passed** in 132.76s, exit 0.
+- ✅ **Chart modules importable**: `src/visualization/memory_chart.py` and `src/visualization/key_dist_chart.py` present and importable; `src/ui/chart_dashboard.py` imports successfully.
+- ✅ **All parent tasks landed on `main`** and pushed to `redis_Explorer/main`:
+  - t_fd9b68a3 (chapter draft): chapter present with overview, dashboard, chart types, interpretation, troubleshooting
+  - t_b477e32d (screenshots): 3 legible, secret-free PNGs under docs/assets/visualisation/
+  - t_2279c120 (integration): placeholders replaced, images render with non-empty alt text
+  - t_de20a928 (core charts): memory_chart.py, key_dist_chart.py, chart_dashboard.py, test suites all committed
+
+**Verdict: M5 Data Visualisation documentation complete** — chapter present, screenshots integrated, docs build clean, all tests green, all artifacts committed and pushed to `main`.
