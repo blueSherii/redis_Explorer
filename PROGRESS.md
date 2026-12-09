@@ -4439,3 +4439,31 @@ Gate re-verified from `/Users/sherif/lab/redis_Explorer` on `main` @ `056d67b` (
   - t_ee866803 (M8 milestone): `de6ed14` — milestone verification complete
 
 **Verdict: M8 Export/Import gate PASSED** — backend implemented (versioned envelope, SHA-256 integrity), UI dialogs wired (SnapshotService, key-selection checklist, file dialogs), comprehensive test suite green (126 M8 tests, 1472 total, 100% coverage on export/import modules), docs chapter verified with real screenshots, mkdocs build green, all artifacts committed and pushed to remote main.
+
+## 2026-12-09 — M9 · Theme switching gate PASSED (project-lead · t_dbc6d565)
+
+**Task:** `[M9] Gate: verify theme switching` (t_dbc6d565)
+
+Gate verified from `/Users/sherif/lab/redis_Explorer` on `main` @ `924557ecc3f43caabeeb667526b0e3c160136a11` (local == `redis_Explorer/main`, working tree clean):
+
+- ✅ **Full test suite green**: `uv run pytest -q` → **1472 passed** in 136.90s (exit 0), no skips/renames/deselects.
+- ✅ **M9 theme suite green**: `uv run pytest src/tests/test_theme.py src/tests/test_theme_manager.py src/tests/test_theme_toggle_ui.py src/tests/test_theme_switching_integration.py src/tests/test_theme_menu.py -q` → **136 passed** (exit 0). Coverage: `src/visualization/theme_manager.py` **96%** (140 stmts, 6 miss), all ≥90% threshold met.
+- ✅ **Theme test files present**: 5 files under `src/tests/`:
+  - `test_theme.py` (16 tests) — fixture/contract tests
+  - `test_theme_manager.py` (71 tests) — ThemeManager API tests
+  - `test_theme_toggle_ui.py` (18 tests) — offscreen Tkinter GUI tests
+  - `test_theme_switching_integration.py` (9 tests) — integration tests
+  - `test_theme_menu.py` (24 tests) — View menu integration tests
+- ✅ **Theme Switching chapter present in docs**: `docs/user_guide.md` § *Theme Switching* (line 1240) with three live screenshots (`docs/assets/theme-switching/light-theme.png`, `dark-theme.png`, `view-menu-open-light.png`); chapter documents View ▸ Light/Dark radios, Switch Theme command, immediate repaint, status-bar readout, settings.json persistence, and no keyboard shortcut.
+- ✅ **Docs build green**: `uv run --with mkdocs mkdocs build --strict` → exit **0**, "Documentation built in 0.15 seconds" (zero errors; only pre-existing INFO note about `index.md` not in nav).
+- ✅ **All gate children complete with ROOT SHAs on `main`** (all verified ancestors of HEAD `924557e`):
+  - t_e4dac37f (test-suite run, 5d ago): full suite green on `f755619`
+  - t_d76a8adc (docs verification, 1d ago): theme section verified, build green
+  - t_69274e45 (fixtures): `test_theme.py` fixtures landed
+  - t_34099b6c (UI toggle tests): `test_theme_toggle_ui.py` landed
+  - t_d8e1f408 (coverage): theme coverage 100% on fixtures
+  - t_3bc128db (M9 root): ThemeManager API `4415bbd`, View-menu toggle `5c0e063`, integration tests `71707e5`
+  - t_e2cb2412 (docs): user guide theme section verified, screenshots committed
+
+**Verdict: M9 Theme Switching gate PASSED** — ThemeManager API implemented with settings persistence, View menu toggle wired (Light/Dark radios + Switch Theme command), comprehensive test suite green (136 M9 tests, 1472 total, 96% coverage on theme_manager.py), documentation chapter verified with real screenshots, mkdocs build green, all artifacts committed and pushed to remote main.
+
