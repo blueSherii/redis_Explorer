@@ -828,9 +828,13 @@ topology swaps only its own fields.
 
 #### Choosing a topology
 
-The topology radio group sits above every other field so the chosen
-mode is explicit before connecting. Invalid input never opens a
-socket: validation problems appear next to the **Connect** button.
+The **Topology** selector sits in the dialog's **Connection** group,
+above the server panels, so the chosen mode is explicit before you
+fill anything in. Switching topology swaps only that panel — values
+typed into the other panels are kept while you compare. Invalid input
+never opens a socket: **Save** and **Test Connection** both validate
+first, and every problem is listed as a red `Field: message` line
+(see [Connection Manager](#connection-manager)).
 
 - **Standalone** – a single Redis server addressed by host and port.
 - **Cluster** – a sharded Redis Cluster; seed nodes let the client
@@ -841,9 +845,9 @@ socket: validation problems appear next to the **Connect** button.
 
 #### Standalone
 
-Enter **Host**, **Port** (default `6379`) and **DB** index (default
-`0`). One client connection is kept for the session and rebuilt on
-the next command after a connection error.
+Enter **Host**, **Port** (default `6379`) and **Database (db)**
+(default `0`). One client connection is kept for the session and
+rebuilt on the next command after a connection error.
 
 #### Redis Cluster
 
