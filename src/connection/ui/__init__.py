@@ -7,10 +7,13 @@ Public surface:
 * :class:`ConnectionEditorDialog` — modal Add/Edit dialog returning a
   validated :class:`~src.connection.profiles.ConnectionProfile` or ``None``
   on cancel (only defined when Tk bindings are importable).
+* :class:`ConnectionManager` — the wiring seam (card t_08af60df): dialog +
+  persistence (:mod:`src.connection.profiles`) + live Redis testing
+  (:mod:`src.connection.client`). Headless-safe and injectable; the app
+  shell calls :meth:`ConnectionManager.open_dialog`.
 
-Persistence and live-Redis testing are caller concerns: wire the
-``is_name_taken`` and ``on_test`` hooks and save through
-:func:`src.connection.profiles.save_profiles` yourself.
+Persistence and live-Redis testing are *not* features of the dialog
+itself — :class:`ConnectionManager` owns that wiring.
 """
 
 from src.connection.ui.editor import (
@@ -18,11 +21,13 @@ from src.connection.ui.editor import (
     ConnectionEditorError,
     parse_endpoint_list,
 )
+from src.connection.ui.manager import ConnectionManager
 
 __all__ = [
     "ConnectionEditorController",
     "ConnectionEditorError",
     "ConnectionEditorDialog",
+    "ConnectionManager",
     "TK_AVAILABLE",
     "parse_endpoint_list",
 ]

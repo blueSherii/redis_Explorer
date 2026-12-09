@@ -13,14 +13,23 @@ A thin Tk shell around :class:`~src.connection.ui.editor.ConnectionEditorControl
   validated :class:`~src.connection.profiles.ConnectionProfile` and the
   window closes. **Cancel** (or Escape / the window close box) leaves
   ``result`` as ``None`` — never a partially-built profile.
-* **Hooks, not features** — persistence and live-Redis testing are out of
-  scope for this dialog; wire them through the callbacks:
+* **Hooks, not features** — the dialog itself never touches disk and never
+  connects to Redis; wire the real backends through the callbacks (the
+  ready-made wiring lives in :mod:`src.connection.ui.manager`):
 
   - ``is_name_taken``  — read-side persistence hook for duplicate-name
     validation (callable or iterable of existing names).
   - ``on_test``        — receives a validated ``ConnectionProfile`` when
     *Test Connection* is pressed; return truthy for success, raise/return
-    falsy to show an error. The button is disabled when no hook is given.
+    falsy to show an error. A returned object with ``.ok``/``.message``
+    (e.g. :class:`~src.connection.client.ConnectionTestResult`) carries its
+    message through to the status label. The button is disabled when no
+    hook is given.
+  - ``async_test``     — run ``on_test`` in a worker thread so a slow or
+    unreachable server never freezes the UI: the button disables, the
+    status shows "Testing connection…", and ``after()`` polling reports
+    the outcome on the main thread. Default ``False`` keeps the original
+    synchronous behaviour.
 
 * **Headless safety** — importing this module never requires Tk
   (``TK_AVAILABLE``); the class only exists when the bindings load, and no
@@ -35,6 +44,7 @@ Run standalone with::
 from __future__ import annotations
 
 import contextlib
+import threading
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -68,6 +78,12 @@ TOPOLOGY_LABELS: dict[str, TopologyKind] = {
 #: Fixed entry width; keeps the dialog comfortable on 1024px-wide screens.
 ENTRY_WIDTH = 38
 
+#: Poll interval (ms) while an async connection test runs in its worker.
+TEST_POLL_MS = 50
+
+#: Status-label colours per outcome kind.
+STATUS_COLORS = {"error": "#b00020", "ok": "#1a7f37", "info": "#555555"}
+
 
 if TK_AVAILABLE:
 
@@ -88,6 +104,7 @@ if TK_AVAILABLE:
             is_name_taken: Callable[[str], bool] | Iterable[str] | None = None,
             on_test: Callable[[ConnectionProfile], Any] | None = None,
             verify_tls_paths: bool = True,
+            async_test: bool = False,
         ) -> None:
             if master is None:  # pragma: no cover - manual path uses show()
                 master = tk.Tk()
@@ -97,6 +114,9 @@ if TK_AVAILABLE:
                 profile, is_name_taken=is_name_taken, verify_tls_paths=verify_tls_paths
             )
             self._on_test = on_test
+            self._async_test = bool(async_test)
+            self._test_thread: threading.Thread | None = None
+            self._test_poll_id: str | None = None
             self.result: ConnectionProfile | None = None
 
             editing = self.controller.mode == "edit"
@@ -337,9 +357,12 @@ if TK_AVAILABLE:
                 entry.insert(0, path)
 
         def _set_status(self, message: str, *, error: bool = True) -> None:
-            self._status_kind = "error" if error else "ok"
+            self._set_status_kind("error" if error else "ok", message)
+
+        def _set_status_kind(self, kind: str, message: str) -> None:
+            self._status_kind = kind
             self.status_label.configure(
-                text=message, foreground="#b00020" if error else "#1a7f37"
+                text=message, foreground=STATUS_COLORS.get(kind, STATUS_COLORS["error"])
             )
 
         def _format_errors(self, errors: dict[str, str]) -> str:
@@ -378,7 +401,14 @@ if TK_AVAILABLE:
             return self.result
 
         def test_connection(self) -> Any:
-            """Validate, then hand the profile to the injected ``on_test`` hook.
+            """Validate, then run the injected ``on_test`` hook.
+
+            Synchronous by default: the hook runs on the main thread and
+            the outcome is reported immediately. With ``async_test=True``
+            the hook runs in a worker thread — the button disables, the
+            status shows "Testing connection…", and ``after()`` polling
+            reports the outcome on the main thread, so a slow or
+            unreachable server never freezes the UI.
 
             Live Redis testing is *not* implemented here; the hook owner
             decides what "test" means (and its errors are shown redacted —
@@ -392,16 +422,80 @@ if TK_AVAILABLE:
             except ConnectionEditorError as exc:
                 self._set_status(self._format_errors(exc.errors))
                 return None
+            if self._async_test:
+                self._start_async_test(profile)
+                return None
             try:
                 outcome = self._on_test(profile)
             except Exception as exc:  # surface hook failures, redacted
                 self._set_status(f"Test failed: {redact(str(exc))[:200]}")
                 return None
-            if outcome is False:
-                self._set_status("Test failed.")
+            return self._report_test_outcome(outcome)
+
+        def _report_test_outcome(self, outcome: Any) -> Any:
+            """Render a hook outcome: ``False``/``.ok is False`` fails, else succeeds.
+
+            Objects carrying ``.message`` (e.g.
+            :class:`~src.connection.client.ConnectionTestResult`) put their
+            message on the status label; plain hooks keep the original
+            fixed wording. Returns the outcome on success, ``None`` on failure.
+            """
+            ok = getattr(outcome, "ok", outcome)
+            detail = getattr(outcome, "message", None)
+            if ok is False:
+                self._set_status(
+                    f"Test failed: {detail}" if detail else "Test failed."
+                )
                 return None
-            self._set_status("Connection test succeeded.", error=False)
+            self._set_status(detail or "Connection test succeeded.", error=False)
             return outcome
+
+        def _start_async_test(self, profile: ConnectionProfile) -> None:
+            """Run ``on_test`` off the main thread; report via ``after()`` polling.
+
+            The worker thread only fills local boxes — it never touches Tk
+            widgets (tkinter-suite-hygiene: no cross-thread Tcl access).
+            """
+            self.test_button.configure(state=tk.DISABLED)
+            self._set_status_kind("info", "Testing connection…")
+            boxes: dict[str, list] = {"outcome": [], "error": []}
+
+            def worker() -> None:
+                try:
+                    boxes["outcome"].append(self._on_test(profile))
+                except BaseException as exc:  # noqa: BLE001 - reported on main thread
+                    boxes["error"].append(exc)
+
+            self._test_thread = threading.Thread(
+                target=worker, daemon=True, name="connection-test"
+            )
+            self._test_thread.start()
+            self._poll_async_test(boxes)
+
+        def _poll_async_test(self, boxes: dict[str, list]) -> None:
+            """Main-thread poller: re-arm while the worker runs, else report."""
+            thread = self._test_thread
+            if thread is not None and thread.is_alive():
+                try:
+                    self._test_poll_id = self.after(
+                        TEST_POLL_MS, lambda: self._poll_async_test(boxes)
+                    )
+                except tk.TclError:  # dialog destroyed mid-test
+                    self._test_poll_id = None
+                return
+            self._test_poll_id = None
+            try:
+                if not self.winfo_exists():
+                    return  # user closed the dialog while the test ran
+                self.test_button.configure(state=tk.NORMAL)
+            except tk.TclError:
+                return
+            if boxes["error"]:
+                self._set_status(
+                    f"Test failed: {redact(str(boxes['error'][0]))[:200]}"
+                )
+                return
+            self._report_test_outcome(boxes["outcome"][0] if boxes["outcome"] else None)
 
         def cancel(self) -> None:
             """Abort: ``result`` stays ``None``; the window closes."""
@@ -417,6 +511,7 @@ if TK_AVAILABLE:
             is_name_taken: Callable[[str], bool] | Iterable[str] | None = None,
             on_test: Callable[[ConnectionProfile], Any] | None = None,
             verify_tls_paths: bool = True,
+            async_test: bool = False,
         ) -> ConnectionProfile | None:
             """Run the dialog modally and return the profile, or ``None``.
 
@@ -434,6 +529,7 @@ if TK_AVAILABLE:
                     is_name_taken=is_name_taken,
                     on_test=on_test,
                     verify_tls_paths=verify_tls_paths,
+                    async_test=async_test,
                 )
                 dialog.deiconify()  # the window only maps here; __init__ stays headless-safe
                 master.wait_window(dialog)
