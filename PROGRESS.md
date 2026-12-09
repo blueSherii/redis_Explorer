@@ -4259,3 +4259,13 @@ All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`
 
 **Verdict: M6 topology test support complete** — 83 integration tests (65 unit + 18 live Docker) green,
 topology.py coverage 99%, full suite 1460 passed, all artifacts committed and pushed to remote main.
+
+## 2026-12-09 — t_7ce1d326 · Topology Support docs section verified + dialog-UI wording corrected (documentation)
+
+**Card:** `t_7ce1d326` — Add Topology Support docs section
+**Status:** ✅ Done — the Topology Support chapter is on main (landed with t_4c37ed98, `78d25a8`); this run re-verified every claim against the shipped code and corrected the one stale UI description.
+
+- ✅ **Section + examples verified:** "Topology Support" (user_guide.md, after the Connection Manager chapter) covers standalone / Redis Cluster / Sentinel with JSON profile examples for cluster (`cluster.seeds`, `retry_attempts`) and sentinel (`sentinel.sentinels`, `service_name`, sentinel auth) — shapes match `TopologyConfig.from_dict` (flat M2-compatible keys + optional sections; unknown keys rejected with `TopologyConfigError`). Endpoint fields accept commas, spaces or semicolons (`parse_endpoint_list`, `_ENDPOINT_SEP_RE = [,\s;]+` at `src/connection/ui/editor.py` L59); empty seed lists fall back to host/port. Troubleshooting rows match shipped error paths (`MasterResolutionError`, `ClusterDiscoveryError`, `TopologyConfigError`).
+- ✅ **Dialog-UI wording corrected:** "Choosing a topology" described a *radio group* + **Connect** button the app never shipped — `src/ui/topology_selector.py`'s radio UI is not wired into `src/main.py` (only re-exported by `src/ui/__init__.py`); the shipped dialog (`src/connection/ui/dialog.py`, `TOPOLOGY_LABELS` L72, combobox L179) uses a **Topology** combobox with **Test Connection / Save / Cancel** and red `Field: message` validation lines. The subsection now describes the shipped dialog and cross-links to the Connection Manager chapter (whose description was already correct); "**DB** index" → "**Database (db)**" to match the dialog label.
+- ✅ **Gates from ROOT:** markdownlint-cli2 v0.24.2 with MD013 off per repo convention → **0 issues** (raw run: 15 MD013 = 15 baseline — HEAD version identical, all pre-existing width-padded profile-table lines L343–379, none in the edited region); `uv run --with mkdocs mkdocs build --strict` → exit 0, "Documentation built in 0.13 seconds"; built-site internal-link check → **48 refs, 0 broken** (new `#connection-manager` anchor verified both ends); full suite `uv run python -m pytest src/tests -q` → **1460 passed** in 130.57s, exit 0.
+- 📝 Commits: `9af7633` (user_guide wording) + this PROGRESS.md entry, pushed to `redis_Explorer` main (no force).
