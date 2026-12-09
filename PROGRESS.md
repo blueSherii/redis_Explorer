@@ -3967,3 +3967,45 @@ All tests run from `/Users/sherif/lab/redis_Explorer` on clean `main` branch syn
 - ✅ **Verification from ROOT**: Repository clean, all commits on main, pushed to redis_Explorer remote
 
 **Verdict: Key Browser documentation complete and verified** — chapter present, screenshots real and properly referenced, build green, all parent tasks closed.
+
+## 2026-12-09 — M4 · Command Runner UI complete (project-lead — t_b4b329f1)
+
+**Task:** `[M4] Implement command runner UI` (t_b4b329f1)
+
+All acceptance criteria verified from ROOT on `main` @ `5963b59`:
+
+- ✅ **Interactive console widget** (`src/command_runner/ui/console.py`, 939 lines):
+  - Pygments-based syntax highlighting (`RedisCommandLexer`, `RedisHighlighter`)
+  - Tab completion with common-prefix then cycling (`InlineCompleter`)
+  - ↑/↓ history recall with draft preservation (`HistoryRecall`)
+  - Structured output rendering (`format_result`, `RenderedChunk`)
+  - Tk widget (`CommandConsoleWidget`) behind `TK_AVAILABLE` flag
+
+- ✅ **Command execution** (`src/command_runner/executor.py`, `CommandRunner`):
+  - Executes shlex-parsed Redis command lines through connection abstraction
+  - Returns structured `CommandResult` with redis-cli-style formatted output
+  - Server -ERR passthrough, actionable validation errors, monotonic duration_ms
+
+- ✅ **History persistence** (`src/command_runner/history.py`, `JsonFileHistoryStore`):
+  - JSON file persistence with startup restore
+  - Deduplication, configurable limit (default 200)
+  - Debounced daemon-timer autosave + atomic os.replace writes
+
+- ✅ **Integration** (`src/command_runner/integration.py`, `build_command_console`):
+  - Single entry point wiring executor + history + console
+  - `_UNSET` sentinel for explicit `history=None` (no history backend)
+  - Graceful degradation: disconnected Redis, missing Pygments style, broken history path
+
+- ✅ **Tests green**: `uv run python -m pytest src/tests -q` → **1355 passed**, exit 0
+  - Command-runner subset: 78 passed (executor, history, completion, console, integration)
+  - UI behaviour journey: 38 passed (`test_command_runner_ui_behavior.py`)
+
+- ✅ **Headless import**: All M4 modules import cleanly without Tk mainloop
+  - `ConsoleSession` implements `CommandRunnerUI` protocol
+  - No-backend submit returns failure result, never raises
+
+- ✅ **Acceptance criteria met**:
+  - User can type a Redis command → formatted output (verified: submit returns `CommandResult` with transcript chunks)
+  - Command history persists across sessions (verified: `build_command_console(history_path=...)` → close → reopen → `history_store.commands()` contains the command)
+
+**Verdict: M4 Command Runner UI COMPLETE** — all parent tasks landed, tests green, acceptance criteria verified from ROOT.
