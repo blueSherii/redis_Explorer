@@ -4160,3 +4160,26 @@ All deliverables verified from ROOT `/Users/sherif/lab/redis_Explorer` on `main`
 - ✅ **TTL analysis note**: the third MANIFEST §1 visualisation requirement (TTL analysis) has no chart module in `src/visualization` yet (M5 scope is memory chart, key distribution, server-info dashboard); the test file documents that a golden section must be added when a TTL chart lands.
 
 **Verdict: deterministic visualization tests complete** — golden-render suite landed, 41 tests green, 94% coverage on tested modules, full suite 1460 passed, committed and pushed to `main`.
+
+## 2026-12-09 — M5 · Visualisation gate PASSED (project-lead · t_24ba196d)
+
+**Task:** `[M5] Gate: verify visualisation` (t_24ba196d)
+
+- ✅ Full test suite green from ROOT on main @ e15970f:
+  `uv sync --frozen && uv run python -m pytest src/tests -q --cov=src --cov=src/packaging --cov-config=.coveragerc --cov-fail-under=90`
+  → **1460 passed**, coverage **96.69%** (≥90% gate), exit 0.
+- ✅ Documentation build succeeds: `uv run --with mkdocs mkdocs build` → exit 0,
+  "Documentation built in 0.15 seconds".
+- ✅ Data Visualisation chapter present at `site/user_guide/index.html#data-visualisation`
+  (verified at line 822).
+- ✅ All six parent cards complete with ROOT-repo SHAs on `redis_Explorer/main`:
+  - t_30c0c24a (test lane) @ a12b332
+  - t_7b90631a (deterministic tests) @ f8412d8
+  - t_90da2aa1 (docs verification) @ 4eb6c80
+  - t_c02fb2e4 (gate consolidation) @ f0adf72
+  - t_de20a928 (core charts) @ 596ff04
+  - t_df52ea32 (documentation) @ 47af1a6
+
+**Verdict: M5 Visualisation gate PASSED** — full test suite (1460 passed, cov 96.69%),
+docs build green, Data Visualisation chapter verified. All parent artifacts landed and
+pushed to remote main.
