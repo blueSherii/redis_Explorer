@@ -1087,27 +1087,31 @@ the ring buffer is capped at `slowlog-max-len`.
 ### Export and Import
 
 Export saves the values of selected keys to a JSON snapshot file; Import
-loads such a snapshot back into the connected Redis instance. The feature
-ships as two named commands in the command-runner registry —
-**Export Keys…** (`export_keys`) and **Import Snapshot…**
-(`import_snapshot`) — each opening its own dialog flow. Both require an
-active connection; while disconnected the command reports *"Not connected
-to Redis. Connect first, then retry export."* (or `…retry import.`).
+loads such a snapshot back into the connected Redis instance. Both are
+available from the application's **Data** menu — **Data ▸ Export Keys…**
+and **Data ▸ Import Snapshot…** — each opening its own dialog flow. The
+same flows are registered as the `export_keys` and `import_snapshot`
+commands in the command-runner registry for scripting and headless use.
+Both require an active connection; while disconnected the command reports
+*"Not connected to Redis. Connect first, then retry export."* (or
+`…retry import.`).
 
-> **Current state.** The two commands are registered through
-> `install_export_import_commands()` and attach to any Tk menu via
-> `attach_menus()`, but the main application window's menu bar does not
-> yet list them; menu-bar integration is tracked as follow-up work. Until
-> then the dialogs are reachable through the command-runner registry and
-> headless dialog hosts (see *Scripting and headless use* below), and the
-> snapshot contract itself is fully usable from scripts.
+> **Current state.** Shipped: the menu bar reads **File ▸ Data ▸ View ▸
+> Help**, and the Data menu holds **Export Keys…** and
+> **Import Snapshot…**, which open the TkDialogHost dialogs
+> end-to-end against the live connection. The app wires them through
+> `install_export_import_commands()` with the console's lazy client
+> hook, so (re)connections are picked up without reinstalling; while
+> disconnected, both entries report the documented "connect first" error
+> instead of crashing. The menu shape and both flows are locked by
+> contract tests in `src/tests/test_main_entry.py`.
 
 #### Exporting keys
 
 1. Connect to the Redis instance whose keys you want to save.
-2. Choose **Export Keys…**. A dialog lists every key in the connected
-   database (discovered with `SCAN`); type in the filter box to narrow
-   the list and click rows to check them. **Select all** and
+2. Choose **Data ▸ Export Keys…**. A dialog lists every key in the
+   connected database (discovered with `SCAN`); type in the filter box
+   to narrow the list and click rows to check them. **Select all** and
    **Select none** act on the keys currently matching the filter.
 3. Click **Export**, then choose a destination folder and file name. The
    suggested name is `redis-snapshot-<timestamp>.json`, where the
@@ -1153,10 +1157,10 @@ The snapshot is a versioned JSON document:
 #### Importing keys
 
 1. Connect to the target Redis instance.
-2. Choose **Import Snapshot…** and select a JSON file produced by the
-   Export feature. The application first validates the file's structure
-   and integrity hash; an invalid or tampered snapshot is rejected with
-   an explanatory error dialog and nothing is written.
+2. Choose **Data ▸ Import Snapshot…** and select a JSON file produced
+   by the Export feature. The application first validates the file's
+   structure and integrity hash; an invalid or tampered snapshot is
+   rejected with an explanatory error dialog and nothing is written.
 3. A preview dialog shows the file path, the export timestamp, and the
    key count, together with the warning: "Keys that already exist will
    be overwritten." Click Yes to apply or No to abort cleanly.
@@ -1335,10 +1339,6 @@ selection and a command item for one-click toggling.*
 - Export/import handles string values only; keys holding other Redis
   types (lists, sets, sorted sets, hashes, streams) cannot be included
   in a snapshot yet.
-- The main application window does not yet list **Export Keys…** and
-  **Import Snapshot…** on its menu bar; the commands are available
-  through the command-runner registry (`install_export_import_commands`,
-  `attach_menus`, `dispatch`) and headless dialog hosts.
 - The Key Browser lists, searches, and deletes keys only: TTL editing
   and data-type filtering (MANIFEST §5 M3) are not implemented, the
   `Type / TTL` column is read-only, and deletion works on one selected
