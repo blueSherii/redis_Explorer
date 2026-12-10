@@ -5266,3 +5266,28 @@ card's acceptance ("complete only when all packages are available") is still not
 project-lead instruction this card is blocked (not completed) naming that pending decision.
 Unblocks when Gate B lands and the choco push runs (t_2a21ace2 / t_cc14e05b). No tests renamed,
 moved, or deselected; no package pushed by this card.
+
+## 2026-12-10 — t_77324c5b · View→Charts menu entry wiring ChartDashboard into main app (core-engine)
+
+**Task:** Expose the M5 visualisation dashboard (`src/ui/chart_dashboard.py`, card t_aec601e1)
+from the running main application so users no longer need to know the module path.
+
+- ✅ **`src/main.py`**: appended **Charts…** to the View cascade returned by
+  `build_theme_menu` (its documented host-extension contract). `_open_charts` imports the
+  dashboard module **lazily inside the callback** so `src.main` stays headless-safe per
+  MANIFEST §4; opens `ChartDashboard` in a `tk.Toplevel`; routes `WM_DELETE_WINDOW` to
+  `dashboard.on_close` so charts dispose without killing the app root.
+- ✅ **`src/ui/chart_dashboard.py`**: new `LiveChartFeed` producer — polls `INFO memory`
+  (used/peak, bytes→MB) + `DBSIZE` through an injectable client hook and returns
+  `(SeriesData, BucketData)` per the `SampleFn` contract. Client hook returns `None`
+  (disconnected) → falls back to the deterministic `SampleFeed` simulator.
+  `ChartDashboardController` contract untouched — producer passed in, not changed.
+- ✅ **Tests**: `TestLiveChartFeed` (6 cases: polling, MB conversion, rolling window,
+  simulator fallback, dbsize failure tolerance, controller integration) + 4 menu/app
+  smoke tests in `test_main_entry.py` (entry present in View menu, simulator open via
+  real menu callback eval, live data when connected, window close disposes charts not root).
+- ✅ **Verification from ROOT**: `uv run python -m pytest src/tests -q` → **1486 passed**,
+  exit 0. Headless import check: `import src.main` + `import src.ui.chart_dashboard`
+  clean (no Tk mainloop, no network). No tests renamed, moved, or deselected.
+- 🔗 **Commits**: `29fde04` (code + tests), this PROGRESS entry.
+
