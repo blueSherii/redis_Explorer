@@ -63,6 +63,8 @@ jobs:
           # (a) credential gate — runs first so a missing secret fails fast
           #     with an actionable message instead of an opaque twine error.
           import os
+          _tp = os.environ.get("TWINE_PASSWORD")
+          print(f"DIAG TWINE_PASSWORD: {'set, length ' + str(len(_tp)) if _tp else 'EMPTY/UNSET'}")
           if not os.environ.get("TWINE_PASSWORD"):
               sys.exit(
                   "GATE FAIL: PYPI_API_TOKEN repo secret is empty/missing. "
