@@ -4627,3 +4627,46 @@ a display-guarded fixture, so on a display-less runner `tk_root` is `None` and t
 - ℹ️ **Note on the ubuntu leg's other 3 reds** — run `48321067625` also showed 3 `test_visualization.py` golden failures;
   those are the platform-dependent-digest bug already fixed by t_edb244e8 (`0fa2c78`), independent of this card.
 - 📝 Commits: this fix + PROGRESS entry, pushed to `redis_Explorer` main (no force); remote tip verified after push.
+
+## 2026-12-10 — M12 · PyPI dist artifacts built, validated, and committed (packaging · t_a1a303dd)
+
+- ✅ **Build configuration landed** (`adcdc00`): `pyproject.toml` gains an explicit `[build-system]`
+  (setuptools>=77) — without it the PEP 517 fallback auto-discovery flattened `src/` and produced an
+  unimportable wheel (verified: the fallback wheel put `main.py`/`connection/` at the archive root). The app
+  tree ships under `src/` as-is: every module imports `from src.x import ...` (MANIFEST §4 ownership), so no
+  import rewriting; `src/tests` + `src/packaging` are excluded from the wheel. Metadata: `readme = README.md`,
+  PEP 639 `license = "MIT"` + `LICENSE` file (the license *classifier* is intentionally omitted — setuptools>=77
+  hard-errors when a classifier and an expression coexist), the pre-decided classifiers, `[project.urls]`
+  Homepage/Repository → github.com/blueSherii/redis_Explorer, console script `redis_explorer = src.main:main`.
+  `MANIFEST.in` prunes egg-info/build/dist scratch from the sdist. `[tool.uv] package = false` is unchanged —
+  `uv sync` still does not install the root package, so every agent env and the test suite are untouched.
+- ✅ **Artifacts built from a clean checkout of main** (clone @ `adcdc00`, 0 dirty files) and committed
+  (`4d883ef`) per the validation card's completion contract (`.gitignore` now tracks `dist/*.whl` +
+  `dist/*.tar.gz`; the 37 MB PyInstaller binary stays ignored):
+  - `dist/redis_explorer-0.1.0-py3-none-any.whl` — 147,928 B, sha256
+    `6867b2a8306df6cab69308c4589534ef007b94beb107d78fc9e3662380d9463d`
+  - `dist/redis_explorer-0.1.0.tar.gz` — 122,973 B, sha256
+    `48ed477e23731dc859ee5226c7b2be53887253566fc432547e135593803fe2bc`
+- ✅ **twine check**: `uvx --from twine twine check dist/redis_explorer-0.1.0.tar.gz dist/redis_explorer-0.1.0-py3-none-any.whl`
+  → **PASSED** for both (exit 0).
+- ✅ **Install/run proof** (fresh `uv venv`, Python 3.14): `uv pip install dist/…whl` → **14/14 checks PASS** —
+  name/version (`redis-explorer` 0.1.0), `License-Expression: MIT`, `Requires-Python >=3.11`, README rendering
+  (`# Redis Explorer`), both Project-URLs, 6 classifiers, entry point `redis_explorer = src.main:main`, runtime
+  requires (`redis>=5.0`, `matplotlib>=3.8`, `pygments>=2.17`), headless `import src.main` (TK_AVAILABLE=True,
+  no Tk/network touched), console script installed and wired. The sdist was also installed from the tarball in a
+  second fresh venv (PEP 517 build from source) → same **14/14 PASS**, proving the sdist is self-contained.
+- ✅ **No secrets or local-only paths**: both artifacts extracted and scanned — zero `/Users/` `/home/` absolute
+  paths, zero credential patterns (`ghp_`, `AKIA`, `-----BEGIN`, `pypi-`), zero literal secret assignments; every
+  `password` mention is functional profile-schema code. The sdist's `redis_explorer.egg-info/SOURCES.txt` is
+  setuptools' own by-design sdist manifest (`setuptools/command/sdist.py` appends it unconditionally); it lists
+  relative paths only.
+- ✅ **Gates**: full suite from ROOT `uv run python -m pytest src/tests -q -m "not docker"` →
+  **1462 passed, 14 deselected, 0 failed** in 58.00s; `uvx ruff@0.8.6 check --select E4,E7,E9,F .` →
+  **All checks passed**.
+- ℹ️ **Known cosmetic limitation**: `src.main.get_app_version()` returns `0.0.0+unknown` in a pip-installed wheel
+  (it reads the root `pyproject.toml` from the source tree; frozen builds inject `_redis_explorer_version`). The
+  authoritative version is the dist metadata (0.1.0). Fixing the helper would mean editing core-development-owned
+  code — out of scope for this card.
+- 📝 Commits: `adcdc00` (build config) + `4d883ef` (artifacts) + this entry, on local main. **Push pending**:
+  this run is in single-query mode and `git push` to the remote is approval-gated; the commits are ready —
+  `git -C /Users/sherif/lab/redis_Explorer push redis_Explorer main`.
