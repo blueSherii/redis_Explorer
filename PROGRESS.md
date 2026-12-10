@@ -5026,3 +5026,62 @@ Exact guard error: "BLOCKED: Command writes to a remote repository … but this
 single-query run (-q) was started by a Hermes turn, not by a user present to approve
 it." Card blocked (capability) with these commands for the human; nothing else is
 outstanding. No tests renamed, moved, or deselected.
+
+## 2026-12-10 — t_2a21ace2 · Push package and verify choco install (packaging)
+
+**Task:** After CI validation, push the .nupkg to Chocolatey using the configured API key/package
+source; verify `choco install redis_explorer` from the public feed, PATH availability, and clean
+uninstall; record version + push result + verification evidence.
+
+### ✅ Gate A resolved — CHOCOLATEY_API_KEY secret is live
+
+- `gh secret list` (blueSherii/redis_Explorer) → `CHOCOLATEY_API_KEY` (added 2026-12-10T13:17:33Z,
+  re-verified live from ROOT this run). GitHub secrets are only readable from CI, so the push runs
+  through the new `.github/workflows/push-chocolatey.yml` (manual `workflow_dispatch` only), which
+  uses `choco push --source https://push.chocolatey.org/` with the repo secret.
+
+### ✅ Push mechanism landed + gate-tested — commit `42e846d`
+
+`.github/workflows/push-chocolatey.yml` (sha256
+`d29eccf36a8722ae7de317f3de561623125daec1f71dd92787450c2ce6bca59a`), dispatch-only — never on
+push/PR:
+
+1. nuspec drift check (`generate_nuspec.py --check`);
+2. **preflight gate** (contract §4.1–§4.4): parses the release-asset URL + checksum pin from
+   `tools/chocolateyInstall.ps1`, downloads the published asset, requires the committed sha256 to
+   match. 404 / placeholder / mismatch ⇒ the run dies **before** pack/push — a package that would
+   fail install for users can never reach the feed;
+3. canonical `choco pack` (nuspec + tools/ exactly as shipped) + nupkg artifact upload;
+4. `choco push` with `CHOCOLATEY_API_KEY`;
+5. community-feed verification: `choco install redis_explorer` (polled ≤20 min for moderation
+   visibility) → PATH auto-shim + `--version` match → clean `choco uninstall` — the literal
+   network install `validate-chocolatey.yml` defers to this card. `mode=verify-only` re-runs just
+   step 5 (moderation-delay fallback).
+
+**Gate-test proof — run [48557313677](https://github.com/blueSherii/redis_Explorer/actions/runs/48557313677)
+(dispatched 2026-12-10T13:31Z on main @ `42e846d`):** the run failed **only** at the preflight
+gate — `GATE FAIL: committed checksum is the all-zeros placeholder. Commit the published asset's
+real sha256 (chocolatey_contract.md §4.4) before pushing.` — and every pack/push/install step was
+**skipped**. Nothing was pushed. The gate behaves exactly as contract §4 requires.
+
+### ❌ Gate B still open — push withheld (project-lead instruction, card comment 14:18)
+
+Re-verified live from ROOT at main tip: `releases/download/v0.1.0/redis_explorer-0.1.0-windows-x64.zip`
+→ **404**; v0.1.0 ships the bare `redis_explorer-v0.1.0-windows-x64.exe` instead;
+`community.chocolatey.org/packages/redis_explorer` → **404**. Pending decision (options in the
+13:24 block comment on the card): (a) Windows zip step in `release.yaml` + re-tag v0.1.0
+(destructive), (b) cut a new version, or (c) bare-exe installer redesign (contract §2 change —
+note the bare exe **is** published with a real checksum: `58e75a77…`, see the `t_4296248d`
+ledger above).
+
+### Resume path (fast once the decision lands)
+
+1. Asset decision executes (release.yaml Windows zip step + re-tag, version bump, or installer
+   redesign) → the §2 asset URL exists.
+2. Commit the published asset's real sha256 into `chocolateyInstall.ps1` (§4.4) — packaging.
+3. `gh workflow run push-chocolatey.yml` → gate passes → pack → push → community-feed
+   install/PATH/uninstall verification in one run.
+4. Record push result + verification evidence here; complete the card.
+
+Card re-blocked (needs_input) on the Gate B decision. No tests renamed, moved, or deselected; no
+package pushed.
