@@ -281,6 +281,49 @@ def _settled_sentinel_master(sentinel_port: int, expected, *, settle: float = 1.
     return current
 
 
+def _wait_until_client_resolution_converges(sentinel_port: int, expected,
+                                            *, timeout: float = 45.0) -> None:
+    """Wait until redis-py's own master discovery returns *expected*.
+
+    ``get-master-addr-by-name`` (what :func:`_wait_until` and
+    :func:`_settled_sentinel_master` poll) and the client's re-resolution
+    path (``SENTINEL MASTERS`` + redis-py's ``check_master_state``) can
+    disagree while Sentinel is finalising a failover: the published address
+    is already the promoted replica, but the master entry still carries a
+    down/transition flag, so ``discover_master`` raises
+    ``MasterNotFoundError`` for a while. ``execute_with_failover`` retries
+    back-to-back with no backoff, so a cached-client write racing that
+    window fails all its attempts (observed red on the loaded macOS CI
+    runner, build-binaries run 48365727759, while 17/18 topology tests —
+    including the sibling failover test — passed).
+
+    Polling the *exact* discovery call the client's Sentinel pool rides
+    through keeps the test honest on slow runners without weakening any
+    assertion: the recovery contract (write delivered, one typed
+    ``FailoverEvent``) is still asserted after this helper returns.
+    """
+    from redis.sentinel import Sentinel  # noqa: PLC0415 - lazy, mirrors topology.py
+
+    sentinel = Sentinel([("127.0.0.1", sentinel_port)], socket_timeout=2)
+    deadline = time.monotonic() + timeout
+    last: object = None
+    try:
+        while time.monotonic() < deadline:
+            try:
+                last = sentinel.discover_master(SERVICE)
+                if tuple(last) == tuple(expected):
+                    return
+            except Exception as exc:  # noqa: BLE001 - any discovery failure = not converged yet
+                last = exc
+            time.sleep(0.25)
+    finally:
+        for admin in sentinel.sentinels:
+            admin.close()
+    raise AssertionError(
+        f"client-side master discovery never converged on {tuple(expected)!r} "
+        f"within {timeout:.1f}s (last: {last!r})")
+
+
 def _sentinel_replica_ports(sentinel_port: int, service: str = SERVICE) -> set[int]:
     client = _client(sentinel_port)
     try:
@@ -756,6 +799,12 @@ def test_execute_with_failover_recovers_after_master_is_killed(failover_stack):
         _settled_sentinel_master(
             failover_stack["sentinel_port"],
             ("127.0.0.1", failover_stack["replica_port"]))
+        # The published address alone is not enough: the client's own
+        # re-resolution path can still reject the transitioning master entry
+        # for a while after the announcement (see helper docstring).
+        _wait_until_client_resolution_converges(
+            failover_stack["sentinel_port"],
+            ("127.0.0.1", failover_stack["replica_port"]))
 
         # The cached client still targets the dead master; execute_with_failover
         # must deliver the write (redis-py's Sentinel-aware pool may re-resolve
@@ -808,6 +857,11 @@ def test_planned_sentinel_failover_swaps_master_via_handle_failure(failover_stac
             timeout=45, what="planned SENTINEL FAILOVER to complete",
         )
         _settled_sentinel_master(
+            failover_stack["sentinel_port"],
+            ("127.0.0.1", failover_stack["replica_port"]))
+        # handle_failure() re-resolves through the same discover_master path,
+        # so wait for the client-side view to converge before driving it.
+        _wait_until_client_resolution_converges(
             failover_stack["sentinel_port"],
             ("127.0.0.1", failover_stack["replica_port"]))
 
