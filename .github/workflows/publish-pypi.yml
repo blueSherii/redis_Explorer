@@ -46,8 +46,6 @@ permissions:
 
 env:
   REDEX_PYPI_TOKEN: "***"
-  PROBE_TOKEN: "***"
-  ZZZ_PLAIN_NAME: "***"
 
 jobs:
   publish:
@@ -84,11 +82,6 @@ jobs:
           #     chars, e.g. "pypi-..."). Never print the value — lengths only.
           import os
           _tp = os.environ.get("REDEX_PYPI_TOKEN") or ""
-          # TEMP DIAG (t_236c2007, revert after): shape only — never the value
-          import hashlib as _hl
-          for _n in ("REDEX_PYPI_TOKEN", "PROBE_TOKEN", "ZZZ_PLAIN_NAME"):
-              _v = os.environ.get(_n) or ""
-              print(f"GATE-DIAG: {_n} len={len(_v)} empty={not _v} placeholder={_v == '***'} sha256_12={_hl.sha256(_v.encode()).hexdigest()[:12]}")
           if not _tp or _tp == "***" or len(_tp) < 20:
               sys.exit(
                   "GATE FAIL: PYPI_API_TOKEN repo secret is missing or not a valid "
