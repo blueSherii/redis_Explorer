@@ -4922,3 +4922,58 @@ unzip /tmp/redis_explorer-v0.1.0-macos-arm64.zip -d /tmp/redis_explorer_test
 **Release**: v0.1.0 published at 2026-12-10T10:48:46Z with 9 assets including macOS zip
 
 **Next Steps**: Submit PR to homebrew-core (requires separate tap repository or homebrew-core contribution process)
+
+## 2026-12-10 — t_4296248d · Verify release artifacts are downloadable (packaging)
+
+**Task:** After CI went green (parent `t_5697d296`, full M12 pipeline GREEN at tip
+`35fec3f`), verify every required package/artifact for all supported platforms is present
+and downloadable — PyPI / Homebrew / Chocolatey / installers — with checksums verified.
+ROOT synced with remote first: local `main` == `redis_Explorer/main` == `938f319`.
+
+### ✅ Verified available (all 9 release assets downloaded from the live GitHub Release and hashed locally)
+
+GitHub Release **v0.1.0** (published 2026-12-10T10:48:46Z, tag target `main`, run 48528148250):
+
+| Asset | Size (B) | sha256 (computed == sidecar == SHA256SUMS.txt == GitHub digest) |
+|---|---|---|
+| `redis_explorer-v0.1.0-linux-x64` | 66,779,088 | `99d74f3aa17082008412dd81c36c78165811cdd85afadbd8bb5a1a66dd783b0e` |
+| `redis_explorer-v0.1.0-macos-arm64` | 34,094,464 | `17a0c49f7473126e7dd2817529e24032860fe97a92c970704d81cdf3a2b13437` |
+| `redis_explorer-v0.1.0-macos-arm64.zip` | 33,737,757 | `631511c5779fb53d0091c708ec30e3eeb957572de48339f2f62b10188fdf725d` |
+| `redis_explorer-v0.1.0-windows-x64.exe` | 45,171,775 | `58e75a77ee0af21b423f2f3d96d85e427702e5183a4f2e7a06a236bf985d7745` |
+| + 4 per-file `.sha256` sidecars + `SHA256SUMS.txt` | — | all contents match the computed hashes above |
+
+- **Platform coverage**: linux-x64, macos-arm64 (raw + Homebrew zip), windows-x64 — complete.
+- **Run proof (release asset bytes, this host)**: unzip
+  `redis_explorer-v0.1.0-macos-arm64.zip` → `./redis_explorer --version` →
+  `redis_explorer 0.1.0`, exit **0**.
+- **Homebrew**: `homebrew/redis_explorer.rb` on `main` — formula URL returns **200** and its
+  pinned `sha256 631511c5…` equals the published zip asset's computed hash. (homebrew-core
+  submission is still an open external next step per `t_7e129566`.)
+- **PyPI dist artifacts on `main`** (not yet uploaded): `dist/redis_explorer-0.1.0-py3-none-any.whl`
+  (147,928 B) + `dist/redis_explorer-0.1.0.tar.gz` (122,973 B) — twine check PASSED in `t_a1a303dd`.
+
+### ❌ Not available — publication gaps (blockers for this card's acceptance)
+
+1. **PyPI: 404.** `https://pypi.org/pypi/redis_explorer/json` and `redis-explorer` both return
+   404 — the package has never been uploaded. Upload card `t_236c2007` (packaging) is in
+   **triage** (auto-escalated block loop): an exhaustive credential sweep found no PyPI token
+   (env, `~/.pypirc`, keychain, keyring, `~/.hermes/.env`, CI secrets, trusted-publisher path);
+   the card forbids fabricating/hardcoding tokens. Needs a PyPI API token via
+   `TWINE_USERNAME`/`TWINE_PASSWORD` or a CI trusted-publisher setup. Related: `t_92326d00`
+   (project-lead, todo).
+2. **Chocolatey: 404.** `community.chocolatey.org` has no `redis_explorer` package. Push card
+   `t_2a21ace2` (packaging) is **blocked**: no Chocolatey API key or package source exists
+   anywhere on this host. Additionally the package itself is not installable from the published
+   release: `chocolatey/tools/chocolateyInstall.ps1` pins
+   `redis_explorer-0.1.0-windows-x64.zip` → **404** (v0.1.0 ships the bare
+   `redis_explorer-v0.1.0-windows-x64.exe` instead) with an all-zero placeholder sha256; the
+   green `Validate Chocolatey` CI run (48543474773) only exercises a local ci-feed substitute,
+   never the real release asset. Related: `t_cc14e05b` (project-lead, todo).
+
+### Verdict
+
+Installers (3 platforms) + Homebrew formula: **verified downloadable, checksums correct, run
+proof green**. PyPI + Chocolatey: **not published** — both blocked on credentials only a human
+can provide, tracked in `t_236c2007` / `t_2a21ace2` / `t_92326d00` / `t_cc14e05b`. Per this
+card's acceptance ("complete only when all packages are available") it is blocked, not
+completed. No tests renamed, moved, or deselected; no artifacts modified.
