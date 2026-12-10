@@ -4697,3 +4697,34 @@ a display-guarded fixture, so on a display-less runner `tk_root` is `None` and t
   `git -C /Users/sherif/lab/redis_Explorer push redis_Explorer main` runs (or approvals are set to approve
   and this card re-queued). On resume: verify remote tip, wait for the validate-chocolatey run, record the
   run URL + canonical nupkg sha256 (`chocolatey-nupkg` artifact → NUPKG_SHA256.txt), flip this line, complete.
+
+---
+
+## 2026-12-10 — CI verification on main (testing)
+
+**Task:** `t_a3b53e5e` Verify default branch CI status and handle outcome
+
+- ✅ **CI workflow green** on main tip `a243fac`: run
+  [48365727807](https://github.com/blueSherii/redis_Explorer/actions/runs/48365727807) — lint +
+  test(3.11/3.12/3.13) all pass (coverage gate ≥90% enforced).
+- ⚠️ **Build binaries was red** on the same tip: run
+  [48365727759](https://github.com/blueSherii/redis_Explorer/actions/runs/48365727759) — ubuntu +
+  windows green, macOS leg failed `test_execute_with_failover_recovers_after_master_is_killed` with
+  `redis.sentinel.MasterNotFoundError: No master found for 'mymaster'` (1 failed, 1461 passed).
+- 🔍 **Root cause (flaky race, not a regression):** the test's settle check polls
+  `get-master-addr-by-name`, but the client's re-resolution path (`SENTINEL MASTERS` + redis-py
+  `check_master_state`) rejects a master entry still flagged down while Sentinel finalises the
+  failover. `execute_with_failover` retries back-to-back with no backoff, so a cached-client write
+  racing that window burns all attempts on a loaded runner. The test code is unchanged since the
+  last green Build binaries run (`48114197621` @ `ab0992f`) — environment-dependent, not
+  deterministic (local repro: 18/18, plus 15/15 stress iterations under CPU load).
+- ✅ **Fix committed** (`770403c`, testing-owned `src/tests/`): new
+  `_wait_until_client_resolution_converges` helper polls redis-py's own `discover_master` — the
+  exact call the client pool rides through — until it returns the promoted replica, wired into both
+  failover tests. No assertion weakened; recovery contract unchanged. Gates: 18/18 topology tests,
+  `uvx ruff@0.8.6 check --select E4,E7,E9,F .` clean.
+- ✅ **Re-run confirms flake:** `gh run rerun 48365727759 --failed` → macOS job green in 2m37s;
+  all three legs now ✓ on the same run.
+- 📝 **Push pending:** local main is 4 commits ahead of `redis_Explorer/main` (`adcdc00`, `4d883ef`,
+  `c4a4133` from t_a1a303dd + `770403c` this fix). This run is in single-query mode and
+  `git push` is approval-gated; once pushed, the push-triggered runs re-verify the fix itself.
