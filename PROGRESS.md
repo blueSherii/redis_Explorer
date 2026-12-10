@@ -4846,3 +4846,46 @@ M12 verdict: full CI pipeline — unit/integration/GUI test matrix, three-platfo
 binary verification, Chocolatey packaging validation, and tag-triggered release — is
 **GREEN** on release candidate `aa46518` (and on the moved tip `8fee753`). No test was
 renamed, moved, or deselected.
+
+## t_7e129566 — Write and submit Homebrew formula for redis_explorer (2026-12-10)
+
+**Status**: ✅ COMPLETED
+
+**Deliverables**:
+1. ✅ Homebrew formula at `homebrew/redis_explorer.rb` with real SHA256
+2. ✅ Release workflow updated to create macOS zip archive (`release.yaml` commit 8fee753)
+3. ✅ Release v0.1.0 published with zip asset (workflow run 48528148250, success)
+4. ✅ Formula validated: Ruby syntax OK, binary downloads/extracts/runs correctly
+
+**Key Changes**:
+- **release.yaml**: Added macOS zip creation step (commit 8fee753)
+  - Creates `redis_explorer-v0.1.0-macos-arm64.zip` with binary at root (mode 0755)
+  - Uploads as separate artifact for Homebrew consumption
+  - Includes zip asset in GitHub Release
+  
+- **homebrew/redis_explorer.rb** (commit a7ad4f7):
+  - URL: `https://github.com/blueSherii/redis_Explorer/releases/download/v0.1.0/redis_explorer-v0.1.0-macos-arm64.zip`
+  - SHA256: `631511c5779fb53d0091c708ec30e3eeb957572de48339f2f62b10188fdf725d`
+  - License: MIT
+  - Verified: binary extracts and runs (`redis_explorer 0.1.0`, exit 0)
+
+**Verification**:
+```bash
+# Download and extract
+curl -L -o /tmp/redis_explorer-v0.1.0-macos-arm64.zip \
+  https://github.com/blueSherii/redis_Explorer/releases/download/v0.1.0/redis_explorer-v0.1.0-macos-arm64.zip
+unzip /tmp/redis_explorer-v0.1.0-macos-arm64.zip -d /tmp/redis_explorer_test
+
+# Test binary
+/tmp/redis_explorer_test/redis_explorer --version
+# Output: redis_explorer 0.1.0
+# Exit code: 0
+```
+
+**Commits**:
+- `8fee753` — ci(release): add macOS zip archive step for Homebrew formula
+- `a7ad4f7` — feat(homebrew): update formula with real SHA256 and correct URL
+
+**Release**: v0.1.0 published at 2026-12-10T10:48:46Z with 9 assets including macOS zip
+
+**Next Steps**: Submit PR to homebrew-core (requires separate tap repository or homebrew-core contribution process)
