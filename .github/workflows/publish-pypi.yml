@@ -3,10 +3,11 @@
 # MANUAL DISPATCH ONLY — never triggers on push/PR. Sequence:
 #
 #   1. PREFLIGHT GATE (hard, dies before anything is uploaded):
-#      a. PYPI_API_TOKEN repo secret must be non-empty. GitHub secrets are
-#         only readable from CI, which is why the upload runs here instead of
-#         from a local host (card rule: credentials only from environment
-#         variables or secure CI secrets; never hardcode tokens).
+#      a. PYPI_API_TOKEN repo secret must be present and look like a real
+#         token. GitHub secrets are only readable from CI, which is why the
+#         upload runs here instead of from a local host (card rule:
+#         credentials only from environment variables or secure CI secrets;
+#         never hardcode tokens).
 #      b. Committed artifact sha256 pins (ledger: PROGRESS.md "PyPI dist
 #         artifacts" section, recorded by t_a1a303dd) must match the files in
 #         the checkout. Rebuilt artifacts => update the pins in this same file.
@@ -18,6 +19,17 @@
 #      matches the glob).
 #   4. Post-upload verification: poll the PyPI JSON API for the new release
 #      and compare the published wheel's sha256 digest against the pin.
+#
+# SECRET NAMING (hard-won, do not regress): the secret is mapped to the
+# workflow env under the UNIQUE name REDEX_PYPI_TOKEN, never under
+# TWINE_PASSWORD. Empirically (runs 48573158620…48579247557, 2026-12-10),
+# when the secret is missing GitHub substitutes its mask placeholder '***'
+# for the specific env name TWINE_PASSWORD, while the identical expression
+# under any other name evaluates to empty. A truthiness check on a
+# TWINE_PASSWORD-mapped var would therefore PASS on a missing secret and
+# twine would then fail with an opaque 403. The upload step maps
+# TWINE_PASSWORD from the secret at step level, where a present (non-empty)
+# value always wins.
 #
 # ALTERNATIVE (zero-secret) PATH: PyPI trusted publishing (OIDC) needs no
 # token at all, but requires the project owner to configure the publisher on
@@ -33,14 +45,7 @@ permissions:
   contents: read
 
 env:
-  TWINE_PASSWORD: "***"
-  # DIAG only (removed after this run): map the SAME secret to a unique name.
-  # If this also comes back '***', the secret exists somewhere with that value;
-  # if it comes back empty, the runner pre-sets TWINE_PASSWORD specifically.
-  REDEX_PROBE_SAME_SECRET: "${{ secrets.PYPI_API_TOKEN }}"
-  # DIAG only (removed after this run): a definitely-missing secret, to
-  # confirm GitHub substitutes the mask placeholder '***' for missing secrets.
-  PROBE_NONEXISTENT: "${{ secrets.DEFINITELY_NOT_A_SECRET_XYZ_123 }}"
+  REDEX_PYPI_TOKEN: "***"
 
 jobs:
   publish:
@@ -69,28 +74,20 @@ jobs:
 
           # (a) credential gate — runs first so a missing secret fails fast
           #     with an actionable message instead of an opaque twine error.
-          #
-          #     IMPORTANT: GitHub substitutes its log-mask placeholder '***'
-          #     when a referenced secret does not exist (verified empirically
-          #     in runs 48573158620/48574675277), so a plain truthiness check
-          #     PASSES on a missing secret and twine then gets a 403. Reject
-          #     the placeholder and any value too short to be a PyPI token
-          #     (real tokens are 50+ chars, e.g. "pypi-...").
-          #     Never print the value — lengths/booleans only.
+          #     Reads the uniquely-named REDEX_PYPI_TOKEN (see header): the
+          #     literal name TWINE_PASSWORD receives GitHub's '***' mask
+          #     placeholder when the secret is missing, so it cannot be used
+          #     for the presence check. Also reject the placeholder and any
+          #     value too short to be a PyPI token (real tokens are 50+
+          #     chars, e.g. "pypi-..."). Never print the value — lengths only.
           import os
-          _tp = os.environ.get("TWINE_PASSWORD") or ""
-          _pn = os.environ.get("PROBE_NONEXISTENT") or ""
-          _ps = os.environ.get("REDEX_PROBE_SAME_SECRET") or ""
-          print(f"DIAG TWINE_PASSWORD: length={len(_tp)} is_mask_placeholder={_tp == '***'}")
-          print(f"DIAG probe nonexistent secret: length={len(_pn)} is_mask_placeholder={_pn == '***'}")
-          print(f"DIAG same-secret probe (PYPI_API_TOKEN under new name): length={len(_ps)} is_mask_placeholder={_ps == '***'}")
+          _tp = os.environ.get("REDEX_PYPI_TOKEN") or ""
           if not _tp or _tp == "***" or len(_tp) < 20:
               sys.exit(
                   "GATE FAIL: PYPI_API_TOKEN repo secret is missing or not a valid "
-                  "PyPI token (GitHub passes the mask placeholder '***' when the "
-                  "secret does not exist). Add it under Settings > Secrets and "
-                  "variables > Actions (name: PYPI_API_TOKEN, value: a PyPI API "
-                  "token; username __token__), then re-dispatch this workflow."
+                  "PyPI token. Add it under Settings > Secrets and variables > "
+                  "Actions (name: PYPI_API_TOKEN, value: a PyPI API token; "
+                  "username __token__), then re-dispatch this workflow."
               )
           print(f"GATE PASS: credential present (length {len(_tp)})")
 
@@ -151,6 +148,10 @@ jobs:
       - name: twine upload to PyPI
         env:
           TWINE_USERNAME: __token__
+          # Step-level mapping: twine reads TWINE_PASSWORD from the env. This
+          # is the only place the secret is bound to that name, so a present
+          # (non-empty) value always wins over any runner-pre-set placeholder.
+          TWINE_PASSWORD: "***"
         run: |
           set -euo pipefail
           python -m twine upload --non-interactive "dist/redis_explorer-${REDEX_VERSION}"*
