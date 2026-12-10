@@ -26,7 +26,9 @@ Get-ChocolateyWebFile -PackageName 'redis_explorer' `
     -ChecksumType64 'sha256' | Out-Null
 
 # Zip contains exactly one entry, redis_explorer.exe at root → tools\redis_explorer.exe.
-Get-ChocolateyUnpack -FileFullPath $zipPath `
+# Get-ChocolateyUnzip is the real Chocolatey helper (bundled 7z.exe, -aoa overwrite,
+# extracts into $toolsDir); no Get-ChocolateyUnpack exists in any choco version.
+Get-ChocolateyUnzip -FileFullPath $zipPath `
     -PackageName 'redis_explorer' `
     -Destination $toolsDir
 
