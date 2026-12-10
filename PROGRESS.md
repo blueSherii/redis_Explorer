@@ -5148,3 +5148,59 @@ macos-arm64, windows-x64). Note: v0.1.0 ships **no** Windows zip asset — the G
 ("complete only when all packages are available") is not met. Both remaining gaps need a human:
 (1) a real PyPI API token, (2) the Gate B asset decision. No tests renamed, moved, or deselected;
 no package pushed by this card.
+
+
+## 2026-12-10 — t_236c2007 · PyPI publish workflow: secret-name collision root-caused + fixed (packaging, run 458)
+
+**Task:** Unblocked by project-lead (15:40 CET, "User approved promotion of PyPI-chain cards to
+ready"). Continue driving the PyPI upload to a verifiable state.
+
+### Root cause of the 403s — definitively identified (not guessed)
+
+The three earlier 403 runs (48573158620 / 48574319243 / 48574675277) all died at `twine upload`
+because `TWINE_PASSWORD` reached twine as GitHub's 3-char `***` mask placeholder. A controlled
+DIAG run (48579247557) mapped the **same** `${{ secrets.PYPI_API_TOKEN }}` expression under two
+different env names and read both via `os.environ` (lengths/booleans only, never the value):
+
+| env name | actual `os.environ` value |
+|---|---|
+| `TWINE_PASSWORD` | `'***'` (len 3) — the mask placeholder |
+| `REDEX_PROBE_SAME_SECRET` | empty (len 0) |
+| `PROBE_NONEXISTENT` (definitely-missing secret) | empty (len 0) |
+
+Conclusion: the secret expression itself evaluates to **empty** (the `PYPI_API_TOKEN` secret does
+not exist — `gh secret list` shows only `CHOCOLATEY_API_KEY`), but GitHub substitutes its `***`
+log-mask placeholder for the **specific env name `TWINE_PASSWORD`** when the secret is missing.
+A truthiness gate on a `TWINE_PASSWORD`-mapped var therefore *passes* on a missing secret, and
+twine then gets an opaque 403. This is a name-collision artifact, not a credential problem.
+
+### Fix landed (`6938440`, pushed to `redis_Explorer/main`)
+
+`.github/workflows/publish-pypi.yml` rewritten:
+- Workflow `env:` now maps the secret under the **unique** name `REDEX_PYPI_TOKEN` — never under
+  `TWINE_PASSWORD`. The preflight gate reads `REDEX_PYPI_TOKEN` and rejects empty / `***` /
+  <20-char values with an actionable message.
+- The `twine upload` step binds `TWINE_PASSWORD: *** at **step level**, where a present
+  (non-empty) value always wins over any runner-pre-set placeholder.
+- All DIAG/probe scaffolding removed; the `***` behavior is documented in the file header so it
+  is not reintroduced.
+
+### Verified from a clean dispatch (run 48582089643, head `6938440`)
+
+- Steps 1–4 (checkout, setup-python, version-from-pyproject) **passed** → YAML valid, workflow sane.
+- Preflight gate **failed exactly as designed** with:
+  `GATE FAIL: PYPI_API_TOKEN repo secret is missing or not a valid PyPI token. Add it under
+  Settings > Secrets and variables > Actions (name: PYPI_API_TOKEN, value: a PyPI API token;
+  username __token__), then re-dispatch this workflow.`
+- twine install/check/upload/verify steps **skipped** — the gate halts the pipeline before any
+  upload, so nothing is ever sent with a placeholder credential.
+
+### Verdict — mechanism complete and verified; still blocked on the one human-provided secret
+
+The publish path is now correct and safe: it fails loudly on a missing/invalid token and will
+upload + self-verify (PyPI JSON API + wheel sha256 digest) the moment a real credential exists.
+The **only** remaining blocker is unchanged and human-only: a real PyPI API token added as the
+`PYPI_API_TOKEN` repo secret (or PyPI trusted publishing configured on pypi.org). No local
+credential exists (run-2 exhaustive sweep). Upload is irreversible — 0.1.0 permanently claims the
+name — so it is not attempted without the real secret. Card blocked (needs_input); no tests
+renamed, moved, or deselected; no package pushed.
