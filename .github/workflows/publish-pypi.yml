@@ -34,6 +34,9 @@ permissions:
 
 env:
   TWINE_PASSWORD: "***"
+  # DIAG only (removed after this run): a definitely-missing secret, to
+  # confirm GitHub substitutes the mask placeholder '***' for missing secrets.
+  PROBE_NONEXISTENT: "${{ secrets.DEFINITELY_NOT_A_SECRET_XYZ_123 }}"
 
 jobs:
   publish:
@@ -62,21 +65,28 @@ jobs:
 
           # (a) credential gate — runs first so a missing secret fails fast
           #     with an actionable message instead of an opaque twine error.
+          #
+          #     IMPORTANT: GitHub substitutes its log-mask placeholder '***'
+          #     when a referenced secret does not exist (verified empirically
+          #     in runs 48573158620/48574675277), so a plain truthiness check
+          #     PASSES on a missing secret and twine then gets a 403. Reject
+          #     the placeholder and any value too short to be a PyPI token
+          #     (real tokens are 50+ chars, e.g. "pypi-...").
+          #     Never print the value — lengths/booleans only.
           import os
-          _tp = os.environ.get("TWINE_PASSWORD")
-          print(f"DIAG TWINE_PASSWORD: {'set, length ' + str(len(_tp)) if _tp else 'EMPTY/UNSET'}")
-          # 3-char values cannot be credentials (PyPI tokens are 50+ chars);
-          # repr is safe to log for diagnosing env injection.
-          if _tp and len(_tp) <= 8:
-              print(f"DIAG TWINE_PASSWORD repr: {repr(_tp)}")
-          print(f"DIAG related env keys: {sorted(k for k in os.environ if any(s in k.upper() for s in ('TWINE', 'PYPI')))}")
-          if not os.environ.get("TWINE_PASSWORD"):
+          _tp = os.environ.get("TWINE_PASSWORD") or ""
+          _pn = os.environ.get("PROBE_NONEXISTENT") or ""
+          print(f"DIAG TWINE_PASSWORD: length={len(_tp)} is_mask_placeholder={_tp == '***'}")
+          print(f"DIAG probe nonexistent secret: length={len(_pn)} is_mask_placeholder={_pn == '***'}")
+          if not _tp or _tp == "***" or len(_tp) < 20:
               sys.exit(
-                  "GATE FAIL: PYPI_API_TOKEN repo secret is empty/missing. "
-                  "Add it under Settings > Secrets and variables > Actions "
-                  "(value: a PyPI API token, username __token__), then "
-                  "re-dispatch this workflow."
+                  "GATE FAIL: PYPI_API_TOKEN repo secret is missing or not a valid "
+                  "PyPI token (GitHub passes the mask placeholder '***' when the "
+                  "secret does not exist). Add it under Settings > Secrets and "
+                  "variables > Actions (name: PYPI_API_TOKEN, value: a PyPI API "
+                  "token; username __token__), then re-dispatch this workflow."
               )
+          print(f"GATE PASS: credential present (length {len(_tp)})")
 
           version = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
 
