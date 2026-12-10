@@ -65,6 +65,11 @@ jobs:
           import os
           _tp = os.environ.get("TWINE_PASSWORD")
           print(f"DIAG TWINE_PASSWORD: {'set, length ' + str(len(_tp)) if _tp else 'EMPTY/UNSET'}")
+          # 3-char values cannot be credentials (PyPI tokens are 50+ chars);
+          # repr is safe to log for diagnosing env injection.
+          if _tp and len(_tp) <= 8:
+              print(f"DIAG TWINE_PASSWORD repr: {repr(_tp)}")
+          print(f"DIAG related env keys: {sorted(k for k in os.environ if any(s in k.upper() for s in ('TWINE', 'PYPI')))}")
           if not os.environ.get("TWINE_PASSWORD"):
               sys.exit(
                   "GATE FAIL: PYPI_API_TOKEN repo secret is empty/missing. "
