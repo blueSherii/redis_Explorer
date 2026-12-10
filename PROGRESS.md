@@ -5204,3 +5204,65 @@ The **only** remaining blocker is unchanged and human-only: a real PyPI API toke
 credential exists (run-2 exhaustive sweep). Upload is irreversible — 0.1.0 permanently claims the
 name — so it is not attempted without the real secret. Card blocked (needs_input); no tests
 renamed, moved, or deselected; no package pushed.
+
+## 2026-12-10 — t_4296248d · Verify release artifacts are downloadable (packaging, run 4)
+
+**Task:** Unblocked by project-lead (17:32 CET): `PYPI_API_TOKEN` repo secret confirmed present
+(added 2026-12-10T16:28:36Z), PyPI upload in flight via sibling `t_236c2007`. Instructions: poll
+PyPI until 200, re-verify Homebrew + GitHub release, treat Chocolatey's absence as the known
+Gate B gate (not a new failure).
+
+### ✅ PyPI — LIVE (first time this card has seen it green)
+
+- Poller caught `https://pypi.org/pypi/redis_explorer/json` → **HTTP 200 at 16:39:19Z** (attempt 7;
+  attempts 1–6 at 16:36–16:38Z were 404).
+- Published package: **`redis-explorer` 0.1.0** — the only release in the index.
+- Published digests == the committed `dist/` pins (t_a1a303dd ledger, unchanged):
+  - `redis_explorer-0.1.0-py3-none-any.whl` — `6867b2a8306df6cab69308c4589534ef007b94beb107d78fc9e3662380d9463d`
+  - `redis_explorer-0.1.0.tar.gz` — `48ed477e23731dc859ee5226c7b2be53887253566fc432547e135593803fe2bc`
+- **Install proof from the published bytes:** both files downloaded from files.pythonhosted.org;
+  local sha256 == PyPI digests == pins. Throwaway venv `pip install` of the published wheel →
+  rc 0; `importlib.metadata.version('redis-explorer')` → `0.1.0`; console script `redis_explorer`
+  registered. (Full run is a Tkinter GUI — not exercisable headless.)
+- Note: the 16:32:55Z dispatch (run 48594108314) failed its preflight gate — the secret *value*
+  was rejected (empty/`***`/<20 chars) even though the secret name exists. The upload itself
+  completed via sibling `t_236c2007` (direct twine upload from ROOT, the project-lead's sanctioned
+  path) — that card owns the credential details; this card only verified the published result.
+
+### ✅ GitHub Release v0.1.0 — re-verified (fresh downloads this run)
+
+All 9 assets downloaded; computed sha256 == per-file `.sha256` sidecar == `SHA256SUMS.txt`:
+
+| Asset | sha256 |
+|---|---|
+| `redis_explorer-v0.1.0-linux-x64` | `99d74f3aa17082008412dd81c36c78165811cdd85afadbd8bb5a1a66dd783b0e` |
+| `redis_explorer-v0.1.0-macos-arm64` | `17a0c49f7473126e7dd2817529e24032860fe97a92c970704d81cdf3a2b13437` |
+| `redis_explorer-v0.1.0-macos-arm64.zip` | `631511c5779fb53d0091c708ec30e3eeb957572de48339f2f62b10188fdf725d` |
+| `redis_explorer-v0.1.0-windows-x64.exe` | `58e75a77ee0af21b423f2f3d96d85e427702e5183a4f2e7a06a236bf985d7745` |
+
+Run proof on release bytes: unzip macOS zip → `./redis_explorer --version` → `redis_explorer 0.1.0`,
+exit 0. Identical to the run-2/run-3 ledger.
+
+### ✅ Homebrew — formula live, pin correct
+
+`homebrew/redis_explorer.rb` asset URL → 200 (follows redirect to the release zip); pinned sha256
+`631511c5…` == published zip asset. homebrew-core submission remains an external next step.
+
+### ❌ Chocolatey — still 404; gated on the Gate B decision (known, not a new failure)
+
+- `community.chocolatey.org` OData filter and `/packages/redis_explorer` → **404** (re-checked
+  17:44 CET).
+- Gate B still open (t_2a21ace2, triage): `chocolatey/tools/chocolateyInstall.ps1` pins
+  `redis_explorer-0.1.0-windows-x64.zip`, a verified 404 (v0.1.0 ships the bare exe) with an
+  all-zero placeholder checksum. Human decision needed: (a) re-tag v0.1.0 with a Windows zip,
+  (b) cut a new version, or (c) bare-exe installer redesign. Push mechanism + `CHOCOLATEY_API_KEY`
+  are ready (Gate A resolved 13:17Z).
+
+### Verdict — 3 of 4 channels live; card blocked on the Gate B decision
+
+GitHub Release, Homebrew and PyPI are all verified downloadable with correct checksums and a green
+install/run proof. Chocolatey remains unavailable pending the Gate B release decision, so the
+card's acceptance ("complete only when all packages are available") is still not met. Per
+project-lead instruction this card is blocked (not completed) naming that pending decision.
+Unblocks when Gate B lands and the choco push runs (t_2a21ace2 / t_cc14e05b). No tests renamed,
+moved, or deselected; no package pushed by this card.
