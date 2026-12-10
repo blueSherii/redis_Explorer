@@ -1,0 +1,266 @@
+# Push the Chocolatey package to community.chocolatey.org and verify the real
+# install lifecycle from the public feed (kanban t_2a21ace2).
+#
+# MANUAL DISPATCH ONLY — never triggers on push/PR. Two modes:
+#
+#   push-and-verify (default; any input other than 'verify-only')
+#     1. nuspec drift check (generate_nuspec.py --check, incl. install-script
+#        version-pin sync)
+#     2. PREFLIGHT GATE (chocolatey_contract.md §4.1–§4.4): parses the release
+#        asset URL + checksum pin out of tools/chocolateyInstall.ps1, downloads
+#        the published asset and requires the committed sha256 to match it.
+#        404 asset / placeholder / mismatch => the run dies BEFORE anything is
+#        pushed, so a package that would fail install for users can never reach
+#        the feed.
+#     3. canonical choco pack (nuspec + tools/ exactly as shipped) + artifact
+#     4. choco push --source https://push.chocolatey.org/ using the
+#        CHOCOLATEY_API_KEY repo secret. GitHub secrets are only readable from
+#        CI, which is why the push runs here instead of from a local host.
+#     5. community-feed verification: choco install redis_explorer (polled up
+#        to 20 min for moderation visibility) -> PATH auto-shim resolves ->
+#        redis_explorer --version matches pyproject -> choco uninstall -> PATH
+#        entry/shim/package dir/listing all gone. This is the literal network
+#        install validate-chocolatey.yml defers to this card.
+#
+#   verify-only
+#     Skips drift/gate/pack/push; runs step 5 alone. Use when the package was
+#     already pushed (e.g. moderation delay made the first verify poll time
+#     out) or to re-prove the feed install after release-asset changes.
+---
+name: Push Chocolatey package
+
+"on":
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: >-
+          push-and-verify (default) = preflight gate + choco pack + push +
+          community-feed install/uninstall verification. verify-only = package
+          already pushed; just verify install/uninstall from the community feed.
+        type: choice
+        required: true
+        default: push-and-verify
+        options:
+          - push-and-verify
+          - verify-only
+
+permissions:
+  contents: read
+
+env:
+  CHOCOLATEY_API_KEY: "${{ secrets.CHOCOLATEY_API_KEY }}"
+
+jobs:
+  push-and-verify:
+    name: choco push + community-feed verify (windows-x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version from pyproject (single source of truth)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          if ($LASTEXITCODE -ne 0) { throw "pyproject version read failed (exit=$LASTEXITCODE)" }
+          "REDEX_VERSION=$v" | Add-Content -Path $env:GITHUB_ENV
+          "pyproject version: $v"
+
+      # Push steps are gated on `!= 'verify-only'` (not `== 'push-and-verify'`)
+      # so a dispatch that somehow carries an empty/unknown input still takes
+      # the fully-guarded path instead of silently skipping the push.
+      - name: Nuspec drift check (generated from pyproject)
+        if: github.event.inputs.mode != 'verify-only'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python chocolatey/generate_nuspec.py --check
+          if ($LASTEXITCODE -ne 0) { throw "generate_nuspec.py --check exit=$LASTEXITCODE" }
+
+      - name: Preflight gate — release asset published + checksum pin matches (contract §4.1–§4.4)
+        if: github.event.inputs.mode != 'verify-only'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, pathlib, re, sys, urllib.error, urllib.request
+
+          script = pathlib.Path("chocolatey/tools/chocolateyInstall.ps1").read_text()
+          version = re.search(r"\$version\s*=\s*'([^']+)'", script).group(1)
+          zip_name = re.search(r'\$zipName\s*=\s*"([^"]+)"', script).group(1).replace("$version", version)
+          url = (re.search(r'\$zipUrl\s*=\s*"([^"]+)"', script).group(1)
+                 .replace("$version", version).replace("$zipName", zip_name))
+          committed = re.search(r"\$zipSha256\s*=\s*'([0-9a-fA-F]{64})'", script).group(1).lower()
+
+          if not url.startswith("https://github.com/"):
+              sys.exit(f"GATE FAIL: could not parse a GitHub release URL from "
+                       f"chocolateyInstall.ps1 (got {url!r})")
+          if committed == "0" * 64:
+              sys.exit("GATE FAIL: committed checksum is the all-zeros placeholder. "
+                       "Commit the published asset's real sha256 "
+                       "(chocolatey_contract.md §4.4) before pushing.")
+
+          req = urllib.request.Request(url, headers={"User-Agent": "push-chocolatey-ci"})
+          try:
+              with urllib.request.urlopen(req) as r:
+                  sha = hashlib.sha256(r.read()).hexdigest()
+          except urllib.error.HTTPError as e:
+              if e.code == 404:
+                  sys.exit(f"GATE FAIL: {url} -> 404. The release asset does not "
+                           "exist yet, so the package would fail install for every "
+                           "user. Refusing to push (contract §4.1–§4.2; the Windows "
+                           "zip asset decision is still pending).")
+              sys.exit(f"GATE FAIL: unexpected HTTP {e.code} for {url}")
+
+          if sha != committed:
+              sys.exit(f"GATE FAIL: published asset sha256 {sha} != committed pin "
+                       f"{committed}. Commit the real published checksum (§4.4) "
+                       "and re-run.")
+
+          print(f"GATE PASS: {url}")
+          print(f"published sha256 == committed pin: {sha}")
+          PY
+
+      - name: Canonical choco pack (nuspec + tools staging, exactly as shipped)
+        if: github.event.inputs.mode != 'verify-only'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Same staging as validate-chocolatey.yml: choco packs everything
+          # under the nuspec directory, so stage the two shipping components
+          # only (nuspec + tools/) — exactly what publishing should ship.
+          $stage = Join-Path $env:RUNNER_TEMP 'pack-canonical'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item chocolatey/redis_explorer.nuspec $stage
+          Copy-Item chocolatey/tools (Join-Path $stage 'tools') -Recurse
+          Push-Location $stage
+          choco pack redis_explorer.nuspec
+          if ($LASTEXITCODE -ne 0) { throw "choco pack exit=$LASTEXITCODE" }
+          Pop-Location
+          New-Item -ItemType Directory -Force dist-choco | Out-Null
+          $nupkg = Join-Path $stage "redis_explorer.$env:REDEX_VERSION.nupkg"
+          Copy-Item $nupkg dist-choco/
+          $hash = (Get-FileHash -Algorithm SHA256 $nupkg).Hash.ToLowerInvariant()
+          "canonical nupkg sha256=$hash" | Tee-Object -FilePath NUPKG_SHA256.txt
+          Add-Content -Path $env:GITHUB_ENV -Value "REDEX_NUPKG_SHA256=$hash"
+
+      - name: Upload nupkg (pushed-artifact record)
+        if: github.event.inputs.mode != 'verify-only'
+        uses: actions/upload-artifact@v4
+        with:
+          name: chocolatey-nupkg-pushed
+          path: |
+            dist-choco/redis_explorer.*.nupkg
+            NUPKG_SHA256.txt
+          if-no-files-found: error
+
+      - name: choco push to community.chocolatey.org
+        if: github.event.inputs.mode != 'verify-only'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:CHOCOLATEY_API_KEY) {
+            throw 'CHOCOLATEY_API_KEY repo secret is empty/missing — add it under Settings > Secrets and variables > Actions'
+          }
+          $nupkg = "dist-choco/redis_explorer.$env:REDEX_VERSION.nupkg"
+          if (-not (Test-Path $nupkg)) { throw "nupkg not found: $nupkg" }
+          choco push $nupkg --source 'https://push.chocolatey.org/' --api-key $env:CHOCOLATEY_API_KEY
+          if ($LASTEXITCODE -ne 0) { throw "choco push exit=$LASTEXITCODE" }
+          'choco push accepted by community.chocolatey.org'
+
+      - name: choco install from the community feed (polled for moderation visibility)
+        shell: pwsh
+        run: |
+          # Runs in both modes. Fresh runner => nothing preinstalled. The poll
+          # absorbs community-repo moderation delay; a non-visibility failure
+          # (e.g. asset download/checksum error) fails immediately instead of
+          # looping. No $ErrorActionPreference=Stop here: native-command stderr
+          # is captured via 2>&1 and classified by the loop below.
+          $deadline = (Get-Date).AddMinutes(20)
+          $installed = $false
+          $attempt = 0
+          while ((Get-Date) -lt $deadline) {
+            $attempt++
+            "install attempt $attempt ..."
+            $out = choco install redis_explorer -y --no-progress 2>&1 | Out-String
+            Write-Host $out
+            if ($LASTEXITCODE -eq 0) { $installed = $true; break }
+            if ($out -match '(?i)not found|cannot be installed|no packages') {
+              "package not visible in the feed yet (moderation?); retry in 60s"
+              Start-Sleep -Seconds 60
+              continue
+            }
+            throw "choco install failed with a non-visibility error (exit=$LASTEXITCODE)"
+          }
+          if (-not $installed) {
+            throw 'redis_explorer still not installable after 20 min — moderation delay? Re-dispatch with mode=verify-only once it is visible.'
+          }
+          'choco install redis_explorer: OK from community.chocolatey.org'
+
+      - name: Verify PATH shim and --version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Fresh PowerShell step -> fresh process; resolution proves PATH, not
+          # any cached Get-Command. Same assertions as validate-chocolatey.yml.
+          $whereOut = & where.exe redis_explorer
+          if ($LASTEXITCODE -ne 0) { throw 'redis_explorer not found on PATH after install' }
+          "where.exe redis_explorer ->"
+          $whereOut
+          $expected = [IO.Path]::Combine($env:ChocolateyInstall, 'bin', 'redis_explorer.exe')
+          if (@($whereOut | Where-Object { $_.Trim().ToLowerInvariant() -eq $expected.ToLowerInvariant() }).Count -eq 0) {
+            throw "PATH entry is not the Chocolatey auto-shim $expected"
+          }
+          if (-not (Test-Path "$env:ChocolateyInstall\lib\redis_explorer\tools\redis_explorer.exe")) {
+            throw 'installed exe missing from contract §3 tools layout'
+          }
+          # Launch through the shim, exactly as a user would.
+          $versionOut = & redis_explorer --version
+          if ($LASTEXITCODE -ne 0) { throw "redis_explorer --version exit=$LASTEXITCODE" }
+          "--version output: $versionOut"
+          if (-not ("$versionOut".Contains($env:REDEX_VERSION))) {
+            throw "reported version '$versionOut' != pyproject '$env:REDEX_VERSION'"
+          }
+
+      - name: choco uninstall and clean-removal assertions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco uninstall redis_explorer -y --limit-output --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco uninstall exit=$LASTEXITCODE" }
+          $whereOut = & where.exe redis_explorer 2>$null
+          if ($LASTEXITCODE -eq 0 -or $whereOut) {
+            throw "redis_explorer still resolves on PATH after uninstall: $whereOut"
+          }
+          if (Test-Path "$env:ChocolateyInstall\bin\redis_explorer.exe") {
+            throw 'auto-shim still present after uninstall'
+          }
+          if (Test-Path "$env:ChocolateyInstall\lib\redis_explorer") {
+            throw 'package directory still present after uninstall'
+          }
+          $listed = choco list --limit-output | Select-String -Pattern '^redis_explorer\|'
+          if ($listed) { throw "still listed after uninstall: $listed" }
+          'uninstall clean: PATH entry, shim, package dir and listing all removed'
+
+      - name: Job summary
+        if: always()
+        shell: pwsh
+        run: |
+          $mode = '${{ github.event.inputs.mode }}'
+          if (-not $mode) { $mode = 'push-and-verify (default)' }
+          $nupkgSha = if ($env:REDEX_NUPKG_SHA256) { $env:REDEX_NUPKG_SHA256 } else { 'n/a (verify-only)' }
+          $lines = @(
+            '## Chocolatey push + feed verification — windows-x64',
+            '',
+            "- mode: $mode",
+            "- package version (pyproject): $env:REDEX_VERSION",
+            "- pushed nupkg sha256: $nupkgSha",
+            '',
+            'Step results above: preflight gate (§4.1–§4.4), choco pack, choco push,',
+            'community-feed install, PATH auto-shim + --version, clean uninstall.'
+          ) -join "`n"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $lines
