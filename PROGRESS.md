@@ -4670,3 +4670,30 @@ a display-guarded fixture, so on a display-less runner `tk_root` is `None` and t
 - 📝 Commits: `adcdc00` (build config) + `4d883ef` (artifacts) + this entry, on local main. **Push pending**:
   this run is in single-query mode and `git push` to the remote is approval-gated; the commits are ready —
   `git -C /Users/sherif/lab/redis_Explorer push redis_Explorer main`.
+
+## 2026-12-10 — Chocolatey · second install-script defect fixed: real `Get-ChocolateyUnzip` helper (packaging · t_c7433ef1)
+
+**Verdict: fix committed on local main (`a85c975`); push approval-gated — acceptance (hosted green run) pending the push.**
+
+- 🐛 **Defect** (diagnosed by cicd on t_48006781, run 48130096133 @ `10f7d3e`): the shipped
+  `chocolatey/tools/chocolateyInstall.ps1` called `Get-ChocolateyUnpack`, which does not exist in any
+  Chocolatey version → `choco install from local feed` died with `CommandNotFoundException` (install exit -1).
+  The nuspec XSD defect (`releaseNotesUrl`, fixed in `7f544f4`) was already dead by that run — pack ✓.
+- 🔧 **Fix** (`a85c975`): renamed the call to the real helper `Get-ChocolateyUnzip`
+  (choco.resources `helpers/functions/Get-ChocolateyUnzip.ps1` — verified against source: same
+  `-FileFullPath` / `-Destination` / `-PackageName` parameters, bundled 7z.exe, `-aoa` overwrite, single
+  root zip entry lands at `tools\redis_explorer.exe` per contract §3). One identifier + two comment lines;
+  nothing else touched.
+- ✅ **Local checks**: `generate_nuspec.py --check` passes (nuspec ↔ pyproject ↔ install-script version pins
+  all 0.1.0; `releaseNotesUrl` absent, only the explanatory comment remains); the validate-chocolatey.yml
+  structural assertions still hold (placeholder checksum, fetch URL template, version pin) — the CI feed
+  patch replaces only the `Get-ChocolateyWebFile` fetch block, so this unpack call is exercised exactly as
+  shipped. Repo-wide grep: no other `Get-ChocolateyUnpack` references.
+- ⏳ **Acceptance pending**: `choco pack/install/path/uninstall (windows-x64)` must go green end-to-end on a
+  hosted run; that needs the push below (chocolatey/** triggers validate-chocolatey.yml).
+- 📝 Commits on local main awaiting push: `adcdc00` + `4d883ef` + `c4a4133` (t_a1a303dd, above),
+  `770403c` (topology failover tests, committed concurrently by another worker), `a85c975` (this fix).
+  **Push pending** — single-query-mode approvals gate `git push`; ready when
+  `git -C /Users/sherif/lab/redis_Explorer push redis_Explorer main` runs (or approvals are set to approve
+  and this card re-queued). On resume: verify remote tip, wait for the validate-chocolatey run, record the
+  run URL + canonical nupkg sha256 (`chocolatey-nupkg` artifact → NUPKG_SHA256.txt), flip this line, complete.
