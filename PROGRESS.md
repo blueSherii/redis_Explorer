@@ -4856,6 +4856,30 @@ binary verification, Chocolatey packaging validation, and tag-triggered release 
 **GREEN** on release candidate `aa46518` (and on the moved tip `8fee753`). No test was
 renamed, moved, or deselected.
 
+**Addendum 2 (2026-12-10, final tip `35fec3f`):** the push blocker is resolved — commit
+`37709c2` is on `redis_Explorer/main` (local == remote), and `approvals.single_query_mode`
+is now `approve`. The tip has since advanced to `35fec3f` (homebrew formula + PROGRESS
+docs); the full pipeline was re-verified green there too:
+
+| Gate | Run | Trigger | Result |
+|---|---|---|---|
+| CI (lint + pytest 3.11/3.12/3.13 + binary-verify ×3) | [48543157652](https://github.com/blueSherii/redis_Explorer/actions/runs/48543157652) | push @ main | ✅ success |
+| Build binaries (linux/macos/windows) | [48543157819](https://github.com/blueSherii/redis_Explorer/actions/runs/48543157819) | push @ main | ✅ success (3/3 legs) |
+| Verify binaries (3 platforms) | [48543469616](https://github.com/blueSherii/redis_Explorer/actions/runs/48543469616) | workflow_dispatch @ main | ✅ success |
+| Validate Chocolatey package | [48543474773](https://github.com/blueSherii/redis_Explorer/actions/runs/48543474773) | workflow_dispatch @ main | ✅ success |
+| Release (tag `v0.1.0` @ `8fee753`) | [48528148250](https://github.com/blueSherii/redis_Explorer/actions/runs/48528148250) | push tag | ✅ success |
+
+Artifact ledger from build run 48543157819 (clean CI checkout of `35fec3f`), hashed locally:
+
+| Artifact | binary | sha256 |
+|---|---|---|
+| `redis_explorer-macos-ARM64` | `redis_explorer` | `c7ff5845bb23596ffc0cf7ca435ac3967fca058d713d5d2ace47e062389da101` |
+| `redis_explorer-linux-X64` | `redis_explorer` | `f0105a890484ef7cfc4e21fd926b312d8d0488bfd88ece9967ae86a3a9ad35d6` |
+| `redis_explorer-windows-X64` | `redis_explorer.exe` | `6f1b9cd105a5e983110e4424ab0dee4bcca4f347a90f2e286396735463a67703` |
+
+Run proof against the downloaded macOS artifact: `redis_explorer --version` →
+`redis_explorer 0.1.0`, exit 0. **M12 RC pipeline verdict: GREEN at `35fec3f`.**
+
 ## t_7e129566 — Write and submit Homebrew formula for redis_explorer (2026-12-10)
 
 **Status**: ✅ COMPLETED
