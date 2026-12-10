@@ -153,12 +153,36 @@ jobs:
           sha256sum "$name" > "${name}.sha256"
           cat "${name}.sha256"
 
+      # Create zip archive for macOS (Homebrew formula requirement)
+      - name: Create macOS zip archive
+        if: matrix.platform == 'macos'
+        run: |
+          set -euo pipefail
+          arch=$(printf '%s' "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+          zip_name="redis_explorer-${GITHUB_REF_NAME}-macos-${arch}.zip"
+          # Create zip with binary at root, mode 0755
+          cp dist/redis_explorer redis_explorer
+          chmod 0755 redis_explorer
+          zip -j "$zip_name" redis_explorer
+          sha256sum "$zip_name" > "${zip_name}.sha256"
+          cat "${zip_name}.sha256"
+          rm redis_explorer
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: release-assets-${{ matrix.platform }}
           path: |
             redis_explorer-${{ github.ref_name }}-${{ matrix.platform }}-*
+          if-no-files-found: error
+
+      # Upload macOS zip separately for Homebrew formula
+      - name: Upload macOS zip for Homebrew
+        if: matrix.platform == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: homebrew-zip
+          path: redis_explorer-${{ github.ref_name }}-macos-*.zip
           if-no-files-found: error
 
   publish:
@@ -175,6 +199,12 @@ jobs:
           pattern: release-assets-*
           path: release-assets
           merge-multiple: true
+
+      - name: Download macOS zip for Homebrew
+        uses: actions/download-artifact@v4
+        with:
+          name: homebrew-zip
+          path: homebrew-zip
 
       - name: Consolidated SHA256SUMS.txt
         run: |
@@ -208,6 +238,7 @@ jobs:
           make_latest: ${{ !contains(github.ref_name, '-') }}
           files: |
             release-assets/*
+            homebrew-zip/*
             SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
