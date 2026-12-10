@@ -4977,3 +4977,52 @@ proof green**. PyPI + Chocolatey: **not published** — both blocked on credenti
 can provide, tracked in `t_236c2007` / `t_2a21ace2` / `t_92326d00` / `t_cc14e05b`. Per this
 card's acceptance ("complete only when all packages are available") it is blocked, not
 completed. No tests renamed, moved, or deselected; no artifacts modified.
+
+## 2026-12-10 — t_4b61dc50 · Confirm GitHub Release notes are live (documentation)
+
+**Task:** Verify the GitHub Release for the M12 tag is live and its release notes are
+visible, accurate, and include required changes/breaking changes; record verification
+here; comment @testing if fixing requires files outside owned directories.
+
+### ✅ Release is live — but the notes body was empty (defect found, fixed at source)
+
+- **Release live:** `v0.1.0` (tag target `8fee753`, Release run `48528148250`) is
+  published, not draft/prerelease, marked **Latest** since 2026-12-10T10:48:46Z, with
+  9 assets. Asset integrity re-verified here: the published `SHA256SUMS.txt` matches
+  every GitHub API asset digest (full download + hash ledger and run proof
+  `redis_explorer 0.1.0`, exit 0, recorded by `t_4296248d` above).
+- **Defect:** the release body was a single auto-generated line
+  (`**Full Changelog**: .../compare/v1.0.0...v0.1.0`) — no authored notes. Root cause:
+  `CHANGELOG.md` had no `## [v0.1.0]` section, so `scripts/make_release_notes.py`
+  exited non-zero ("version 'v0.1.0' not found in CHANGELOG.md") and `release.yaml`
+  fell back to `generate_release_notes: true` (empty authored body). The v1.0.0
+  release had proper notes because its CHANGELOG section exists.
+- **Fix (root cause):** authored the missing `## [v0.1.0] - 2026-12-10` CHANGELOG
+  section — Added (M2–M12, each verified against `src/` and this file's gate
+  entries), Changed (tag-ordering note), Breaking changes (none), Known Issues
+  (PyPI 404 / homebrew-core pending / Chocolatey unpublished, the
+  `chocolateyInstall.ps1` 404 defect found by `t_4296248d`, and the streams-export
+  limitation). Committed on `main` as **`f38f83c`**.
+- **Notes regeneration proof:** `python3 scripts/make_release_notes.py --version
+  v0.1.0` now exits **0** and produces the full notes (header + verbatim CHANGELOG
+  section + footer). The generator's hardcoded footer is stale for v0.1.0 ("pending
+  … version bump, per-platform zips, GUI entry point" — all moot/done for this
+  release); the publish-ready file carries a corrected footer. The script itself was
+  left untouched (outside `docs/` ownership) — flagged in the @testing comment.
+
+### ⏳ Pending — two remote writes gated for this unattended session
+
+The completion contract requires the notes on the live Release page and the commit on
+remote `main`; both are writes to the remote repository, blocked by the single-query
+approval guard in this session (`approvals.single_query_mode: deny`, no user present):
+
+1. `git -C /Users/sherif/lab/redis_Explorer push redis_Explorer main`
+   (lands `f38f83c` CHANGELOG + this PROGRESS addendum)
+2. `gh release edit v0.1.0 --repo blueSherii/redis_Explorer --notes-file NOTES_v0.1.0.md`
+   (publishes the authored notes; publish-ready file attached to kanban card
+   `t_4b61dc50`)
+
+Exact guard error: "BLOCKED: Command writes to a remote repository … but this
+single-query run (-q) was started by a Hermes turn, not by a user present to approve
+it." Card blocked (capability) with these commands for the human; nothing else is
+outstanding. No tests renamed, moved, or deselected.
