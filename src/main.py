@@ -23,6 +23,13 @@ wiring:
   against the same lazy client hook as the console, and attached with
   :func:`src.command_runner.attach_menus` (t_770775a8). While disconnected
   the flows report the documented "connect first" error instead of crashing.
+* **View menu** — **Charts…** (t_77324c5b) opens the M5 visualisation
+  dashboard (:class:`~src.ui.chart_dashboard.ChartDashboard`) in its own
+  window. While connected, a :class:`~src.ui.chart_dashboard.LiveChartFeed`
+  polls ``INFO memory`` / ``DBSIZE`` through the same lazy client hook so
+  the charts show live data; disconnected (or mid-failure) the dashboard's
+  deterministic simulator takes over. The dashboard module is imported
+  lazily inside the callback so this module stays headless-safe.
 
 Theme switching rides :class:`~src.visualization.ui.theme_menu.ThemeMenu`
 (View menu; M9) over :class:`~src.visualization.theme_manager.ThemeManager`
@@ -174,6 +181,13 @@ if TK_AVAILABLE:
             self.theme_menu = build_theme_menu(
                 self.root, menubar=menubar, on_change=self._on_theme_change
             )
+            # Charts… (t_77324c5b): extend the View cascade built above with
+            # the M5 visualisation dashboard entry. build_theme_menu returns
+            # the cascade so hosts can add View items (its docstring contract).
+            view_menu = self.theme_menu.menu
+            if view_menu is not None:  # pragma: no cover - always built by build_menu
+                view_menu.add_separator()
+                view_menu.add_command(label="Charts\u2026", command=self._open_charts)
 
             help_menu = tk.Menu(menubar, tearoff=False)
             help_menu.add_command(label="About", command=self._show_about)
@@ -412,6 +426,34 @@ if TK_AVAILABLE:
                 return self._manager.client()
             except Exception:
                 return None
+
+        # -- visualisation dashboard (t_77324c5b) -------------------------------
+        def _open_charts(self) -> None:
+            """View → Charts…: open the M5 chart dashboard in its own window.
+
+            Data source follows the connection state: while connected, a
+            :class:`~src.ui.chart_dashboard.LiveChartFeed` polls ``INFO
+            memory`` / ``DBSIZE`` through the same lazy client hook the
+            console uses; disconnected, the dashboard's deterministic
+            simulator takes over (its built-in default). The dashboard
+            module is imported lazily so this module stays headless-safe.
+            """
+            from src.ui.chart_dashboard import (
+                WINDOW_TITLE,
+                ChartDashboard,
+                ChartDashboardController,
+                LiveChartFeed,
+            )
+
+            controller = ChartDashboardController(sample_fn=LiveChartFeed(self._get_client))
+            window = tk.Toplevel(self.root)
+            window.title(WINDOW_TITLE)
+            dashboard = ChartDashboard(master=window, controller=controller)
+            # The dashboard owns its charts but not the window: closing the
+            # Toplevel must dispose the charts (cancel ticks, close figures)
+            # without destroying the main app root.
+            window.protocol("WM_DELETE_WINDOW", dashboard.on_close)
+            self._chart_dashboard = dashboard
 
         # -- misc ---------------------------------------------------------------------
         def _tab_index(self, text: str) -> int:

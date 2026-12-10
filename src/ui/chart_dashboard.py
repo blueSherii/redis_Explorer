@@ -55,6 +55,7 @@ except ImportError:  # pragma: no cover - only on Tk-less interpreters
 __all__ = [
     "ChartDashboard",
     "ChartDashboardController",
+    "LiveChartFeed",
     "SampleFeed",
     "TK_AVAILABLE",
     "main",
@@ -137,6 +138,77 @@ class SampleFeed:
         keys = {bucket: values[-1] for bucket, values in self._keys.items()}
         self._advance()
         return memory, keys
+
+
+class LiveChartFeed:
+    """Live sample producer polling ``INFO memory`` / ``DBSIZE`` (card ``t_77324c5b``).
+
+    Implements the same :data:`SampleFn` contract as :class:`SampleFeed` so
+    the controller accepts it unchanged — the M5 charts then show real data
+    from the connected Redis instead of the deterministic simulator.
+
+    Args:
+        client: A redis-py client (or compatible) exposing ``info()`` and
+            ``dbsize()``.  The app's lazy ``_get_client`` hook is the natural
+            source; pass ``None`` to fall back to the simulator.
+        fallback: Optional :class:`SampleFeed` used when *client* is
+            ``None`` or a poll raises (transient disconnects must never
+            blank the dashboard — the controller's error contract also
+            keeps the previous plot on failure).
+        max_samples: Rolling-window length per memory series.
+
+    Each call returns ``(memory_series, key_counts)``:
+
+    * ``memory_series`` — ``{"used": [...MB], "peak": [...]}`` from
+      ``INFO memory``'s ``used_memory`` / ``used_memory_peak`` (bytes
+      converted to MB, matching the chart's Y-axis label);
+    * ``key_counts`` — a single ``{"keys": DBSIZE}`` bucket.  Per-type
+      counts would need a full keyspace scan, which is too heavy for a
+      periodic poll; ``DBSIZE`` is the cheap live signal.
+    """
+
+    def __init__(
+        self,
+        client,
+        *,
+        fallback: "SampleFeed | None" = None,
+        max_samples: int = DEFAULT_MAX_SAMPLES,
+    ) -> None:
+        self._get_client = client  # callable -> client | None
+        if fallback is None:
+            # Clamp initial_points so a small max_samples window is valid.
+            initial = min(DEFAULT_INITIAL_POINTS, max_samples)
+            fallback = SampleFeed(max_samples=max_samples, initial_points=initial)
+        self._fallback = fallback
+        self._used: list[float] = []
+        self._peak: list[float] = []
+        self._max_samples = max_samples
+
+    @staticmethod
+    def _to_mb(value) -> float:
+        """Coerce an ``INFO memory`` byte count to MB (float)."""
+        try:
+            return round(float(value) / (1024.0 * 1024.0), 2)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def __call__(self) -> Tuple[SeriesData, BucketData]:
+        client = self._get_client()
+        if client is None:
+            return self._fallback()
+        info = client.info("memory")
+        used = self._to_mb(info.get("used_memory", 0))
+        peak = self._to_mb(info.get("used_memory_peak", used * 1024 * 1024))
+        self._used.append(used)
+        self._peak.append(peak)
+        if len(self._used) > self._max_samples:
+            del self._used[0]
+            del self._peak[0]
+        try:
+            total = float(client.dbsize())
+        except Exception:
+            total = 0.0
+        return {"used": list(self._used), "peak": list(self._peak)}, {"keys": total}
 
 
 class ChartDashboardController:

@@ -430,3 +430,160 @@ def test_disconnected_commands_report_connect_first_not_crash(tk_root, monkeypat
         assert all("Connect first" in message for _, message in box.errors)
     finally:
         app.disconnect(quiet=True)
+
+
+# ---------------------------------------------------------------------------
+# View → Charts… menu entry (t_77324c5b)
+# ---------------------------------------------------------------------------
+
+
+def test_view_menu_contains_charts_entry(tk_root, monkeypatch):
+    """The shipped menu bar must expose Charts… under View (t_77324c5b)."""
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.main as m
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        top_labels = _menu_labels(app.menubar)
+        assert "View" in top_labels
+        # The theme menu owns the View cascade; Charts… was appended to it.
+        view_menu = app.theme_menu.menu
+        assert view_menu is not None
+        labels = _menu_labels(view_menu)
+        assert "Charts\u2026" in labels
+        # Theme entries still present (Charts… appended after them).
+        assert "Light" in labels and "Dark" in labels
+        assert labels.index("Charts\u2026") > labels.index("Dark")
+    finally:
+        app.disconnect(quiet=True)
+
+
+def test_charts_entry_opens_dashboard_with_simulator(tk_root, monkeypatch):
+    """Activating Charts… while disconnected opens the dashboard on the
+    simulator (acceptance: no connection -> simulator data)."""
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import tkinter as tk
+
+    import src.main as m
+    from src.ui import chart_dashboard as cd
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        assert app._get_client() is None  # disconnected
+
+        # Invoke the *actual* menu entry like a user click.  _menu_labels
+        # skips label-less entries (separators), so its indices do not map
+        # to real menu indices — walk the menu directly instead.
+        view_menu = app.theme_menu.menu
+        last = int(view_menu.index("last"))
+        charts_index = None
+        for i in range(last + 1):
+            try:
+                if view_menu.entrycget(i, "label") == "Charts\u2026":
+                    charts_index = i
+                    break
+            except tk.TclError:
+                continue  # separator / tear-off entry
+        assert charts_index is not None, "Charts… entry not found in View menu"
+        callback = view_menu.entrycget(charts_index, "command")
+        tk_root.tk.eval(callback)
+
+        dashboard = getattr(app, "_chart_dashboard", None)
+        assert dashboard is not None, "menu click did not open the dashboard"
+        try:
+            # Both charts embedded and rendering simulator data.
+            assert dashboard.memory_canvas.figure is dashboard.controller.memory_chart.fig
+            assert dashboard.key_dist_canvas.figure is dashboard.controller.key_dist_chart.fig
+            series = dashboard.controller.memory_chart.get_series()
+            counts = dashboard.controller.key_dist_chart.get_counts()
+            assert len(series["used"]) > 0
+            assert set(counts) == set(cd.KEY_BUCKETS)
+            # The live feed falls back to the simulator while disconnected.
+            assert isinstance(dashboard.controller.sample_fn, cd.LiveChartFeed)
+        finally:
+            dashboard.on_close()
+            # The main app root survives the dashboard window closing.
+            assert bool(tk_root.winfo_exists())
+    finally:
+        app.disconnect(quiet=True)
+
+
+def test_charts_entry_uses_live_data_when_connected(tk_root, monkeypatch):
+    """With an active connection the dashboard samples live data
+    (acceptance: connected -> INFO memory / DBSIZE, not the simulator)."""
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.main as m
+
+    class FakeInfoClient:
+        def ping(self):
+            return True
+
+        def info(self, section=None):
+            assert section == "memory"
+            return {"used_memory": 12 * 1024 * 1024,
+                    "used_memory_peak": 20 * 1024 * 1024}
+
+        def dbsize(self):
+            return 99
+
+    class FakeManager:
+        def __init__(self, client):
+            self._client = client
+
+        def client(self):
+            return self._client
+
+        def invalidate(self):
+            pass
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        # Pretend the user connected (duck-typed stand-in, as in the M8 tests).
+        app._manager = FakeManager(FakeInfoClient())  # type: ignore[assignment]
+        assert app._get_client() is not None
+
+        app._open_charts()
+        dashboard = app._chart_dashboard
+        try:
+            dashboard.refresh_now()  # one poll through the live feed
+            series = dashboard.controller.memory_chart.get_series()
+            counts = dashboard.controller.key_dist_chart.get_counts()
+            # The controller samples once at construction and once per
+            # refresh(), so the window holds two identical live polls.
+            assert series["used"] == [12.0, 12.0]  # type: ignore[index]
+            assert series["peak"] == [20.0, 20.0]  # type: ignore[index]
+            assert counts == {"keys": 99.0}
+            assert dashboard.controller.last_error is None
+        finally:
+            dashboard.on_close()
+    finally:
+        app.disconnect(quiet=True)
+
+
+def test_charts_window_close_disposes_charts_not_main_root(tk_root, monkeypatch):
+    """Closing the Charts window disposes the charts but keeps the app alive."""
+    if tk_root is None:  # pragma: no cover - only on display-less runners
+        pytest.skip("no display available for Tk widgets")
+    import src.main as m
+    from src.ui import chart_dashboard as cd
+
+    app = _build_app(m, tk_root, monkeypatch)
+    try:
+        app._open_charts()
+        dashboard = app._chart_dashboard
+        fig_nos = [dashboard.controller.memory_chart.fig.number,
+                   dashboard.controller.key_dist_chart.fig.number]
+        dashboard.on_close()  # what the WM_DELETE_WINDOW protocol runs
+        import matplotlib.pyplot as plt
+
+        assert not any(plt.fignum_exists(n) for n in fig_nos)
+        assert not dashboard.memory_frame.winfo_exists()
+        assert not dashboard.key_frame.winfo_exists()
+        # The main app root and its widgets survive.
+        assert bool(tk_root.winfo_exists())
+        assert app.notebook.winfo_exists()
+    finally:
+        app.disconnect(quiet=True)

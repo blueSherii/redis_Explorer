@@ -313,3 +313,87 @@ class TestChartDashboardView:
         if not cd.TK_AVAILABLE:  # pragma: no cover - Tk-less interpreter
             with pytest.raises(RuntimeError):
                 cd.ChartDashboard()
+
+
+# ---------------------------------------------------------------------------
+# LiveChartFeed (headless; card t_77324c5b)
+# ---------------------------------------------------------------------------
+
+
+class FakeInfoClient:
+    """Minimal redis double for LiveChartFeed: info('memory') + dbsize()."""
+
+    def __init__(self, used_memory=8 * 1024 * 1024, peak=None, dbsize=42,
+                 info_error=None, dbsize_error=None):
+        self._info = {
+            "used_memory": used_memory,
+            "used_memory_peak": peak if peak is not None else used_memory,
+        }
+        self._dbsize = dbsize
+        self._info_error = info_error
+        self._dbsize_error = dbsize_error
+        self.info_calls = []
+
+    def info(self, section=None):
+        self.info_calls.append(section)
+        if self._info_error is not None:
+            raise self._info_error
+        return dict(self._info)
+
+    def dbsize(self):
+        if self._dbsize_error is not None:
+            raise self._dbsize_error
+        return self._dbsize
+
+
+class TestLiveChartFeed:
+    def test_polls_info_memory_and_dbsize(self):
+        client = FakeInfoClient(used_memory=16 * 1024 * 1024, dbsize=7)
+        feed = cd.LiveChartFeed(lambda: client)
+        memory, keys = feed()
+        assert memory["used"] == [16.0]  # type: ignore[index]
+        assert memory["peak"] == [16.0]  # type: ignore[index]
+        assert keys == {"keys": 7.0}
+        assert client.info_calls == ["memory"]
+
+    def test_bytes_converted_to_mb(self):
+        client = FakeInfoClient(used_memory=1536 * 1024, peak=2048 * 1024)
+        memory, _ = cd.LiveChartFeed(lambda: client)()
+        assert memory["used"] == [1.5]  # type: ignore[index]
+        assert memory["peak"] == [2.0]  # type: ignore[index]
+
+    def test_rolling_window_respects_max_samples(self):
+        client = FakeInfoClient()
+        feed = cd.LiveChartFeed(lambda: client, max_samples=3)
+        for _ in range(5):
+            memory, _ = feed()
+        assert len(memory["used"]) == 3  # type: ignore[index]
+        assert len(memory["peak"]) == 3  # type: ignore[index]
+
+    def test_no_client_falls_back_to_simulator(self):
+        feed = cd.LiveChartFeed(lambda: None)
+        memory, keys = feed()
+        # Simulator shape: used/peak memory series + the five KEY_BUCKETS.
+        assert "used" in memory and "peak" in memory
+        assert set(keys) == set(cd.KEY_BUCKETS)
+
+    def test_dbsize_failure_yields_zero_not_exception(self):
+        client = FakeInfoClient(dbsize_error=RuntimeError("connection lost"))
+        memory, keys = cd.LiveChartFeed(lambda: client)()
+        assert memory["used"] == [8.0]  # type: ignore[index]  # memory series still sampled
+        assert keys == {"keys": 0.0}
+
+    def test_works_through_controller_refresh(self):
+        """The live feed satisfies the SampleFn contract end-to-end.
+
+        The controller samples once at construction (initial plot) and once
+        per refresh(), so the rolling window holds two identical polls.
+        """
+        client = FakeInfoClient(used_memory=4 * 1024 * 1024, dbsize=3)
+        controller = cd.ChartDashboardController(sample_fn=cd.LiveChartFeed(lambda: client))
+        series, counts = controller.refresh()
+        assert series["used"] == [4.0, 4.0]  # type: ignore[index]
+        assert counts == {"keys": 3.0}
+        assert controller.refresh_count == 1
+        assert controller.last_error is None
+        controller.close()
