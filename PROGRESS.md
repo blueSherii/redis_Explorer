@@ -4755,3 +4755,45 @@ a display-guarded fixture, so on a display-less runner `tk_root` is `None` and t
   `tools/chocolateyInstall.ps1` + `tools/chocolateyUninstall.ps1`).
 - 📝 Literal network install (real release asset + committed checksum) stays gated by
   chocolatey_contract.md §4.1–§4.2, owned by `t_2a21ace2`.
+
+## 2026-12-10 — M12 · Standalone executables built and verified on all three platforms (project-lead · t_60efae69)
+
+**Task:** Build and verify standalone executables for Linux, macOS, Windows.
+
+**Builds:**
+- ✅ **Native macOS (arm64):** `uv run pyinstaller --noconfirm src/packaging/pyinstaller.spec` on
+  macOS 27.2.1 / Python 3.14 → rc=0, `dist/redis_explorer` (Mach-O 64-bit arm64, 37,104,928 B),
+  sha256 `2b37f91abae5efb0a88d05c9e29a5d6b9920377ab65b3e6b8aba464ee83ca042`.
+- ✅ **Linux (x64) + Windows (x64):** CI matrix run
+  [48524091830](https://github.com/blueSherii/redis_Explorer/actions/runs/48524091830)
+  (`main` @ `c2208d0`), all 3 legs green (windows 3m50s, ubuntu 3m36s, macos 2m41s); artifacts
+  downloaded from the run and verified locally.
+
+**Artifacts (run 48524091830, Actions artifacts):**
+
+| Artifact | id | zip size | binary sha256 |
+|---|---|---|---|
+| `redis_explorer-linux-X64` | 16393932327 | 66,287,194 B | `636d5a23e8a0a0464ffd7db44d74666070fd9700fe8b3d82fa6848618cb765dc` |
+| `redis_explorer-macos-ARM64` | 16394257860 | 33,759,619 B | `23a253aa91dfd5bd1cd907fa1603ec5bc0ac5d3119a3316b99dcc8ebaab22657` |
+| `redis_explorer-windows-X64` | 16393103251 | 44,650,067 B | `ff28fbcad4a8f533a4a103c2a8137d9b0564c53c997bc7079f5ea9ac3213c525` |
+
+**Verification (real artifact bytes):**
+- `--version` on each platform → `redis_explorer 0.1.0` == `pyproject.toml` version `0.1.0`, rc=0:
+  - macOS: native host run of the downloaded CI artifact (`artifacts/macos/redis_explorer`).
+  - Linux/Windows: hosted `Smoke check --version` step green in run 48524091830 (all 3 legs);
+    binaries downloaded from the run and hashed locally (table above); `file` confirms
+    ELF x86-64 / PE32+ x86-64 / Mach-O arm64.
+- **GUI startup (step 3):** native macOS run of `dist/redis_explorer` stays alive after 8 s with
+  zero bytes on stdout/stderr — the old rc=3 "GUI entry point not found" blocker (issue #1 /
+  t_26aa883e) is resolved: `src/main.py::main()` now exists and the bundle boots cleanly.
+- **Tests green (step 8):** full suite from ROOT — `uv run python -m pytest -q src/tests` →
+  **1476 passed**, exit 0 (no tests skipped, renamed, moved or deselected). CI pytest gates green
+  in the same run (1461 passed / 1 skipped / 14 deselected on the Windows lane — docker-marked
+  topology classes with no windows/amd64 image, green on the ubuntu lane of the same push).
+- Verify-binaries workflow: last green run 48107986907 (3/3 platforms, workflow_dispatch).
+- 📝 **Push:** local main advanced to `0fa3c9c` (t_5cfd73af PROGRESS entry) and was pushed to
+  `redis_Explorer/main` (c2208d0..0fa3c9c); remote == local == `0fa3c9c`.
+
+M12 verdict for this card: three-platform standalone executables built, version-correct,
+hash-recorded, and GUI-boot verified; release publication (tag v0.1.0 + release assets) remains
+the open packaging/cicd step tracked elsewhere.
