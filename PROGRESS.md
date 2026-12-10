@@ -4755,6 +4755,15 @@ a display-guarded fixture, so on a display-less runner `tk_root` is `None` and t
   `tools/chocolateyInstall.ps1` + `tools/chocolateyUninstall.ps1`).
 - 📝 Literal network install (real release asset + committed checksum) stays gated by
   chocolatey_contract.md §4.1–§4.2, owned by `t_2a21ace2`.
+- 🔁 **Re-verified on resume (2026-12-10):** `chocolatey/` + `validate-chocolatey.yml` unchanged
+  since `c2208d0`; latest green run
+  [48527791890](https://github.com/blueSherii/redis_Explorer/actions/runs/48527791890)
+  (workflow_dispatch @ `aa46518`, ancestor of main tip `2d58d90`) — both jobs success. Final
+  deliverable from that clean checkout: `redis_explorer.0.1.0.nupkg` sha256
+  `09282096fb178a71495e56dce3df56d833d10609169a0e868267438d21a7e311` (matches the runner-reported
+  canonical hash; attached to t_5cfd73af as attachment 56; the earlier attachment `c56c30b8…` is
+  the same inputs from run 48524091847 — zip-timestamp-only difference). Card attachment 55
+  (213 B) is an invalid upload artifact — safe to delete.
 
 ## 2026-12-10 — M12 · Standalone executables built and verified on all three platforms (project-lead · t_60efae69)
 
