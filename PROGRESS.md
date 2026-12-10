@@ -5319,3 +5319,16 @@ Temporary GATE-DIAG probes (`c9fce1b`, `a02ece0`) removed; `publish-pypi.yml` re
 
 `twine upload` completed successfully and PyPI shows the `redis_explorer` 0.1.0 release (HTTP 200, digests == pins, clean install green). The artifacts were already committed on `main` (`4d883ef`, t_a1a303dd); this card lands the DIAG revert + this ledger entry. No tests renamed, moved, or deselected; no token hardcoded or printed.
 
+## 2026-12-10 — t_f5c35336 · Clean `pip install redis_explorer` from PyPI verified (testing)
+
+**Task:** In a fresh venv with no local source checkout on the path, run `pip install redis_explorer`; confirm the published version installs, dependencies resolve, and the package imports / entry-point smoke-tests.
+
+### ✅ Verdict — acceptance met
+
+- **Install:** `pip install redis_explorer` (unpinned) in a fresh `python3 -m venv` (Python 3.15.3, macOS arm64), neutral cwd, default PyPI index → rc **0**; installed **redis_explorer 0.1.0** (the only release on PyPI).
+- **Dependencies resolved:** redis 8.2.0, matplotlib 3.11.2, pygments 2.21.0 (+ numpy/pillow/contourpy/fonttools/kiwisolver/cycler/pyparsing/packaging/python-dateutil/tzdata); `pip check` → `No broken requirements found.`
+- **Import smoke:** `import src.main` resolves from venv site-packages (not the local tree); `src.main.main` callable. `src` is a namespace package (`__file__` is None) — the wheel ships the `src/` tree as-is.
+- **Entry point:** console script `redis_explorer = src.main:main` registered; `venv/bin/redis_explorer` present + executable. GUI mainloop not exercisable headless (documented contract).
+- **PyPI == pins:** fresh `pip download --no-cache-dir` digests match the committed `dist/` pins and a clean checkout of main (`646c155`) exactly — wheel `6867b2a8306df6cab69308c4589534ef007b94beb107d78fc9e3662380d9463d`, sdist `48ed477e23731dc859ee5226c7b2be53887253566fc432547e135593803fe2bc`; `pypi.org/pypi/redis_explorer/json` → HTTP 200, latest 0.1.0.
+- Full evidence: `docs/verification/pypi_clean_install_t_f5c35336.md` (this commit).
+
