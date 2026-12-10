@@ -1,11 +1,8 @@
 class RedisExplorer < Formula
   desc "Cross-platform desktop GUI for exploring, querying and managing Redis instances"
   homepage "https://github.com/blueSherii/redis_Explorer"
-  url "https://github.com/blueSherii/redis_Explorer/releases/download/v0.1.0/redis_explorer-0.1.0-macos-arm64.zip"
-  # PLACEHOLDER: replace with the SHA-256 of the published zip asset before
-  # tagging the release, per src/packaging/homebrew-spec.md sections 2-3
-  # (the asset does not exist until release.yaml adds the zip/rename step).
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  url "https://github.com/blueSherii/redis_Explorer/releases/download/v0.1.0/redis_explorer-v0.1.0-macos-arm64.zip"
+  sha256 "631511c5779fb53d0091c708ec30e3eeb957572de48339f2f62b10188fdf725d"
   license "MIT"
 
   def install
