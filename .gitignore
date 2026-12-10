@@ -4,7 +4,12 @@ __pycache__/
 *.egg-info/
 .venv/
 build/
-dist/
+# M12 / t_a1a303dd: the PyPI artifacts (sdist + wheel) are committed on main
+# per the validation card's completion contract; other dist/ content (e.g. the
+# PyInstaller binary, build scratch) stays ignored.
+dist/*
+!dist/*.whl
+!dist/*.tar.gz
 
 # Tooling caches
 .pytest_cache/

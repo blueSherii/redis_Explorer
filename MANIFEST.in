@@ -1,0 +1,6 @@
+# M12 / t_a1a303dd: keep build scratch out of the sdist. setuptools>=77
+# happily packs the egg-info directory it generates into the sdist otherwise.
+prune redis_explorer.egg-info
+global-prune *.egg-info
+prune build
+prune dist

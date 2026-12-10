@@ -1,3 +1,10 @@
+[build-system]
+# M12 / t_a1a303dd: explicit PEP 517 build so `uv build` produces the PyPI
+# sdist + wheel. setuptools (not hatchling) because the application tree is a
+# *namespace* package named `src` — see [tool.setuptools.packages.find] below.
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "redis-explorer"
 version = "0.1.0"
@@ -5,6 +12,20 @@ description = "Cross-platform desktop GUI for exploring, querying, and managing 
 authors = [{ name = "Redis Explorer team" }]
 license = "MIT"
 license-files = ["LICENSE"]
+readme = "README.md"
+# NOTE (t_a1a303dd): the pre-decided classifier list (card comment) included
+# "License :: OSI Approved :: MIT License", but PEP 639 license *expressions*
+# (`license = "MIT"` above) supersede license classifiers and setuptools>=77
+# hard-errors if both are present. The expression + LICENSE file carry the
+# license; the classifier is intentionally omitted.
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Database :: Front-Ends",
+    "Operating System :: MacOS :: MacOS X",
+]
 requires-python = ">=3.11"
 # M1 baseline per MANIFEST §1: redis client + charts; GUI is stdlib Tkinter.
 # M4 console highlighting adds Pygments (MANIFEST §6: declare, then uv sync).
@@ -13,6 +34,16 @@ dependencies = [
     "matplotlib>=3.8",
     "pygments>=2.17",
 ]
+
+[project.urls]
+Homepage = "https://github.com/blueSherii/redis_Explorer"
+Repository = "https://github.com/blueSherii/redis_Explorer"
+
+[project.scripts]
+# GUI entry (MANIFEST §4 contract): src/main.py::main — the same callable the
+# frozen launcher probes. Importing src.main is headless-safe (never touches
+# Tk or the network); main() itself opens the window and runs the mainloop.
+redis_explorer = "src.main:main"
 
 [dependency-groups]
 dev = [
@@ -40,7 +71,19 @@ markers = [
     "docker: live Docker-container tests; run where a Linux-container daemon exists (ubuntu lanes), excluded on mac/win via -m 'not docker'",
 ]
 
+# M12 / t_a1a303dd: explicit package discovery for the sdist/wheel build.
+# Every application module imports its siblings as `from src.x import ...`
+# (MANIFEST §4 directory ownership), so the wheel ships the tree under `src/`
+# exactly as laid out in the repo — no import rewriting, no renames. The test
+# suite and the PyInstaller launcher are build/dev-time only and stay out of
+# the runtime wheel.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src", "src.*"]
+exclude = ["src.tests", "src.tests.*", "src.packaging", "src.packaging.*"]
+
 [tool.uv]
-# This is an application, not a library — root package build stays off until
-# M12 (packaging owns dist/PyInstaller configuration).
+# This is an application, not a library — `uv sync` still does NOT install the
+# root package, so every agent's environment and the test suite are untouched.
+# The PyPI sdist/wheel is built explicitly with `uv build` (M12, t_a1a303dd).
 package = false
