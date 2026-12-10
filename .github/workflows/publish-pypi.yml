@@ -34,6 +34,10 @@ permissions:
 
 env:
   TWINE_PASSWORD: "***"
+  # DIAG only (removed after this run): map the SAME secret to a unique name.
+  # If this also comes back '***', the secret exists somewhere with that value;
+  # if it comes back empty, the runner pre-sets TWINE_PASSWORD specifically.
+  REDEX_PROBE_SAME_SECRET: "${{ secrets.PYPI_API_TOKEN }}"
   # DIAG only (removed after this run): a definitely-missing secret, to
   # confirm GitHub substitutes the mask placeholder '***' for missing secrets.
   PROBE_NONEXISTENT: "${{ secrets.DEFINITELY_NOT_A_SECRET_XYZ_123 }}"
@@ -76,8 +80,10 @@ jobs:
           import os
           _tp = os.environ.get("TWINE_PASSWORD") or ""
           _pn = os.environ.get("PROBE_NONEXISTENT") or ""
+          _ps = os.environ.get("REDEX_PROBE_SAME_SECRET") or ""
           print(f"DIAG TWINE_PASSWORD: length={len(_tp)} is_mask_placeholder={_tp == '***'}")
           print(f"DIAG probe nonexistent secret: length={len(_pn)} is_mask_placeholder={_pn == '***'}")
+          print(f"DIAG same-secret probe (PYPI_API_TOKEN under new name): length={len(_ps)} is_mask_placeholder={_ps == '***'}")
           if not _tp or _tp == "***" or len(_tp) < 20:
               sys.exit(
                   "GATE FAIL: PYPI_API_TOKEN repo secret is missing or not a valid "
