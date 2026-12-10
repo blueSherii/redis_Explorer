@@ -4797,3 +4797,52 @@ a display-guarded fixture, so on a display-less runner `tk_root` is `None` and t
 M12 verdict for this card: three-platform standalone executables built, version-correct,
 hash-recorded, and GUI-boot verified; release publication (tag v0.1.0 + release assets) remains
 the open packaging/cicd step tracked elsewhere.
+
+## 2026-12-10 — M12 · Full CI pipeline GREEN on release candidate (cicd)
+
+**Task:** Run full CI pipeline and record results (`t_5697d296`). The prior blocker
+(Validate Chocolatey nuspec `releaseNotesUrl` invalid-child) was fixed by packaging
+(`t_c7433ef1`, commit `a85c975`); this card re-runs every gate against the current
+`main` tip `aa46518` and confirms the whole M12 RC pipeline is green.
+
+**Pipeline status (all runs @ `main` tip `aa46518`, 2026-12-10):**
+
+| Gate | Run | Trigger | Result |
+|---|---|---|---|
+| CI (lint + pytest 3.11/3.12/3.13 + binary-verify) | [48526706991](https://github.com/blueSherii/redis_Explorer/actions/runs/48526706991) | push @ main | ✅ success |
+| Build binaries (linux/macos/windows) | [48526707019](https://github.com/blueSherii/redis_Explorer/actions/runs/48526707019) | push @ main | ✅ success |
+| Verify binaries (3 platforms) | [48527785012](https://github.com/blueSherii/redis_Explorer/actions/runs/48527785012) | workflow_dispatch @ main | ✅ success |
+| Validate Chocolatey package | [48527791890](https://github.com/blueSherii/redis_Explorer/actions/runs/48527791890) | workflow_dispatch @ main | ✅ success |
+| Release (tag `v0.1.0`, build+publish) | [48527174439](https://github.com/blueSherii/redis_Explorer/actions/runs/48527174439) | push tag `v0.1.0` | ✅ success |
+
+CI job detail (run 48526706991): `lint`, `test (3.11)`, `test (3.12)`, `test (3.13)`,
+`binary-verify / linux-X64`, `binary-verify / macos-ARM64`, `binary-verify / windows-X64` — all success.
+Validate Chocolatey (run 48527791890): `choco pack/install/path/uninstall (windows-x64)` +
+`Release-asset gate watch` — both success (the nuspec fix is confirmed end-to-end).
+
+**Artifacts (Build binaries run 48526707019, downloaded from Actions and hashed locally):**
+
+| Artifact | binary | sha256 |
+|---|---|---|
+| `redis_explorer-macos-ARM64` | `redis_explorer` | `882f2c88baa6c08842d0ab749fa506542172aded32b3ce1d32edf44465f6f119` |
+| `redis_explorer-linux-X64` | `redis_explorer` | `14a9d05bb79489fa151f2b547caf584d45c81249f9f649dbac975b3e8838c27d` |
+| `redis_explorer-windows-X64` | `redis_explorer.exe` | `ed8d84c2710f90cf3c717495db9d891cbe1fc7f378c16d493ad33bf1d3d76ec3` |
+
+**Run proof (real artifact bytes, this host):** native macOS run of the downloaded CI
+artifact `redis_explorer-macos-ARM64/redis_explorer --version` → `redis_explorer 0.1.0`,
+exit 0 (matches `pyproject.toml` version `0.1.0`). Linux/Windows legs are covered by the
+hosted `binary-verify` jobs in runs 48526706991 / 48527785012 (all success).
+
+**Addendum (same day, tip moved):** while this card ran, parallel card `t_7e129566`
+landed `8fee753` (release.yaml macOS-zip step) and moved tag `v0.1.0` to it. The new tip
+is green across the board too: CI [48528120369](https://github.com/blueSherii/redis_Explorer/actions/runs/48528120369)
+(lint + 3.11/3.12/3.13 all success), Build binaries
+[48528120049](https://github.com/blueSherii/redis_Explorer/actions/runs/48528120049) (3/3 success),
+Release [48528148250](https://github.com/blueSherii/redis_Explorer/actions/runs/48528148250)
+(tag `v0.1.0` @ `8fee753`, build+publish success). Artifact hashes in this entry are from the
+`aa46518` build run 48526707019; the RC pipeline verdict covers both tips.
+
+M12 verdict: full CI pipeline — unit/integration/GUI test matrix, three-platform build,
+binary verification, Chocolatey packaging validation, and tag-triggered release — is
+**GREEN** on release candidate `aa46518` (and on the moved tip `8fee753`). No test was
+renamed, moved, or deselected.
