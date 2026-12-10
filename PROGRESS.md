@@ -5085,3 +5085,66 @@ ledger above).
 
 Card re-blocked (needs_input) on the Gate B decision. No tests renamed, moved, or deselected; no
 package pushed.
+
+## 2026-12-10 — t_4296248d · Verify release artifacts are downloadable (packaging, run 3)
+
+**Task:** Re-verify every distribution channel after `CHOCOLATEY_API_KEY` went live (13:17Z) and
+the user approved the PyPI chain (15:40 CET). Full re-verification from ROOT @ `4388e77` (local
+main fast-forwarded through the t_236c2007 CI commits `d5db81f`→`4388e77`).
+
+### ✅ GitHub Release v0.1.0 — downloadable + checksum-correct (re-verified this run)
+
+All 9 assets downloaded fresh from the live release (published 2026-12-10T10:48:46Z, not draft,
+not prerelease); computed sha256 == per-file `.sha256` sidecar == `SHA256SUMS.txt` for every
+binary:
+
+| Asset | sha256 |
+|---|---|
+| `redis_explorer-v0.1.0-linux-x64` | `99d74f3aa17082008412dd81c36c78165811cdd85afadbd8bb5a1a66dd783b0e` |
+| `redis_explorer-v0.1.0-macos-arm64` | `17a0c49f7473126e7dd2817529e24032860fe97a92c970704d81cdf3a2b13437` |
+| `redis_explorer-v0.1.0-macos-arm64.zip` | `631511c5779fb53d0091c708ec30e3eeb957572de48339f2f62b10188fdf725d` |
+| `redis_explorer-v0.1.0-windows-x64.exe` | `58e75a77ee0af21b423f2f3d96d85e427702e5183a4f2e7a06a236bf985d7745` |
+
+Run proof on release bytes: unzip the macOS zip → `./redis_explorer --version` →
+`redis_explorer 0.1.0`, exit 0. Platform coverage matches the M12 matrix (linux-x64,
+macos-arm64, windows-x64). Note: v0.1.0 ships **no** Windows zip asset — the Gate B defect below.
+
+### ✅ Homebrew — formula live, pin correct
+
+`homebrew/redis_explorer.rb` URL → 302 (GitHub release redirect; asset resolves); pinned sha256
+`631511c5…` == published zip asset. homebrew-core submission remains an external next step.
+
+### ✅ PyPI dist artifacts — committed on main, pins match ledger
+
+`dist/redis_explorer-0.1.0-py3-none-any.whl` `6867b2a8306df6cab69308c4589534ef007b94beb107d78fc9e3662380d9463d`
++ `dist/redis_explorer-0.1.0.tar.gz` `48ed477e23731dc859ee5226c7b2be53887253566fc432547e135593803fe2bc`
+— identical to the t_a1a303dd ledger; ready for upload the moment a credential exists.
+
+### ❌ PyPI — still 404; upload attempts fail on a placeholder credential
+
+- `pypi.org/pypi/redis_explorer/json` and `…/redis-explorer/json` → **404** (re-checked 16:12 CET).
+- `publish-pypi.yml` (dispatch-only, t_236c2007) dispatched 3× (14:52–15:00Z, runs
+  48573158620 / 48574319243 / 48574675277): all died at `twine upload` with
+  **403 Forbidden from upload.pypi.org**.
+- Root cause (DIAG in run 48574675277): `TWINE_PASSWORD` is set but only **3 chars** — GitHub's
+  `***` mask placeholder for a missing `PYPI_API_TOKEN` secret (`gh secret list` shows only
+  `CHOCOLATEY_API_KEY`). Sibling card t_236c2007 hardened the gate (`4388e77`) to reject the
+  placeholder with an actionable message.
+- **Needs a human:** a real PyPI API token as the `PYPI_API_TOKEN` repo secret (or trusted
+  publishing configured on pypi.org). No local credential exists either (run-2 exhaustive sweep).
+
+### ❌ Chocolatey — still 404; push withheld on the Gate B decision
+
+- `community.chocolatey.org/packages/redis_explorer` → **404**; OData filter → 0 entries.
+- Gate A resolved (`CHOCOLATEY_API_KEY` live since 13:17Z); `push-chocolatey.yml` landed +
+  gate-tested (`42e846d`, run 48557313677 safe-fail at preflight).
+- Gate B still open: the Windows zip asset pinned by `chocolateyInstall.ps1` → **404** (v0.1.0
+  ships the bare exe). Human decision needed: (a) re-tag v0.1.0 with a Windows zip, (b) cut a new
+  version, or (c) bare-exe installer redesign. Tracked in t_2a21ace2 (triage) / t_cc14e05b (todo).
+
+### Verdict — card blocked, not completed
+
+2 of 4 distribution channels (PyPI, Chocolatey) are **not available**; the card's acceptance
+("complete only when all packages are available") is not met. Both remaining gaps need a human:
+(1) a real PyPI API token, (2) the Gate B asset decision. No tests renamed, moved, or deselected;
+no package pushed by this card.
