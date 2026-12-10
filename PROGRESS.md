@@ -4728,3 +4728,30 @@ a display-guarded fixture, so on a display-less runner `tk_root` is `None` and t
 - 📝 **Push pending:** local main is 4 commits ahead of `redis_Explorer/main` (`adcdc00`, `4d883ef`,
   `c4a4133` from t_a1a303dd + `770403c` this fix). This run is in single-query mode and
   `git push` is approval-gated; once pushed, the push-triggered runs re-verify the fix itself.
+
+## 2026-12-10 — Chocolatey CI validation: full choco lifecycle green on main (cicd)
+
+**Task:** `t_5cfd73af` Add CI validation for Chocolatey package
+
+- ✅ **`validate-chocolatey.yml` green on main tip `c2208d0`** — run
+  [48524091847](https://github.com/blueSherii/redis_Explorer/actions/runs/48524091847)
+  (windows-latest): nuspec drift check → pytest gate (1461 passed / 1 skipped / 14 deselected —
+  the deselections are the docker-marked topology classes with no windows/amd64 image; they are
+  green on the ubuntu lane of the same push, run 48524091784; the skip is the pre-existing Tk
+  display convention) → PyInstaller build + version gate → canonical `choco pack` →
+  `choco install` from the local feed → `where.exe redis_explorer` →
+  `C:\ProgramData\Chocolatey\bin\redis_explorer.exe` (auto-shim) →
+  `redis_explorer --version` → `redis_explorer 0.1.0` → `choco uninstall` with PATH/shim/
+  package-dir/listing all verified removed. `release-asset-watch` green (asset 404 —
+  pre-release state, watching per contract §4.4).
+- ✅ **Unblocking fixes landed** (dependency `t_c7433ef1`): `7f544f4` drops the XSD-invalid
+  `releaseNotesUrl` from the nuspec template; `a85c975` calls the real `Get-ChocolateyUnzip`
+  helper; the CI feed patch verifies the staged zip via .NET SHA256 (Get-FileHash is not
+  exposed in choco's package-script host).
+- 📦 **Deliverable** (CI clean checkout of main, downloaded from the green run):
+  `redis_explorer.0.1.0.nupkg` — sha256
+  `c56c30b88144337f4b838f4385e70aeab75a91d13d0b0993d5e7a1a5ad5e98b6`
+  (matches the runner-reported canonical hash; structure verified from ROOT: nuspec +
+  `tools/chocolateyInstall.ps1` + `tools/chocolateyUninstall.ps1`).
+- 📝 Literal network install (real release asset + committed checksum) stays gated by
+  chocolatey_contract.md §4.1–§4.2, owned by `t_2a21ace2`.
