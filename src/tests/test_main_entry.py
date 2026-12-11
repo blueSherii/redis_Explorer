@@ -568,7 +568,6 @@ def test_charts_window_close_disposes_charts_not_main_root(tk_root, monkeypatch)
     if tk_root is None:  # pragma: no cover - only on display-less runners
         pytest.skip("no display available for Tk widgets")
     import src.main as m
-    from src.ui import chart_dashboard as cd
 
     app = _build_app(m, tk_root, monkeypatch)
     try:
