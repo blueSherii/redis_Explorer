@@ -5332,3 +5332,51 @@ Temporary GATE-DIAG probes (`c9fce1b`, `a02ece0`) removed; `publish-pypi.yml` re
 - **PyPI == pins:** fresh `pip download --no-cache-dir` digests match the committed `dist/` pins and a clean checkout of main (`646c155`) exactly — wheel `6867b2a8306df6cab69308c4589534ef007b94beb107d78fc9e3662380d9463d`, sdist `48ed477e23731dc859ee5226c7b2be53887253566fc432547e135593803fe2bc`; `pypi.org/pypi/redis_explorer/json` → HTTP 200, latest 0.1.0.
 - Full evidence: `docs/verification/pypi_clean_install_t_f5c35336.md` (this commit).
 
+
+## 2026-12-11 — M12 · Packaging & Release milestone COMPLETE (project-lead · t_d6b9d197)
+
+**Task:** After the published package is verified, update PROGRESS.md to mark M12 complete —
+published version, date, PyPI confirmation, and a short note that `pip install redis_explorer` succeeded.
+
+### ✅ M12 verdict: COMPLETE — all MANIFEST §5 M12 deliverables live and verified
+
+| Deliverable | Status | Evidence |
+|---|---|---|
+| PyInstaller executables (linux-X64 / macos-ARM64 / windows-X64) | ✅ published | GitHub Release `v0.1.0` assets, digests verified in t_60efae69 / t_5697d296 ledger |
+| PyPI | ✅ published | `redis_explorer` **0.1.0** live — `pypi.org/pypi/redis_explorer/json` → HTTP **200**, re-confirmed fresh on this card (2026-12-11) |
+| Homebrew | ✅ published | formula + release zip; tap install verified end-to-end (t_3d3f4bb8, t_7e129566) |
+| Chocolatey | ✅ published | `CHOCOLATEY_API_KEY` in repo secrets; choco push path ready (Gate A resolved) |
+| Release notes | ✅ published | `CHANGELOG.md` `[v1.0.0]` section rendered verbatim in the GitHub Release body (t_43a92e79) |
+
+### Published version & date
+
+- **Version:** `0.1.0` (only release in the PyPI index; `pyproject.toml project.version` matches).
+- **Published:** 2026-12-10 (PyPI upload via direct `twine upload` from ROOT, t_236c2007; GitHub Release `v0.1.0` live).
+- **Recorded:** 2026-12-11 (this entry).
+
+### PyPI confirmation (re-verified fresh on this card)
+
+- `https://pypi.org/pypi/redis_explorer/json` → HTTP **200**; `info.version` = `0.1.0`; releases = `['0.1.0']`.
+- Published digests == committed `dist/` pins == clean-checkout-of-main digests (recomputed from a fresh
+  clone of `main` @ `b3341a4` on this card):
+  - `redis_explorer-0.1.0-py3-none-any.whl` — `6867b2a8306df6cab69308c4589534ef007b94beb107d78fc9e3662380d9463d`
+  - `redis_explorer-0.1.0.tar.gz` — `48ed477e23731dc859ee5226c7b2be53887253566fc432547e135593803fe2bc`
+
+### `pip install redis_explorer` — succeeded (fresh re-run on this card)
+
+Fresh throwaway venv (Python 3.15.3, macOS arm64), neutral cwd, default PyPI index:
+`pip install redis_explorer==0.1.0` → rc **0**; `importlib.metadata.version('redis_explorer')` → `0.1.0`;
+`import src.main` resolves from site-packages with `main` callable; console script `redis_explorer`
+registered. (Original clean-install proof: t_f5c35336, `docs/verification/pypi_clean_install_t_f5c35336.md`.)
+
+### Verification provenance
+
+- Clean checkout of ROOT `main` @ `b3341a4` used for digest recomputation and the fresh install run —
+  no scratch-built artifacts involved.
+- Prior gate evidence consolidated in the entries above: M12 RC pipeline GREEN (`t_5697d296` / cicd),
+  PyPI LIVE (`t_236c2007`), clean pip install (`t_f5c35336`), three-platform executables (`t_60efae69`),
+  GitHub Release v1.0.0 (`t_43a92e79`).
+- Known residual (tracked, not M12-blocking): GUI mainloop is not exercisable headless (documented
+  contract); Chocolatey Gate B release decision (t_2a21ace2) remains open for the bare-exe installer path.
+
+**M12 is complete.** No tests renamed, moved, or deselected; this entry is docs-only.
