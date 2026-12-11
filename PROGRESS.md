@@ -5380,3 +5380,55 @@ registered. (Original clean-install proof: t_f5c35336, `docs/verification/pypi_c
   contract); Chocolatey Gate B release decision (t_2a21ace2) remains open for the bare-exe installer path.
 
 **M12 is complete.** No tests renamed, moved, or deselected; this entry is docs-only.
+
+---
+
+## 2026-12-11 — Chocolatey: bare-exe installer redesign + push to community feed (t_2a21ace2)
+
+**User decision (sherif, 2026-12-11):** Gate B waived — push to Chocolatey WITHOUT the
+Windows zip release asset. v0.1.0 ships the bare `redis_explorer-v0.1.0-windows-x64.exe`;
+the installer is redesigned around it (contract rev 3).
+
+### Changes (commit `bbf42fb`, on main)
+
+- `chocolatey/tools/chocolateyInstall.ps1` — downloads the published bare exe directly
+  into `tools\redis_explorer.exe` (contract §3 portable layout) with the real published
+  sha256 `58e75a77ee0af21b423f2f3d96d85e427702e5183a4f2e7a06a236bf985d7745`
+  (= published `.exe.sha256` sidecar == `SHA256SUMS.txt` == fresh download of the asset,
+  triple-verified 2026-12-11); no unzip step.
+- `chocolatey/tools/chocolateyUninstall.ps1` — TEMP sweep pattern updated to bare exe.
+- `chocolatey/generate_nuspec.py` + `redis_explorer.nuspec` — description reflects exe download.
+- `.github/workflows/push-chocolatey.yml` — preflight gate parses `$exeName`/`$exeUrl`/`$exeSha256`;
+  still enforces "published asset + real checksum" before any push (§4.1–§4.4).
+- `.github/workflows/validate-chocolatey.yml` — PyInstaller build + fetch-block CI patch removed;
+  local feed serves the canonical unpatched nupkg; install step runs the shipping script
+  verbatim against the real published asset; release-asset-watch now watches the exe URL.
+- `chocolatey_contract.md` rev 3 + `chocolatey/README.md` — document the pivot; §4 gates closed.
+
+### CI + push evidence
+
+- Validate run [48705179997](https://github.com/blueSherii/redis_Explorer/actions/runs/48705179997)
+  on `bbf42fb`: **success** — full choco lifecycle (pack → local-feed install with the shipping
+  script verbatim → PATH shim → `--version` 0.1.0 → clean uninstall) + release-asset gate watch.
+  CI run 48705179921 and Build-binaries run 48705179884 also green.
+- Push run [48705688184](https://github.com/blueSherii/redis_Explorer/actions/runs/48705688184)
+  (mode=push-and-verify, dispatched 2026-12-11 03:25 UTC):
+  - preflight gate **success** (asset published, checksum matches committed pin — local simulation
+    re-verified: downloaded 45,171,775 bytes, sha256 `58e75a77…d7745`);
+  - canonical `choco pack` **success** → artifact `redis_explorer.0.1.0.nupkg` (4,096 bytes,
+    sha256 `6e8e1da18b4d870b933e90ac045f6e5e405f126a891c2ef47dead26cd73c6831`, hash-verified
+    against runner-reported `NUPKG_SHA256.txt`; pushed scripts content-identical to committed);
+  - `choco push --source https://push.chocolatey.org/` **success** — package accepted by
+    community.chocolatey.org;
+  - community-feed install verification: **pending moderation** — package page live (HTTP 200,
+    "moderation process before it goes live"), OData feed still empty after the workflow's
+    20-minute poll window.
+
+### Resume (after moderation)
+
+1. `curl -s "https://community.chocolatey.org/api/v2/Packages?\$filter=Id%20eq%20'redis_explorer'"`
+   → expect one `<entry>`.
+2. `gh workflow run push-chocolatey.yml --ref main -f mode=verify-only` → runs
+   `choco install redis_explorer` from the community feed + PATH shim + `--version` +
+   clean-uninstall assertions on windows-latest.
+3. Record the verification output here and complete t_2a21ace2.
