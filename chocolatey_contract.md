@@ -1,9 +1,14 @@
-# Chocolatey package contract — `redis_explorer` (rev 2)
+# Chocolatey package contract — `redis_explorer` (rev 3)
 
 Task t_b93eee84 (packaging). Ground truth: `MANIFEST.md` §1–§4, `pyproject.toml`,
 `src/packaging/pyinstaller.spec`, `.github/workflows/{build-binaries.yml,release.yaml}`,
 verified on `main` 2026-12-03. Rev 1 values superseded below; conventions aligned with
 `src/packaging/homebrew-spec.md` rev 2 (same release assets).
+
+> **Rev 3 (2026-12-11, t_2a21ace2):** user decision (sherif) waived the Windows zip
+> asset gate (§4.1). The installer is redesigned around the **published bare exe**
+> `redis_explorer-v<version>-windows-x64.exe` (live in release v0.1.0) with its
+> published SHA-256; no Windows zip is produced. §2/§3/§4 updated accordingly.
 
 ## §1 Nuspec field contract (`chocolatey/redis_explorer.nuspec`)
 
@@ -30,11 +35,13 @@ verified on `main` 2026-12-03. Rev 1 values superseded below; conventions aligne
 - **Executable**: `redis_explorer.exe` (one-file PyInstaller build, console kept so
   `--version` is visible; smoke gate in build-binaries.yml:
   `./dist/redis_explorer.exe --version`).
-- **Release asset URL template** (what `chocolateyinstall.ps1` downloads):
-  `https://github.com/blueSherii/redis_Explorer/releases/download/v<version>/redis_explorer-<version>-windows-x64.zip`
-  — parallel to the macOS template in homebrew-spec rev 2. Zip contains exactly one
-  entry, `redis_explorer.exe`, at root (same flattest-layout decision as macOS).
-  ⚠ GATE §4.1: this asset does not exist yet.
+- **Release asset URL template** (what `chocolateyInstall.ps1` downloads, rev 3):
+  `https://github.com/blueSherii/redis_Explorer/releases/download/v<version>/redis_explorer-v<version>-windows-x64.exe`
+  — the bare one-file PyInstaller build published directly by `release.yaml`; no Windows
+  zip exists (user decision 2026-12-11 waived the zip gate). The installer places the exe
+  in `tools\` as `redis_explorer.exe` (§3).
+  ✅ v0.1.0 asset live — sha256 `58e75a77ee0af21b423f2f3d96d85e427702e5183a4f2e7a06a236bf985d7745`
+  (published `.exe.sha256` sidecar == `SHA256SUMS.txt` == fresh download of the asset).
 - **Rev-1 artifact name corrected**: `redis_explorer-windows-X64.zip` is the
   *ephemeral* CI run-artifact (`actions/upload-artifact@v4`, name
   `redis_explorer-windows-${{ runner.arch }}`) — expires, unusable by Chocolatey. Only
@@ -45,8 +52,8 @@ verified on `main` 2026-12-03. Rev 1 values superseded below; conventions aligne
 - **Install layout (portable-package convention)**: `chocolateyinstall.ps1` uses
   `Get-ChocolateyWebFile -PackageName redis_explorer -FileFullPath
   "$toolsDir\redis_explorer.exe"` with `-Url64bit` + `-Checksum64`/`-ChecksumType64 sha256`
-  (checksum = SHA-256 **of the zip asset**, computed from the published asset after
-  release — same rule as homebrew-spec §2). Binary lives at
+  (rev 3: checksum = SHA-256 **of the published bare exe asset** — same rule as
+  homebrew-spec §2; never a locally built binary). Binary lives at
   `C:\ProgramData\chocolatey\lib\redis_explorer\tools\redis_explorer.exe`.
 - **PATH**: satisfied automatically — Chocolatey auto-shims every `.exe` in the
   package's `tools\` directory into `C:\ProgramData\chocolatey\bin`, which is on the
@@ -59,17 +66,17 @@ verified on `main` 2026-12-03. Rev 1 values superseded below; conventions aligne
   automatically with the package. User connection configs (app data) are left in place
   by design.
 
-## §4 Prerequisite gates before publishing (not before authoring the nuspec)
+## §4 Prerequisite gates before publishing — ALL CLOSED (rev 3, 2026-12-11)
 
-1. **No usable release asset.** `release.yaml` uploads raw `dist/*` binaries whose names
-   collide across the 3-OS matrix, and no zip exists — same finding as homebrew-spec §3.1.
-   Needs the per-platform zip/rename step (owner: cicd) producing
-   `redis_explorer-<version>-windows-x64.zip` (single entry `redis_explorer.exe`).
-2. **Tag**: `v0.1.0` not yet pushed; nuspec/install script versions are derived from it at
-   pack time.
-3. ~~LICENSE not committed~~ — CLOSED this revision: `LICENSE` committed to main.
-4. Checksum fill-in: after the asset is published, download it and set
-   `-Checksum64` in `chocolateyinstall.ps1` (never trust a locally built zip).
+1. ~~No usable release asset~~ — CLOSED: user decision (2026-12-11, Gate B waived) — no
+   Windows zip is produced; the installer downloads the published bare exe
+   `redis_explorer-v<version>-windows-x64.exe` (§2 template).
+2. ~~Tag `v0.1.0` not yet pushed~~ — CLOSED: release `v0.1.0` live with the exe +
+   `.exe.sha256` sidecar + `SHA256SUMS.txt`.
+3. ~~LICENSE not committed~~ — CLOSED: `LICENSE` committed to main.
+4. ~~Checksum fill-in~~ — CLOSED: `-Checksum64` in `chocolateyInstall.ps1` is the
+   published asset's real sha256 (`58e75a77…d7745` for 0.1.0), verified against the
+   sidecar, `SHA256SUMS.txt` and a fresh download — never a locally built binary.
 
 ## §5 Acceptance checklist for nuspec authoring (next card)
 

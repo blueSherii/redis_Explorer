@@ -26,12 +26,12 @@ INSTALL_PS1 = HERE / "tools" / "chocolateyInstall.ps1"
 REPO = "https://github.com/blueSherii/redis_Explorer"
 DESCRIPTION_TEMPLATE = """Cross-platform desktop GUI for exploring, querying, and managing Redis instances (Tkinter + redis-py + Matplotlib).
 
-Windows x64 portable package: downloads the official GitHub Release zip and places redis_explorer.exe in the package tools directory. Chocolatey auto-shims it into C:\\ProgramData\\chocolatey\\bin (already on PATH). Python, redis-py, matplotlib and Tcl/Tk are bundled by PyInstaller — zero runtime dependencies."""
+Windows x64 portable package: downloads the official GitHub Release Windows x64 executable (one-file PyInstaller build) and places it as redis_explorer.exe in the package tools directory. Chocolatey auto-shims it into C:\\ProgramData\\chocolatey\\bin (already on PATH). Python, redis-py, matplotlib and Tcl/Tk are bundled by PyInstaller — zero runtime dependencies."""
 
 TEMPLATE = """<?xml version="1.0" encoding="utf-8"?>
 <!-- GENERATED FILE by chocolatey/generate_nuspec.py from pyproject.toml — never hand-bump
      version/description/authors here; run the generator instead. Contract:
-     chocolatey_contract.md rev 2 (§1 fields, §2 asset URL, §3 tools-dir + auto-shim).
+     chocolatey_contract.md rev 3 (§1 fields, §2 asset URL, §3 tools-dir + auto-shim).
      Schema namespace 2013/05: byte-identical to what choco 2.2.2 itself emits inside
      published .nupkg files (verified against community.chocolatey.org package archive),
      and accepted by the NuGet package reader. -->

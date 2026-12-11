@@ -91,10 +91,10 @@ jobs:
 
           script = pathlib.Path("chocolatey/tools/chocolateyInstall.ps1").read_text()
           version = re.search(r"\$version\s*=\s*'([^']+)'", script).group(1)
-          zip_name = re.search(r'\$zipName\s*=\s*"([^"]+)"', script).group(1).replace("$version", version)
-          url = (re.search(r'\$zipUrl\s*=\s*"([^"]+)"', script).group(1)
-                 .replace("$version", version).replace("$zipName", zip_name))
-          committed = re.search(r"\$zipSha256\s*=\s*'([0-9a-fA-F]{64})'", script).group(1).lower()
+          exe_name = re.search(r'\$exeName\s*=\s*"([^"]+)"', script).group(1).replace("$version", version)
+          url = (re.search(r'\$exeUrl\s*=\s*"([^"]+)"', script).group(1)
+                 .replace("$version", version).replace("$exeName", exe_name))
+          committed = re.search(r"\$exeSha256\s*=\s*'([0-9a-fA-F]{64})'", script).group(1).lower()
 
           if not url.startswith("https://github.com/"):
               sys.exit(f"GATE FAIL: could not parse a GitHub release URL from "
@@ -111,9 +111,8 @@ jobs:
           except urllib.error.HTTPError as e:
               if e.code == 404:
                   sys.exit(f"GATE FAIL: {url} -> 404. The release asset does not "
-                           "exist yet, so the package would fail install for every "
-                           "user. Refusing to push (contract §4.1–§4.2; the Windows "
-                           "zip asset decision is still pending).")
+                           "exist, so the package would fail install for every "
+                           "user. Refusing to push (contract §4.1–§4.2).")
               sys.exit(f"GATE FAIL: unexpected HTTP {e.code} for {url}")
 
           if sha != committed:
