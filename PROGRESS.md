@@ -5432,3 +5432,27 @@ the installer is redesigned around it (contract rev 3).
    `choco install redis_explorer` from the community feed + PATH shim + `--version` +
    clean-uninstall assertions on windows-latest.
 3. Record the verification output here and complete t_2a21ace2.
+
+### Moderation status re-check (t_2a21ace2 run, 2026-12-11 ~15:30 UTC)
+
+Re-verified after the card was unblocked; package still NOT installable from the public feed:
+
+- Verify-only run [48809239410](https://github.com/blueSherii/redis_Explorer/actions/runs/48809239410)
+  (dispatched 15:03 UTC): 20/20 `choco install redis_explorer` attempts returned
+  "The package was not found with the source(s) listed" over the full 20-minute poll;
+  step failed with the workflow's own moderation-timeout message.
+- OData: `Packages(Id='redis_explorer',Version='0.1.0')` → HTTP 200 (package stored;
+  `d:Published` = `1900-01-01` unpublished sentinel, `IsLatestVersion` = false);
+  listing filter `Id eq 'redis_explorer'` → 0 entries (feed endpoint sanity-checked with
+  `$top=1` → 1 entry, so the empty result is meaningful, not a query error).
+- Package page check status: **Validation Testing Passed**, **Verification Testing Passed**,
+  **Scan Testing Pending** — reviewer bot (chocolatey-ops, 04:01 UTC): "passed automated
+  validation… No required changes that the validator checks have been flagged". Nothing
+  requires maintainer action; the scan check is simply queued.
+- Per Chocolatey docs/blog, a first-time maintainer's package then needs human moderator
+  approval — officially "a few days to a few weeks". The 12 h wait so far is within that.
+
+**Conclusion:** everything on this repo's side is done and verified (push accepted, nupkg
+sha256 `6e8e1da1…c6831` hash-verified, preflight gate green, verify workflow ready). The
+remaining acceptance evidence (feed install) is blocked solely by the external moderation
+queue. Card blocked with resume path; no repo change can accelerate it.
