@@ -564,7 +564,7 @@ def test_charts_entry_uses_live_data_when_connected(tk_root, monkeypatch):
 
 
 def test_charts_window_close_disposes_charts_not_main_root(tk_root, monkeypatch):
-    """Closing the Charts window disposes the charts but keeps the app alive."""
+    """Closing the Charts window disposes the charts AND the window itself."""
     if tk_root is None:  # pragma: no cover - only on display-less runners
         pytest.skip("no display available for Tk widgets")
     import src.main as m
@@ -573,14 +573,19 @@ def test_charts_window_close_disposes_charts_not_main_root(tk_root, monkeypatch)
     try:
         app._open_charts()
         dashboard = app._chart_dashboard
+        window = dashboard.root  # the Toplevel the dashboard was built in
         fig_nos = [dashboard.controller.memory_chart.fig.number,
                    dashboard.controller.key_dist_chart.fig.number]
-        dashboard.on_close()  # what the WM_DELETE_WINDOW protocol runs
+        # Invoke the exact handler the window manager runs on close.
+        app._chart_window_close()
         import matplotlib.pyplot as plt
 
         assert not any(plt.fignum_exists(n) for n in fig_nos)
         assert not dashboard.memory_frame.winfo_exists()
         assert not dashboard.key_frame.winfo_exists()
+        # The charts window itself must be gone (regression: wiring
+        # on_close() bare left the Toplevel open forever).
+        assert not window.winfo_exists()
         # The main app root and its widgets survive.
         assert bool(tk_root.winfo_exists())
         assert app.notebook.winfo_exists()

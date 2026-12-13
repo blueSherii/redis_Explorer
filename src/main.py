@@ -451,9 +451,19 @@ if TK_AVAILABLE:
             dashboard = ChartDashboard(master=window, controller=controller)
             # The dashboard owns its charts but not the window: closing the
             # Toplevel must dispose the charts (cancel ticks, close figures)
-            # without destroying the main app root.
-            window.protocol("WM_DELETE_WINDOW", dashboard.on_close)
+            # without destroying the main app root.  on_close() alone only
+            # tears down the dashboard's own widgets when it does not own the
+            # root — wiring it bare left the Toplevel open forever (the WM
+            # default close is suppressed once a protocol handler is set), so
+            # the wrapper must destroy the window itself.
+            def _close_charts() -> None:
+                dashboard.on_close()
+                window.destroy()
+
+            window.protocol("WM_DELETE_WINDOW", _close_charts)
             self._chart_dashboard = dashboard
+            # Exposed so tests invoke the exact handler the WM runs.
+            self._chart_window_close = _close_charts
 
         # -- misc ---------------------------------------------------------------------
         def _tab_index(self, text: str) -> int:
