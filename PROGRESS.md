@@ -5456,3 +5456,35 @@ Re-verified after the card was unblocked; package still NOT installable from the
 sha256 `6e8e1da1…c6831` hash-verified, preflight gate green, verify workflow ready). The
 remaining acceptance evidence (feed install) is blocked solely by the external moderation
 queue. Card blocked with resume path; no repo change can accelerate it.
+
+### Moderation APPROVED + full feed verification (t_2a21ace2 run, 2026-12-13 ~10:28 UTC)
+
+The Chocolatey moderation queue cleared ~2026-12-13T05:30Z (feed entry `updated` timestamp;
+`IsLatestVersion` flipped to true; `d:Published` no longer the 1900-01-01 sentinel).
+
+- Feed listing `Packages()?$filter=Id eq 'redis_explorer'` → 1 `<entry>` (sanity `$top=1`
+  → 1 entry). Package visible and installable.
+- Verify-only run [49098292232](https://github.com/blueSherii/redis_Explorer/actions/runs/49098292232)
+  (dispatched 2026-12-13T10:27Z, mode=verify-only, job 151030300490, **completed ✓ in 1m19s**)
+  — full lifecycle green on a fresh windows-latest runner:
+  - **Install:** `choco install redis_explorer` succeeded on attempt 1 —
+    `redis_explorer v0.1.0 [Approved]`, downloaded 43.08 MB exe from the GitHub Release,
+    `Hashes match.`, `ShimGen has successfully created a shim for redis_explorer.exe`,
+    `The install of redis_explorer was successful.`, `Chocolatey installed 1/1 packages.`,
+    workflow line: `choco install redis_explorer: OK from community.chocolatey.org`
+  - **PATH shim:** fresh-process `where.exe redis_explorer` →
+    `C:\ProgramData\Chocolatey\bin\redis_explorer.exe` (asserted to be the Chocolatey
+    auto-shim path, not a cached resolution)
+  - **Version:** `redis_explorer --version` through the shim → `redis_explorer 0.1.0`,
+    asserted equal to the pyproject version (0.1.0)
+  - **Clean uninstall:** `choco uninstall redis_explorer` →
+    `redis_explorer has been successfully uninstalled.`, `Chocolatey uninstalled 1/1 packages.`,
+    and all four removal assertions passed: PATH entry gone, auto-shim gone, package dir
+    (`lib\redis_explorer`) gone, `choco list` no longer shows it —
+    `uninstall clean: PATH entry, shim, package dir and listing all removed`
+- nupkg sha256 (pushed artifact, hash-verified at push time):
+  `6e8e1da18b4d870b933e90ac045f6e5e405f126a891c2ef47dead26cd73c6831`
+
+**Card t_2a21ace2 acceptance met:** `choco install redis_explorer` succeeds from the public
+community feed, the executable is installed and on PATH, `--version` reports 0.1.0, and
+uninstall removes everything cleanly.
