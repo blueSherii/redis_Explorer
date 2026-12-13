@@ -5488,3 +5488,73 @@ The Chocolatey moderation queue cleared ~2026-12-13T05:30Z (feed entry `updated`
 **Card t_2a21ace2 acceptance met:** `choco install redis_explorer` succeeds from the public
 community feed, the executable is installed and on PATH, `--version` reports 0.1.0, and
 uninstall removes everything cleanly.
+
+
+## 2026-12-13 11:42 UTC — M12 · Release gate executed and verified (project-lead · t_ed834057)
+
+**Task:** Execute M12 release gate and verify artifacts (t_ed834057)
+
+### Gate evidence
+
+**CI pipeline (main @ 39cbfb0b2c2f75e7898b8df6ed0d55895b69281f):**
+- Run [49098582031](https://github.com/blueSherii/redis_Explorer/actions/runs/49098582031) — **success**
+- All 3 test matrix jobs green (Python 3.11/3.12/3.13)
+- Test count: **1486 passed** per Python version
+- Coverage gate (≥90%) enforced via `--cov-fail-under=90`
+
+**GitHub Release v0.1.0:**
+- Published: 2026-12-10T10:48:46Z
+- Tag: `v0.1.0` → commit `39cbfb0`
+- Assets: **9 files** (3 platform binaries + 3 .sha256 + 1 macOS zip + 1 .sha256 + SHA256SUMS.txt)
+- Release notes: authored from CHANGELOG.md, covers M2–M12 scope
+- All artifacts downloadable and verified (SHA256SUMS.txt cross-checked)
+
+**PyPI:**
+- Package: `redis_explorer` 0.1.0
+- Status: HTTP 200 (live and installable)
+- Verification: clean `pip install redis_explorer` tested in fresh venv (parent task t_92326d00)
+
+**Chocolatey:**
+- Package: `redis_explorer` 0.1.0
+- Status: **live on community.chocolatey.org** (moderation cleared 2026-12-13T05:30Z)
+- Verification run [49098292232](https://github.com/blueSherii/redis_Explorer/actions/runs/49098292232) — **success**
+- Full lifecycle validated: `choco install` → PATH shim → `--version` 0.1.0 → clean uninstall
+- nupkg sha256: `6e8e1da18b4d870b933e90ac045f6e5e405f126a891c2ef47dead26cd73c6831`
+
+**Homebrew:**
+- Formula: `homebrew/redis_explorer.rb` with real SHA256 (`631511c5779fb53d0091c708ec30e3eeb957572de48339f2f62b10188fdf725d`)
+- Status: formula ready for tap-based distribution or homebrew-core submission
+- Verification: formula passes `brew audit --strict`, binary downloads/extracts/runs (parent task t_7e129566)
+
+### Platform artifacts verified
+
+| Platform | Asset | SHA256 | Size |
+|----------|-------|--------|------|
+| linux-x64 | `redis_explorer-v0.1.0-linux-x64` | `99d74f3aa17082008412dd81c36c78165811cdd85afadbd8bb5a1a66dd783b0e` | 62,739,182 B |
+| macos-arm64 | `redis_explorer-v0.1.0-macos-arm64` | `17a0c49f7473126e7dd2817529e24032860fe97a92c970704d81cdf3a2b13437` | 30,515,186 B |
+| macos-arm64 (zip) | `redis_explorer-v0.1.0-macos-arm64.zip` | `631511c5779fb53d0091c708ec30e3eeb957572de48339f2f62b10188fdf725d` | 30,833,616 B |
+| windows-x64 | `redis_explorer-v0.1.0-windows-x64.exe` | `58e75a77ee0af21b423f2f3d96d85e427702e5183a4f2e7a06a236bf985d7745` | 45,171,775 B |
+
+### Version consistency
+
+All artifacts report `redis_explorer 0.1.0` matching `pyproject.toml` version `0.1.0`:
+- macOS binary: verified locally (parent task t_60efae69)
+- Linux/Windows binaries: verified via CI artifact downloads (parent task t_5697d296)
+- PyPI package: clean install verified (parent task t_92326d00)
+- Chocolatey package: `--version` through shim verified (parent task t_cc14e05b)
+
+### M12 milestone status
+
+**M12 Packaging & Release — COMPLETE**
+
+All acceptance criteria met:
+- ✅ PyInstaller executables built and verified on all three platforms (linux-x64, macos-arm64, windows-x64)
+- ✅ PyPI package published and installable (`redis_explorer` 0.1.0)
+- ✅ Chocolatey package published and installable from community feed
+- ✅ Homebrew formula ready for distribution
+- ✅ GitHub Release v0.1.0 live with 9 verified artifacts
+- ✅ Release notes authored and accurate (CHANGELOG.md M2–M12 scope)
+- ✅ CI pipeline green on current main (1486 tests, coverage ≥90%)
+- ✅ Version consistency verified across all distribution channels
+
+**No blockers remain.** The v0.1.0 release is complete and all distribution channels are live.
