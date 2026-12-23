@@ -8,8 +8,9 @@ Tkinter implementations in later tasks of the ``flet-conversion`` lane; this
 shell only defines the skeleton they plug into. The Connection Manager section
 is the first converted pane (:mod:`src.flet_connections`, t_db42bf96), the Key
 Browser the second (:mod:`src.flet_key_browser`, t_bf19d6e6), the Command
-Runner the third (:mod:`src.flet_command_runner`, t_0e8524a3); the rest still
-render placeholders.
+Runner the third (:mod:`src.flet_command_runner`, t_0e8524a3), and
+Visualization the fourth (:mod:`src.flet_visualization`, t_f30a2af9); the
+rest still render placeholders.
 
 Contract notes (MANIFEST §4/§6):
 
@@ -58,6 +59,7 @@ from src.connection.ui.manager import ConnectionManager
 from src.flet_command_runner import CommandRunnerPane
 from src.flet_connections import ConnectionPane
 from src.flet_key_browser import KeyBrowserPane
+from src.flet_visualization import VisualizationPane
 
 
 @dataclass(frozen=True)
@@ -200,6 +202,10 @@ class FletApp:
         #: the shell renders the console section). Shares the connection
         #: manager with the other panes (t_0e8524a3).
         self.console_pane: CommandRunnerPane | None = None
+        #: The Visualization pane, built lazily on first use (None until
+        #: the shell renders the visualization section). Shares the
+        #: connection manager with the other panes (t_f30a2af9).
+        self.visualization_pane: VisualizationPane | None = None
 
     def _shared_connection_manager(self) -> ConnectionManager:
         """The manager shared by the connection, key-browser and console
@@ -278,6 +284,8 @@ class FletApp:
             return self._keys_pane().build()
         if section.section_id == "console":
             return self._console_pane().build()
+        if section.section_id == "visualization":
+            return self._visualization_pane().build()
         return self.build_placeholder(section)
 
     def _connections_pane(self) -> ConnectionPane:
@@ -302,6 +310,14 @@ class FletApp:
             )
         return self.console_pane
 
+    def _visualization_pane(self) -> VisualizationPane:
+        """Return the Visualization pane, building it on first use."""
+        if self.visualization_pane is None:
+            self.visualization_pane = VisualizationPane(
+                connection_manager=self._shared_connection_manager()
+            )
+        return self.visualization_pane
+
     def build_shell(self) -> ft.Row:
         """Build the whole window body: sidebar | divider | content area.
 
@@ -317,6 +333,7 @@ class FletApp:
         self._mount_connection_pane()
         self._mount_keys_pane()
         self._mount_console_pane()
+        self._mount_visualization_pane()
         return ft.Row(
             expand=True,
             spacing=0,
@@ -358,6 +375,18 @@ class FletApp:
         """
         if self.console_pane is not None and self._page is not None:
             self.console_pane.attach(self._page)
+
+    def _mount_visualization_pane(self) -> None:
+        """Hand the live page to the Visualization pane, if present.
+
+        Same lifecycle as :meth:`_mount_console_pane`: attach on every
+        selection (profile list refresh + repaint of the cached charts +
+        resume of an enabled auto-refresh); the pane's controller state
+        (rolling memory window, plots, server-info rows) survives
+        re-selection, so leaving the section does not drop the data.
+        """
+        if self.visualization_pane is not None and self._page is not None:
+            self.visualization_pane.attach(self._page)
 
     # ------------------------------------------------------------------
     # Runtime wiring (requires a live flet.Page)
@@ -410,6 +439,14 @@ class FletApp:
                 and self.sections[index].section_id != "console"
             ):
                 self.console_pane.detach()
+            # The visualization pane owns a background poll task; stop it
+            # whenever its section is not shown (the data survives; the
+            # task restarts on re-attach if auto-refresh is still ticked).
+            if (
+                self.visualization_pane is not None
+                and self.sections[index].section_id != "visualization"
+            ):
+                self.visualization_pane.detach()
             self._page.update()
 
 
