@@ -5633,3 +5633,38 @@ Next up: child task `t_db42bf96` — port the connection manager UI to Flet.
   (133.03s) — baseline preserved, no regressions.
 
 Next up: child task for the Key Browser pane (`src/flet_app.py` "keys" section).
+
+## 2026-12-23 — [Tk→Flet] Port key browser UI to Flet (core-development)
+
+**Task:** `[Tk→Flet] Port key browser UI to Flet` (`t_bf19d6e6`)
+
+- ✅ New `src/flet_key_browser.py`: `KeyBrowserPane` — Flet key browser with a
+  hierarchical tree view (indent + chevron expand/collapse over
+  `tree_model.flatten`, collapse state persists across re-renders), search /
+  filter (substring + glob via `session.search`), a per-type value inspector
+  (string / hash / list / set / zset / stream, capped display), delete (with
+  optional confirm dialog) and TTL edit (set / clear). Blocking Redis work runs
+  off the UI thread (`asyncio.to_thread`); the observer-driven repaint skips
+  control-tree mutation while an op is in flight.
+- ✅ Data layer extended, not duplicated: `KeyBrowser.get_value(key) -> KeyValue`
+  (TYPE-gated read — string→str, hash→dict, list/set→sorted list, zset→
+  (member, score) ascending, stream→XLEN, unknown→None), `set_ttl(key, seconds)`
+  (EXPIRE; rejects <1 since 0-or-less would delete the key) and `clear_ttl(key)`
+  (PERSIST). `KeyBrowserSession.inspect` / `edit_ttl` expose these through the
+  never-raise status channel; the Tk view keeps working unchanged.
+- ✅ `src/flet_app.py`: Key Browser section now renders the real pane; both
+  panes share one lazily-built `ConnectionManager` (`_shared_connection_manager`)
+  so profile edits are visible to both. Pane attaches + loads the store only
+  once a live `flet.Page` exists — headless construction stays disk- and
+  network-free.
+- ✅ Verified: headless logic probe (86 checks — tree build/collapse, search
+  modes, inspector types, delete confirm, TTL set/clear, deferred repaint,
+  shell wiring, shared manager) all PASS; live redis-server probe (26 checks —
+  real SCAN/TYPE/GET/EXPIRE/PERSIST/DEL end-to-end via `pane._connect_profile`)
+  all PASS; live desktop launch: keys pane mounts, renders and survives a
+  section round-trip → SMOKE OK.
+- ✅ `uv run python -m pytest src/tests/test_key_browser*.py -q` → **155 passed**
+  (6.73s); full suite `uv run python -m pytest src/tests -q` → **1486 passed**
+  (139.95s) — baseline preserved, no regressions.
+
+Next up: child task for the Command Runner pane (`src/flet_app.py` "runner" section).
