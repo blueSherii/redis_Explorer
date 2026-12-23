@@ -31,11 +31,17 @@ requires-python = ">=3.11"
 # M4 console highlighting adds Pygments (MANIFEST §6: declare, then uv sync).
 # Tk→Flet conversion (t_ce30f97b): flet replaces the Tkinter GUI layer; the
 # core package is headless-import-safe so tests never need a display.
+# flet-desktop (t_3acf5f3d) is the compiled Flutter desktop client that
+# ``ft.run(view=AppView.FLET_APP)`` launches. Flet auto-installs it on first
+# use, but ``uv sync`` prunes anything not in the lockfile — declaring it here
+# keeps the runtime deterministic across agents/CI. Universal wheel
+# (py3-none-any), so no per-platform resolution concerns.
 dependencies = [
     "redis>=5.0",
     "matplotlib>=3.8",
     "pygments>=2.17",
     "flet>=1.1",
+    "flet-desktop>=1.1",
 ]
 
 [project.urls]
