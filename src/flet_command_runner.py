@@ -94,17 +94,19 @@ logger = logging.getLogger(__name__)
 #: ``integration._UNSET``.
 _UNSET: Any = object()
 
-#: Light-theme transcript palette mirroring the Tk console's
-#: ``default_tag_styles()`` (integration.py): echo blue, body slate,
-#: array indigo, error red, footer grey-italic.
+#: Transcript palette as semantic Material 3 tokens (M9, t_cedaee86) so the
+#: console re-renders correctly under both themes: echo uses the scheme's
+#: primary, body text the on-surface colour, array items tertiary, errors the
+#: error role, and the timing footer the muted on-surface-variant.  Mirrors
+#: the Tk console's ``default_tag_styles()`` roles (integration.py).
 _KIND_STYLES: dict[str, dict[str, Any]] = {
-    KIND_ECHO: {"color": "#0369A1", "weight": ft.FontWeight.BOLD},
-    KIND_OUTPUT: {"color": "#1E293B"},
-    KIND_ARRAY: {"color": "#4338CA"},
-    KIND_ERROR: {"color": "#B91C1C", "weight": ft.FontWeight.BOLD},
-    KIND_FOOTER: {"color": "#64748B", "italic": True, "size": 11},
+    KIND_ECHO: {"color": ft.Colors.PRIMARY, "weight": ft.FontWeight.BOLD},
+    KIND_OUTPUT: {"color": ft.Colors.ON_SURFACE},
+    KIND_ARRAY: {"color": ft.Colors.TERTIARY},
+    KIND_ERROR: {"color": ft.Colors.ERROR, "weight": ft.FontWeight.BOLD},
+    KIND_FOOTER: {"color": ft.Colors.ON_SURFACE_VARIANT, "italic": True, "size": 11},
 }
-_DEFAULT_KIND_STYLE: dict[str, Any] = {"color": "#1E293B"}
+_DEFAULT_KIND_STYLE: dict[str, Any] = {"color": ft.Colors.ON_SURFACE}
 
 _MONO = "monospace"
 _TEXT_SIZE = 13
@@ -591,8 +593,8 @@ class CommandRunnerPane:
             expand=True,
             content=self._output_list,
             border_radius=6,
-            border=ft.Border.all(1, "#D0D7DE"),
-            bgcolor="#FBFCFD",
+            border=ft.Border.all(1, ft.Colors.OUTLINE),
+            bgcolor=ft.Colors.SURFACE_CONTAINER_LOW,
         )
 
         self._suggestion_host = ft.Column(spacing=2, visible=False)
@@ -613,7 +615,7 @@ class CommandRunnerPane:
             on_focus=self._on_input_focus,
             on_blur=self._on_input_blur,
             text_style=ft.TextStyle(font_family=_MONO, size=_TEXT_SIZE),
-            border_color="#D0D7DE",
+            border_color=ft.Colors.OUTLINE,
         )
         self._send_button = ft.FilledButton("Run", on_click=self._on_send_click)
         clear_button = ft.OutlinedButton("Clear", on_click=self._on_clear_click)
@@ -627,14 +629,14 @@ class CommandRunnerPane:
         hint = ft.Text(
             "Tab completes · ↑/↓ recalls history · Enter runs · Clear wipes the transcript, not the history",
             size=11,
-            color="#777777",
+            color=ft.Colors.ON_SURFACE_VARIANT,
         )
         footer_row = ft.Row([self._status_text, ft.Container(expand=True), hint])
 
         self._root = ft.Column(
             [
                 header,
-                ft.Divider(height=1, color="#E5E7EB"),
+                ft.Divider(height=1, color=ft.Colors.OUTLINE_VARIANT),
                 output_container,
                 self._suggestion_host,
                 input_row,
@@ -728,7 +730,7 @@ class CommandRunnerPane:
                     ink=True,
                     border_radius=4,
                     padding=ft.Padding(left=8, top=2, right=8, bottom=2),
-                    bgcolor="#EFF6FF" if index == selected else None,
+                    bgcolor=ft.Colors.PRIMARY_CONTAINER if index == selected else None,
                     content=ft.Row(
                         [
                             ft.Text(
@@ -740,7 +742,7 @@ class CommandRunnerPane:
                             ft.Text(
                                 cand.info or "",
                                 size=11,
-                                color="#777777",
+                                color=ft.Colors.ON_SURFACE_VARIANT,
                                 italic=True,
                                 expand=True,
                             ),
@@ -824,7 +826,7 @@ class CommandRunnerPane:
         return ft.Text(
             "No output yet — type a command and press Enter.",
             size=_TEXT_SIZE,
-            color="#94A3B8",
+            color=ft.Colors.ON_SURFACE_VARIANT,
             italic=True,
         )
 

@@ -66,7 +66,10 @@ TOPOLOGY_LABELS: dict[str, TopologyKind] = {
     "Sentinel": TopologyKind.SENTINEL,
 }
 
-_STATUS_COLORS = {"error": "#B3261E", "ok": "#1A7F37", "info": "#555555"}
+#: Status-line colours. ``info`` uses the theme-aware on-surface-variant
+#: token so it stays readable in dark and light; error/ok are the semantic
+#: red/green the whole app uses.
+_STATUS_COLORS = {"error": "#B3261E", "ok": "#1A7F37", "info": ft.Colors.ON_SURFACE_VARIANT}
 
 #: Human-readable field names for validation-error rendering (mirrors the
 #: Tkinter dialog so both UIs report problems identically).
@@ -273,7 +276,7 @@ class ConnectionEditorDialog:
         return self._dialog
 
     def _section_label(self, text: str) -> ft.Text:
-        return ft.Text(text, size=13, weight=ft.FontWeight.BOLD, color="#333333")
+        return ft.Text(text, size=13, weight=ft.FontWeight.BOLD, color=ft.Colors.ON_SURFACE)
 
     def _text_field(
         self, field: str, label: str, password: bool = False, *, expand: bool = False
@@ -544,7 +547,7 @@ class ConnectionPane:
             summary += f" — db {profile.db}"
         return ft.Container(
             padding=ft.Padding(left=12, top=6, right=12, bottom=6),
-            border=ft.Border.all(1, ft.Colors.with_opacity(0.15, "grey")),
+            border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT),
             border_radius=8,
             content=ft.Row(
                 [
@@ -552,7 +555,7 @@ class ConnectionPane:
                     ft.Column(
                         [
                             ft.Text(profile.name, size=14, weight=ft.FontWeight.BOLD),
-                            ft.Text(summary, size=12, italic=True, color="#555555"),
+                            ft.Text(summary, size=12, italic=True, color=ft.Colors.ON_SURFACE_VARIANT),
                         ],
                         spacing=2,
                         expand=True,

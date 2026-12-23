@@ -53,7 +53,10 @@ from src.key_browser.ui.tree_model import FlatRow, flatten
 
 __all__ = ["KeyBrowserPane"]
 
-_STATUS_COLORS = {"error": "#B3261E", "ok": "#1A7F37", "info": "#555555"}
+#: Status-line colours. ``info`` uses the theme-aware on-surface-variant
+#: token so it stays readable in dark and light; error/ok are the semantic
+#: red/green the whole app uses.
+_STATUS_COLORS = {"error": "#B3261E", "ok": "#1A7F37", "info": ft.Colors.ON_SURFACE_VARIANT}
 
 #: Maximum number of value items rendered in the inspector. Huge collections
 #: stay intact in Redis; the display is capped so the UI never freezes.
@@ -353,7 +356,7 @@ class KeyBrowserPane:
                 ft.Text(
                     "Select a key to inspect its value.",
                     italic=True,
-                    color="#888888",
+                    color=ft.Colors.ON_SURFACE_VARIANT,
                 )
             ]
             return
@@ -366,7 +369,7 @@ class KeyBrowserPane:
                     weight=ft.FontWeight.BOLD,
                     expand=True,
                 ),
-                ft.Text(f"{snapshot.key_type} · TTL {ttl_text}", size=12, color="#555555"),
+                ft.Text(f"{snapshot.key_type} · TTL {ttl_text}", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
             ],
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )
@@ -392,7 +395,7 @@ class KeyBrowserPane:
         value = snapshot.value
         if snapshot.key_type == "string":
             if value is None:
-                return ft.Text("(empty)", italic=True, color="#888888")
+                return ft.Text("(empty)", italic=True, color=ft.Colors.ON_SURFACE_VARIANT)
             return ft.Text(value, size=13, selectable=True)
         if snapshot.key_type == "hash":
             return self._build_item_list([f"{k} = {v}" for k, v in sorted(value.items())])
@@ -405,7 +408,7 @@ class KeyBrowserPane:
         return ft.Text(
             f"(no value reader for type {snapshot.key_type!r})",
             italic=True,
-            color="#888888",
+            color=ft.Colors.ON_SURFACE_VARIANT,
         )
 
     @staticmethod
@@ -421,11 +424,11 @@ class KeyBrowserPane:
                     f"… {total - MAX_VALUE_ITEMS} more (capped for display)",
                     italic=True,
                     size=11,
-                    color="#888888",
+                    color=ft.Colors.ON_SURFACE_VARIANT,
                 )
             )
         if not rows:
-            rows.append(ft.Text("(empty)", italic=True, color="#888888"))
+            rows.append(ft.Text("(empty)", italic=True, color=ft.Colors.ON_SURFACE_VARIANT))
         return ft.Column(rows, scroll=ft.ScrollMode.AUTO, spacing=2, expand=True)
 
     # -- TTL editing --------------------------------------------------------------
@@ -544,7 +547,7 @@ class KeyBrowserPane:
         controls: list[ft.Control] = []
         if not rows:
             controls.append(
-                ft.Text(self._empty_text(), italic=True, color="#888888")
+                ft.Text(self._empty_text(), italic=True, color=ft.Colors.ON_SURFACE_VARIANT)
             )
         for row in rows:
             controls.append(self._build_row(row))
@@ -574,14 +577,14 @@ class KeyBrowserPane:
             bgcolor="#2A1A7F37" if selected else None,
             content=ft.Row(
                 [
-                    ft.Icon(icon, size=15, color="#555555"),
+                    ft.Icon(icon, size=15, color=ft.Colors.ON_SURFACE_VARIANT),
                     ft.Text(
                         label,
                         size=13,
                         weight=ft.FontWeight.BOLD if selected else ft.FontWeight.NORMAL,
                         expand=True,
                     ),
-                    ft.Text(info_text, size=11, color="#777777"),
+                    ft.Text(info_text, size=11, color=ft.Colors.ON_SURFACE_VARIANT),
                 ],
                 spacing=6,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
