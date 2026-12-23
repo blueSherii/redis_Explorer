@@ -59,6 +59,7 @@ from src.connection.ui.manager import ConnectionManager
 from src.flet_command_runner import CommandRunnerPane
 from src.flet_connections import ConnectionPane
 from src.flet_key_browser import KeyBrowserPane
+from src.flet_monitoring import MonitoringPane
 from src.flet_visualization import VisualizationPane
 
 
@@ -206,6 +207,10 @@ class FletApp:
         #: the shell renders the visualization section). Shares the
         #: connection manager with the other panes (t_f30a2af9).
         self.visualization_pane: VisualizationPane | None = None
+        #: The Monitoring pane, built lazily on first use (None until the
+        #: shell renders the monitoring section). Shares the connection
+        #: manager with the other panes (t_c98a9790).
+        self.monitoring_pane: MonitoringPane | None = None
 
     def _shared_connection_manager(self) -> ConnectionManager:
         """The manager shared by the connection, key-browser and console
@@ -286,6 +291,8 @@ class FletApp:
             return self._console_pane().build()
         if section.section_id == "visualization":
             return self._visualization_pane().build()
+        if section.section_id == "monitoring":
+            return self._monitoring_pane().build()
         return self.build_placeholder(section)
 
     def _connections_pane(self) -> ConnectionPane:
@@ -318,6 +325,20 @@ class FletApp:
             )
         return self.visualization_pane
 
+    def _monitoring_pane(self) -> MonitoringPane:
+        """Return the Monitoring pane, building it on first use.
+
+        The Tk monitoring dashboard's replacement (t_c98a9790): real-time
+        Pub/Sub monitor and slow-log viewer with filtering, driving the M7
+        backend widgets from :mod:`src.visualization` through one asyncio
+        drain task so updates never block the UI thread.
+        """
+        if self.monitoring_pane is None:
+            self.monitoring_pane = MonitoringPane(
+                connection_manager=self._shared_connection_manager()
+            )
+        return self.monitoring_pane
+
     def build_shell(self) -> ft.Row:
         """Build the whole window body: sidebar | divider | content area.
 
@@ -334,6 +355,7 @@ class FletApp:
         self._mount_keys_pane()
         self._mount_console_pane()
         self._mount_visualization_pane()
+        self._mount_monitoring_pane()
         return ft.Row(
             expand=True,
             spacing=0,
@@ -388,6 +410,17 @@ class FletApp:
         if self.visualization_pane is not None and self._page is not None:
             self.visualization_pane.attach(self._page)
 
+    def _mount_monitoring_pane(self) -> None:
+        """Hand the live page to the Monitoring pane, if present.
+
+        Same lifecycle as :meth:`_mount_visualization_pane`: attach on every
+        selection (profile list refresh + resume of the drain task for any
+        running monitor); transcripts and channel sets survive re-selection,
+        and the backend widgets keep listening while the section is hidden.
+        """
+        if self.monitoring_pane is not None and self._page is not None:
+            self.monitoring_pane.attach(self._page)
+
     # ------------------------------------------------------------------
     # Runtime wiring (requires a live flet.Page)
     # ------------------------------------------------------------------
@@ -431,6 +464,12 @@ class FletApp:
             self._mount_connection_pane()
             self._mount_keys_pane()
             self._mount_console_pane()
+            # The visualization pane reloads its profile list on every
+            # selection (its attach() is cheap: refresh + repaint only);
+            # without this the dropdown stayed empty after navigation
+            # because only build_shell attached it.
+            self._mount_visualization_pane()
+            self._mount_monitoring_pane()
             # The console pane owns the page's global keyboard handler;
             # unbind it whenever the console section is not the one shown,
             # so ↑/↓/Tab in other sections never drive the console.
@@ -447,6 +486,14 @@ class FletApp:
                 and self.sections[index].section_id != "visualization"
             ):
                 self.visualization_pane.detach()
+            # Same for the monitoring drain task: running Pub/Sub/slow-log
+            # widgets keep listening while the section is hidden, but no
+            # UI updates are emitted until it is re-attached (t_c98a9790).
+            if (
+                self.monitoring_pane is not None
+                and self.sections[index].section_id != "monitoring"
+            ):
+                self.monitoring_pane.detach()
             self._page.update()
 
 
