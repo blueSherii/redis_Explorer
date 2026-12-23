@@ -5576,3 +5576,26 @@ All acceptance criteria met:
   as the operative contract.
 
 Next up: child task `t_3acf5f3d` — Flet app shell with navigation sidebar (`src/flet_app.py`).
+
+## 2026-12-23 — [Tk→Flet] Flet app shell with navigation (core-development)
+
+**Task:** `[Tk→Flet] Build Flet app shell with navigation` (`t_3acf5f3d`)
+
+- ✅ New `src/flet_app.py`: `FletApp` shell with a `NavigationRail` sidebar —
+  Connection Manager, Key Browser, Command Runner, Visualization, Monitoring,
+  Settings — plus a placeholder pane per section. `main(page)` is the `ft.run`
+  entry point; running the file directly launches the desktop window.
+- ✅ Headless-safe: `uv run python -c "from src.flet_app import FletApp"` OK;
+  control construction touches no display, session or network. Data layer
+  untouched — the shell imports no redis-py / connection-profile code.
+- ✅ Live launch verified: `uv run python src/flet_app.py` opens the window and
+  stays stable; probe run exercised pane-swap navigation (indices 2/5/0),
+  ignored an out-of-range index, then closed the window → exit 0, no errors.
+- ✅ `flet-desktop>=1.1` added to `pyproject.toml` — the compiled Flutter
+  desktop client `ft.run` launches; universal wheel (`py3-none-any`), declared
+  so `uv sync` keeps the runtime deterministic. flet 1.1.4 + flet-desktop
+  1.1.4 installed.
+- ✅ Full suite: `uv run python -m pytest src/tests -q` → **1486 passed**,
+  exit 0 (143.89s) — same count as main, no regressions.
+
+Next up: child task `t_db42bf96` — port the connection manager UI to Flet.
