@@ -5599,3 +5599,37 @@ Next up: child task `t_3acf5f3d` — Flet app shell with navigation sidebar (`sr
   exit 0 (143.89s) — same count as main, no regressions.
 
 Next up: child task `t_db42bf96` — port the connection manager UI to Flet.
+
+## 2026-12-23 — [Tk→Flet] Port connection manager UI to Flet (core-development)
+
+**Task:** `[Tk→Flet] Port connection manager UI to Flet` (`t_db42bf96`)
+
+- ✅ New `src/flet_connections.py`: `ConnectionPane` (profile list with
+  credential-free topology/target summaries + per-row Test / Edit / Delete,
+  Add-connection button, status line) and `ConnectionEditorDialog` (full
+  profile schema — standalone/cluster/sentinel panels, TLS toggles with
+  path-field gating, ACL credentials, timeouts — Test / Cancel / Save).
+- ✅ Data layer reused, not duplicated: persistence/validation/redaction via
+  `src.connection.profiles` + `src.connection.ui.editor.ConnectionEditorController`,
+  wiring via `src.connection.ui.manager.ConnectionManager`. Profile schema
+  unchanged (`~/.redis_explorer/connections.json`, `{"version": 1, "profiles": [...]}`,
+  atomic 0600 writes). New `ConnectionManager.delete_profile(name)` (case-insensitive,
+  persist-then-update, returns False for unknown names) backs the Delete action.
+- ✅ `src/flet_app.py`: Connection Manager section now renders the real pane
+  (lazy-built, injected `connection_manager` for tests); other sections keep
+  placeholders. Pane attaches + loads the store only once a live `flet.Page`
+  exists — headless construction stays disk-free.
+- ✅ Connection testing runs off the UI thread (`asyncio.to_thread` around the
+  bounded `test_connection_profile` probe; flet 1.x awaits coroutine handlers),
+  Test button disabled while in flight; every foreign reason string passes
+  through `redact` before reaching the status line; passwords masked in the
+  form (reveal toggle) and never rendered in the list.
+- ✅ Verified: headless logic probe (53 checks — add/edit/delete/duplicate
+  rejection/topology swap/TLS gating/invalid-form/redaction/corrupt-store
+  degradation/`FletApp.run` wiring) all PASS; live desktop launch exercised
+  pane swaps + add dialog in a real session, clean window close → exit 0.
+- ✅ `uv run python -m pytest src/tests/test_connection*.py -q` → **374 passed**
+  (2.24s); full suite `uv run python -m pytest src/tests -q` → **1486 passed**
+  (133.03s) — baseline preserved, no regressions.
+
+Next up: child task for the Key Browser pane (`src/flet_app.py` "keys" section).
