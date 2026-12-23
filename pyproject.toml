@@ -29,10 +29,13 @@ classifiers = [
 requires-python = ">=3.11"
 # M1 baseline per MANIFEST §1: redis client + charts; GUI is stdlib Tkinter.
 # M4 console highlighting adds Pygments (MANIFEST §6: declare, then uv sync).
+# Tk→Flet conversion (t_ce30f97b): flet replaces the Tkinter GUI layer; the
+# core package is headless-import-safe so tests never need a display.
 dependencies = [
     "redis>=5.0",
     "matplotlib>=3.8",
     "pygments>=2.17",
+    "flet>=1.1",
 ]
 
 [project.urls]
