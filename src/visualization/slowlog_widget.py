@@ -4,7 +4,8 @@ Provides a non-blocking, reconnect-aware interface for periodically fetching the
 Redis *slowlog* (``SLOWLOG GET``). The widget runs a background thread that
 retrieves new entries, filters them according to user-specified criteria and
 stores them in a thread-safe queue. Public methods are deliberately tiny – the
-GUI layer (Tkinter) can poll ``get_new_entries`` or ``get_formatted_entries``
+GUI layer (the Flet monitoring pane, ``src/flet_monitoring.py``; formerly
+Tkinter) can poll ``get_new_entries`` or ``get_formatted_entries``
 without blocking the main loop.
 
 Typical usage::
@@ -69,6 +70,13 @@ class SlowLogWidget:
     max_entries: int, optional
         Maximum number of entries to request per poll. ``0`` (the default)
         uses the server default (10 most recent entries).
+    db: int, optional
+        Logical database to connect to (default 0). The slow log itself is
+        server-wide; the database only selects the connection.
+    username: str, optional
+        ACL username for AUTH (Redis 6+); ``None`` means no username.
+    password: str, optional
+        Password for AUTH. Held in memory only — never logged or serialised.
     """
 
     def __init__(
@@ -77,9 +85,15 @@ class SlowLogWidget:
         port: int = 6379,
         poll_interval: float = 2.0,
         max_entries: int = 0,
+        db: int = 0,
+        username: Optional[str] = None,
+        password: Optional[str] = None,
     ) -> None:
         self.host = host
         self.port = port
+        self.db = db
+        self.username = username
+        self.password = password
         self.poll_interval = poll_interval
         self.max_entries = max_entries
         self._msg_queue: queue.Queue[Dict] = queue.Queue()
@@ -278,6 +292,9 @@ class SlowLogWidget:
         self._client = redis.Redis(
             host=self.host,
             port=self.port,
+            db=self.db,
+            username=self.username,
+            password=self.password,
             socket_timeout=5,
             socket_connect_timeout=2,
             retry=Retry(NoBackoff(), 0),

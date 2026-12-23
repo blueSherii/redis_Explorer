@@ -49,14 +49,26 @@ class PubSubWidget:
     poll_interval: float, optional
         Seconds between polls of the underlying PubSub connection. Bounds the
         shutdown latency of :meth:`stop` (default 0.2).
+    db: int, optional
+        Logical database to connect to (default 0). Channels are per-database.
+    username: str, optional
+        ACL username for AUTH (Redis 6+); ``None`` means no username.
+    password: str, optional
+        Password for AUTH. Held in memory only — never logged or serialised.
     """
 
     def __init__(self, host: str = "localhost", port: int = 6379,
                  channels: Optional[Iterable[str]] = None,
                  reconnect_delay: float = 2.0,
-                 poll_interval: float = 0.2):
+                 poll_interval: float = 0.2,
+                 db: int = 0,
+                 username: Optional[str] = None,
+                 password: Optional[str] = None):
         self.host = host
         self.port = port
+        self.db = db
+        self.username = username
+        self.password = password
         self._channels = set(channels or [])
         self._reconnect_delay = reconnect_delay
         self._poll_interval = poll_interval
@@ -206,6 +218,8 @@ class PubSubWidget:
         # (default ~3 attempts, ~6s here) are the one thing stop() cannot
         # preempt from inside subscribe().
         self._client = redis.Redis(host=self.host, port=self.port,
+                                   db=self.db, username=self.username,
+                                   password=self.password,
                                    socket_timeout=5, socket_connect_timeout=2,
                                    retry=Retry(NoBackoff(), 0))
         self._pubsub = self._client.pubsub()
