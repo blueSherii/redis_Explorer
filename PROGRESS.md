@@ -5760,3 +5760,56 @@ Next up: child task for the Visualization pane (`src/flet_app.py` "visualization
 Commits: `08fdc2c` feat(visualization) backend, `9575e2b` feat(flet) pane + wiring + tests.
 
 Next up: remaining shell sections (Pub/Sub monitor, slow log, config browser, export/import).
+
+## 2026-12-23 — [Tk→Flet] Port monitoring widgets to Flet (data-visualization)
+
+**Task:** `[Tk→Flet] Port monitoring widgets to Flet` (`t_c98a9790`)
+
+- ✅ `src/visualization/pubsub_widget.py` + `slowlog_widget.py` extended
+  (backward-compatible): `db`/`username`/`password` ctor params passed to the
+  redis client (credentials in-memory only, never logged or serialised —
+  contract §9). Existing Tk-era behaviour and M7 contracts untouched.
+- ✅ New `src/flet_monitoring.py`: `MonitoringPane` replaces the Tk
+  Monitoring tab. One shared profile + Connect/Disconnect strip (status via
+  `redact()`, never dialogs); Pub/Sub monitor (channel subscribe/unsubscribe,
+  live while running, capped 1000-line `[ts] channel: data` transcript) and
+  slow-log viewer (`min_duration` ms + command-contains filters — saved
+  before start, pushed live while running, invalid ms input rejected)
+  driving the real M7 backend widgets. Start/stop buttons per monitor;
+  socket-touching calls go through `asyncio.to_thread`; a single asyncio
+  drain task (0.25 s) appends widget-formatted lines — the Tk `after()`-poll
+  equivalent, updates never block the UI thread. Detach cancels the drain
+  task without dropping transcripts or stopping the listening widgets;
+  re-attach resumes it; disconnect + `close()` stop all widgets and close
+  the client. Headless-buildable (no display needed).
+- ✅ `src/flet_app.py`: Monitoring section now renders the real pane (lazy
+  `_monitoring_pane()`, `_mount_monitoring_pane()` on attach, drain-task
+  detach on section switch) — mirrors the key-browser/command-runner/
+  visualization precedent. Drive-by fix: `_select` now also calls
+  `_mount_visualization_pane()`, matching its own docstring (the pane's
+  profile dropdown previously stayed empty when reached via navigation,
+  because only `build_shell` attached it).
+- ✅ Verified: gate `uv run python -m pytest src/tests/test_monitoring*.py -q`
+  → **102 passed** (77 existing backend + 25 new); full suite
+  `uv run python -m pytest src/tests -q` → **1550 passed** (155.11s) —
+  baseline preserved, no regressions; coverage of the M7 contract modules
+  (`pubsub_widget`, `slowlog_widget`, `dashboard`) under the new suite →
+  **100 %** (contract floor 90 %); live desktop launch of the wired shell →
+  SMOKE OK (alive 10 s, no traceback).
+- ✅ New `src/tests/test_monitoring_flet.py` (25 tests): headless pane
+  build/attach, profile dropdown + button gating, connect success/failure
+  (status redaction asserts `password=***`, retry path), subscribe/
+  unsubscribe validation + live forwarding, drain append/idempotence/1000-
+  line cap, slow-log filter save-before-start ordering + live update +
+  invalid-ms rejection, real asyncio drain-task delivery/stop/detach/
+  reattach-resume/close lifecycle, shell wiring (lazy singleton shares the
+  manager; navigation attach/detach); plus a live private-`redis-server`
+  integration test — real PubSubWidget messages render contract-format
+  lines, live unsubscribe silences further deliveries, a busy EVAL over a
+  1 ms threshold surfaces as a contract-format slow-log line, and raising
+  the filter to 100 s yields nothing new.
+
+Commits: `0910da5` feat(visualization) backend credentials, `4c5772b`
+feat(flet) pane + shell wiring, `19aab23` test suite, plus this docs commit.
+
+Next up: remaining shell sections (config browser, export/import).
