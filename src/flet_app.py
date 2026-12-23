@@ -5,7 +5,9 @@ window with a navigation sidebar — Connection Manager, Key Browser, Command
 Runner, Visualization, Monitoring, Settings — and a content area that shows a
 placeholder pane per section. The individual features are converted from their
 Tkinter implementations in later tasks of the ``flet-conversion`` lane; this
-shell only defines the skeleton they plug into.
+shell only defines the skeleton they plug into. The Connection Manager section
+is the first converted pane (:mod:`src.flet_connections`, t_db42bf96); the
+rest still render placeholders.
 
 Contract notes (MANIFEST §4/§6):
 
@@ -15,9 +17,11 @@ Contract notes (MANIFEST §4/§6):
 
       uv run python -c "from src.flet_app import FletApp"
 
-* **Data layer untouched** — the redis-py data layer and the connection-profile
-  persistence (:mod:`src.connection.profiles`, ``~/.redis_explorer/connections.json``)
-  are *not* imported or modified here; the shell is pure presentation.
+* **Data layer untouched** — the redis-py data layer is not imported here;
+  the connection pane reuses the audited profile persistence
+  (:mod:`src.connection.profiles`, ``~/.redis_explorer/connections.json``)
+  without modifying it. The shell itself remains pure presentation: panes are
+  built lazily and only touch the disk once a live :class:`flet.Page` exists.
 * **Entry point** — ``main(page)`` is the handler :func:`flet.run` expects;
   running the file directly launches the desktop window::
 
@@ -47,6 +51,9 @@ import flet as ft
 # imports and tests.
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.connection.ui.manager import ConnectionManager
+from src.flet_connections import ConnectionPane
 
 
 @dataclass(frozen=True)
@@ -79,7 +86,7 @@ NAV_SECTIONS: tuple[NavSection, ...] = (
         selected_icon=ft.Icons.LAN,
         description=(
             "Saved connection profiles (~/.redis_explorer/connections.json): "
-            "add, edit, test and connect — including TLS, ACL and topology "
+            "add, edit, delete and test — including TLS, ACL and topology "
             "support. Converts the Tkinter Connections tab."
         ),
     ),
@@ -153,6 +160,10 @@ class FletApp:
             :data:`NAV_SECTIONS`); overridable for tests.
         window_width / window_height: Initial desktop window size in logical
             pixels, applied in :meth:`run`.
+        connection_manager: Injectable :class:`~src.connection.ui.manager.
+            ConnectionManager` for the Connection Manager pane (t_db42bf96);
+            ``None`` builds the default one on first use. Tests pass a
+            temp-dir-backed manager to stay off the real profile store.
     """
 
     def __init__(
@@ -161,6 +172,7 @@ class FletApp:
         sections: Sequence[NavSection] = NAV_SECTIONS,
         window_width: int = 1100,
         window_height: int = 720,
+        connection_manager: ConnectionManager | None = None,
     ) -> None:
         if not sections:
             raise ValueError("FletApp requires at least one navigation section")
@@ -172,6 +184,10 @@ class FletApp:
         self._page: ft.Page | None = None
         self._rail: ft.NavigationRail | None = None
         self._content_host: ft.Container | None = None
+        self._connection_manager = connection_manager
+        #: The Connection Manager pane, built lazily on first use (None
+        #: until the shell renders the connections section).
+        self.connections_pane: ConnectionPane | None = None
 
     # ------------------------------------------------------------------
     # Control construction (headless-safe — no page required)
@@ -225,6 +241,23 @@ class FletApp:
             ],
         )
 
+    def build_pane(self, section: NavSection) -> ft.Control:
+        """Build the content pane for *section*.
+
+        Converted panes render their real UI (currently only the Connection
+        Manager, t_db42bf96); every other section still shows
+        :meth:`build_placeholder`.
+        """
+        if section.section_id == "connections":
+            return self._connections_pane().build()
+        return self.build_placeholder(section)
+
+    def _connections_pane(self) -> ConnectionPane:
+        """Return the Connection Manager pane, building it on first use."""
+        if self.connections_pane is None:
+            self.connections_pane = ConnectionPane(self._connection_manager)
+        return self.connections_pane
+
     def build_shell(self) -> ft.Row:
         """Build the whole window body: sidebar | divider | content area.
 
@@ -235,8 +268,9 @@ class FletApp:
         self._content_host = ft.Container(
             expand=True,
             padding=24,
-            content=self.build_placeholder(self.sections[self._selected_index]),
+            content=self.build_pane(self.sections[self._selected_index]),
         )
+        self._mount_connection_pane()
         return ft.Row(
             expand=True,
             spacing=0,
@@ -246,6 +280,16 @@ class FletApp:
                 self._content_host,
             ],
         )
+
+    def _mount_connection_pane(self) -> None:
+        """Hand the live page to the Connection Manager pane, if present.
+
+        Only called once :attr:`_page` exists, so headless control
+        construction never reads the profile store; the pane loads the
+        saved connections on attach (and on every later re-selection).
+        """
+        if self.connections_pane is not None and self._page is not None:
+            self.connections_pane.attach(self._page)
 
     # ------------------------------------------------------------------
     # Runtime wiring (requires a live flet.Page)
@@ -286,9 +330,8 @@ class FletApp:
         if self._rail is not None:
             self._rail.selected_index = index
         if self._content_host is not None and self._page is not None:
-            self._content_host.content = self.build_placeholder(
-                self.sections[index]
-            )
+            self._content_host.content = self.build_pane(self.sections[index])
+            self._mount_connection_pane()
             self._page.update()
 
 

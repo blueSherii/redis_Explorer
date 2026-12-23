@@ -123,6 +123,28 @@ class ConnectionManager:
         )
         return profile
 
+    def delete_profile(self, name: str) -> bool:
+        """Remove the profile called *name* (case-insensitive) and persist.
+
+        Returns ``True`` when a profile was removed and the store rewritten,
+        ``False`` when no profile carries that name (nothing is written).
+        Store-level validation errors (:class:`~src.connection.profiles.
+        ProfileValidationError`) and I/O failures propagate to the caller
+        unchanged — the in-memory list is only updated after a successful
+        save, so a failed delete leaves the store untouched.
+        """
+        key = str(name).strip().casefold()
+        existing = self.profiles()
+        remaining = [p for p in existing if p.name.casefold() != key]
+        if len(remaining) == len(existing):
+            return False
+        self._saver(remaining, self.path)
+        self._profiles = remaining
+        logger.debug(
+            "deleted connection profile %r (%d remaining)", name, len(remaining)
+        )
+        return True
+
     # -- live testing ----------------------------------------------------------
 
     def test(self, profile: ConnectionProfile) -> ConnectionTestResult:
