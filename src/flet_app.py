@@ -7,7 +7,8 @@ placeholder pane per section. The individual features are converted from their
 Tkinter implementations in later tasks of the ``flet-conversion`` lane; this
 shell only defines the skeleton they plug into. The Connection Manager section
 is the first converted pane (:mod:`src.flet_connections`, t_db42bf96), the Key
-Browser the second (:mod:`src.flet_key_browser`, t_bf19d6e6); the rest still
+Browser the second (:mod:`src.flet_key_browser`, t_bf19d6e6), the Command
+Runner the third (:mod:`src.flet_command_runner`, t_0e8524a3); the rest still
 render placeholders.
 
 Contract notes (MANIFEST §4/§6):
@@ -54,6 +55,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.connection.ui.manager import ConnectionManager
+from src.flet_command_runner import CommandRunnerPane
 from src.flet_connections import ConnectionPane
 from src.flet_key_browser import KeyBrowserPane
 
@@ -108,8 +110,8 @@ NAV_SECTIONS: tuple[NavSection, ...] = (
         icon=ft.Icons.TERMINAL_OUTLINED,
         selected_icon=ft.Icons.TERMINAL,
         description=(
-            "Interactive Redis command console with history and syntax "
-            "highlighting. Converts the Tkinter Console tab."
+            "Interactive Redis command console with history, auto-completion "
+            "and colour-coded output. Converts the Tkinter Console tab."
         ),
     ),
     NavSection(
@@ -194,9 +196,14 @@ class FletApp:
         #: shell renders the keys section). Shares the connection manager
         #: with the connections pane so profile edits are visible to both.
         self.keys_pane: KeyBrowserPane | None = None
+        #: The Command Runner pane, built lazily on first use (None until
+        #: the shell renders the console section). Shares the connection
+        #: manager with the other panes (t_0e8524a3).
+        self.console_pane: CommandRunnerPane | None = None
 
     def _shared_connection_manager(self) -> ConnectionManager:
-        """The manager shared by the connection and key-browser panes.
+        """The manager shared by the connection, key-browser and console
+        panes.
 
         Built once on first use (no I/O in the constructor), so an injected
         manager (tests, live probes) is reused and the default store is only
@@ -262,13 +269,15 @@ class FletApp:
         """Build the content pane for *section*.
 
         Converted panes render their real UI (Connection Manager, t_db42bf96;
-        Key Browser, t_bf19d6e6); every other section still shows
-        :meth:`build_placeholder`.
+        Key Browser, t_bf19d6e6; Command Runner, t_0e8524a3); every other
+        section still shows :meth:`build_placeholder`.
         """
         if section.section_id == "connections":
             return self._connections_pane().build()
         if section.section_id == "keys":
             return self._keys_pane().build()
+        if section.section_id == "console":
+            return self._console_pane().build()
         return self.build_placeholder(section)
 
     def _connections_pane(self) -> ConnectionPane:
@@ -285,6 +294,14 @@ class FletApp:
             )
         return self.keys_pane
 
+    def _console_pane(self) -> CommandRunnerPane:
+        """Return the Command Runner pane, building it on first use."""
+        if self.console_pane is None:
+            self.console_pane = CommandRunnerPane(
+                connection_manager=self._shared_connection_manager()
+            )
+        return self.console_pane
+
     def build_shell(self) -> ft.Row:
         """Build the whole window body: sidebar | divider | content area.
 
@@ -299,6 +316,7 @@ class FletApp:
         )
         self._mount_connection_pane()
         self._mount_keys_pane()
+        self._mount_console_pane()
         return ft.Row(
             expand=True,
             spacing=0,
@@ -329,6 +347,17 @@ class FletApp:
         """
         if self.keys_pane is not None and self._page is not None:
             self.keys_pane.attach(self._page)
+
+    def _mount_console_pane(self) -> None:
+        """Hand the live page to the Command Runner pane, if present.
+
+        Same lifecycle as :meth:`_mount_keys_pane`: attach on every
+        selection of the console section (profile list refresh + repaint +
+        keyboard-handler registration); the pane's session state (history
+        recall position, transcript, connection) survives re-selection.
+        """
+        if self.console_pane is not None and self._page is not None:
+            self.console_pane.attach(self._page)
 
     # ------------------------------------------------------------------
     # Runtime wiring (requires a live flet.Page)
@@ -372,6 +401,15 @@ class FletApp:
             self._content_host.content = self.build_pane(self.sections[index])
             self._mount_connection_pane()
             self._mount_keys_pane()
+            self._mount_console_pane()
+            # The console pane owns the page's global keyboard handler;
+            # unbind it whenever the console section is not the one shown,
+            # so ↑/↓/Tab in other sections never drive the console.
+            if (
+                self.console_pane is not None
+                and self.sections[index].section_id != "console"
+            ):
+                self.console_pane.detach()
             self._page.update()
 
 
