@@ -18,6 +18,10 @@ Contract for consumers (key browser UI + integration tests):
 - ``delete_key`` treats its argument as a **literal key, never a glob**: the
   only way this API removes anything. Returns ``True`` if a key was removed,
   ``False`` if it did not exist (idempotent delete).
+- ``get_value`` returns a :class:`KeyValue` snapshot (type + TTL + decoded
+  payload) for the value inspector; ``set_ttl`` / ``clear_ttl`` edit a key's
+  expiry (``EXPIRE`` / ``PERSIST``). ``set_ttl`` rejects durations ``< 1`` —
+  Redis would delete the key instead of expiring it.
 - Argument misuse (empty/non-string key or pattern, bad mode, bad limit)
   raises :class:`InvalidKeyOperationError`; server/connection trouble during
   an operation raises :class:`KeyBrowserConnectionError`. Both derive from
@@ -34,6 +38,7 @@ from typing import Any
 __all__ = [
     "KeyBrowser",
     "KeyInfo",
+    "KeyValue",
     "SearchMode",
     "KeyBrowserError",
     "KeyBrowserConnectionError",
@@ -120,6 +125,33 @@ class KeyInfo:
     name: str
     key_type: str
     ttl: "int | None"
+
+
+@dataclass(frozen=True)
+class KeyValue:
+    """Snapshot of one key's *value* for the value inspector (card t_bf19d6e6).
+
+    ``value`` is the type-dependent payload decoded as text:
+
+    ============ ==============================================
+    ``key_type`` ``value``
+    ============ ==============================================
+    ``string``   ``str`` (``None`` if the key vanished mid-call)
+    ``hash``     ``dict[str, str]``
+    ``list``     ``list[str]``
+    ``set``      ``list[str]`` (sorted — deterministic)
+    ``zset``     ``list[tuple[str, float]]`` (ascending score, ZRANGE order)
+    ``stream``   ``int`` (entry count via ``XLEN``)
+    other        ``None`` (no reader for exotic types)
+    ============ ==============================================
+
+    ``ttl`` follows the same rule as :class:`KeyInfo` (``None`` = persistent).
+    """
+
+    name: str
+    key_type: str
+    ttl: "int | None"
+    value: Any
 
 
 # ---------------------------------------------------------------------------
@@ -277,6 +309,31 @@ class KeyBrowser:
         ttl_seconds = int(raw_ttl)
         return KeyInfo(name=key, key_type=key_type, ttl=None if ttl_seconds < 0 else ttl_seconds)
 
+    def get_value(self, key: str) -> KeyValue:
+        """Type + TTL + decoded value of *key* for the value inspector.
+
+        Raises :class:`InvalidKeyOperationError` on a missing key (same rule
+        as :meth:`describe_key`). The payload depends on the Redis type — see
+        :class:`KeyValue` for the exact mapping; exotic types yield
+        ``value=None`` (no reader) rather than an error, so the inspector can
+        still show type and TTL.
+        """
+        self._check_open()
+        key = self._require_text(key, "key")
+        raw_type = self._call_client(lambda c: c.type(key), f"TYPE {key}")
+        key_type = self._as_text(raw_type).lower()
+        if key_type == "none":
+            raise InvalidKeyOperationError(f"key does not exist: {key!r}")
+        value = self._read_value(key, key_type)
+        raw_ttl = self._call_client(lambda c: c.ttl(key), f"TTL {key}")
+        ttl_seconds = int(raw_ttl)
+        return KeyValue(
+            name=key,
+            key_type=key_type,
+            ttl=None if ttl_seconds < 0 else ttl_seconds,
+            value=value,
+        )
+
     # -- write paths -----------------------------------------------------------
 
     def delete_key(self, key: str) -> bool:
@@ -289,6 +346,41 @@ class KeyBrowser:
         self._check_open()
         key = self._require_text(key, "key")
         removed = self._call_client(lambda c: c.delete(key), f"DEL {key}")
+        return int(removed) > 0
+
+    def set_ttl(self, key: str, seconds: int) -> bool:
+        """Set an expiry on *key* (``EXPIRE``). ``True`` if applied.
+
+        *seconds* must be an integer ``>= 1``: Redis treats ``EXPIRE`` with a
+        non-positive duration as an immediate *delete*, and the TTL editor
+        must never destroy data by accident — use :meth:`delete_key` for
+        that. ``False`` means the key does not exist (idempotent, like
+        :meth:`delete_key`).
+        """
+        self._check_open()
+        key = self._require_text(key, "key")
+        if not isinstance(seconds, int) or isinstance(seconds, bool):
+            raise InvalidKeyOperationError(
+                f"seconds must be an integer, got {seconds!r}"
+            )
+        if seconds < 1:
+            raise InvalidKeyOperationError(
+                "seconds must be >= 1 — a TTL of 0 or less would delete the "
+                f"key (use delete_key instead); got {seconds!r}"
+            )
+        applied = self._call_client(lambda c: c.expire(key, seconds), f"EXPIRE {key}")
+        return int(applied) > 0
+
+    def clear_ttl(self, key: str) -> bool:
+        """Remove the expiry from *key* (``PERSIST``). ``True`` if removed.
+
+        ``False`` when the key does not exist *or* had no TTL to begin with
+        (both are no-ops server-side, so the result is indistinguishable —
+        and that is fine for the TTL editor's "make persistent" action).
+        """
+        self._check_open()
+        key = self._require_text(key, "key")
+        removed = self._call_client(lambda c: c.persist(key), f"PERSIST {key}")
         return int(removed) > 0
 
     # -- internals -----------------------------------------------------------
@@ -324,6 +416,36 @@ class KeyBrowser:
                 # stop rather than spin forever.
                 return list(collected)
             seen_cursors.add(cursor)
+
+    def _read_value(self, key: str, key_type: str) -> Any:
+        """Fetch *key*'s payload for its (already known) type, as text.
+
+        Unknown types return ``None`` (the inspector renders type + TTL only)
+        instead of raising — an exotic type must not break the inspector.
+        """
+        if key_type == "string":
+            raw = self._call_client(lambda c: c.get(key), f"GET {key}")
+            # A key that expired between TYPE and GET reads as None — treat
+            # that as "empty", not as a protocol violation.
+            return None if raw is None else self._as_text(raw)
+        if key_type == "hash":
+            raw = self._call_client(lambda c: c.hgetall(key), f"HGETALL {key}")
+            return {self._as_text(k): self._as_text(v) for k, v in dict(raw).items()}
+        if key_type == "list":
+            batch = self._call_client(lambda c: c.lrange(key, 0, -1), f"LRANGE {key}")
+            return [self._as_text(item) for item in batch]
+        if key_type == "set":
+            members = self._call_client(lambda c: c.smembers(key), f"SMEMBERS {key}")
+            return sorted(self._as_text(item) for item in members)
+        if key_type == "zset":
+            pairs = self._call_client(
+                lambda c: c.zrange(key, 0, -1, withscores=True), f"ZRANGE {key}"
+            )
+            return [(self._as_text(member), float(score)) for member, score in pairs]
+        if key_type == "stream":
+            length = self._call_client(lambda c: c.xlen(key), f"XLEN {key}")
+            return int(length)
+        return None
 
     def _call_client(self, op: "Callable[[Any], Any]", what: str) -> Any:
         """Run *op* against the client, translating failures to our errors."""

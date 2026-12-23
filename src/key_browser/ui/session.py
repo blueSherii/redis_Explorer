@@ -4,7 +4,9 @@ The behaviour core of the key browser, deliberately Tkinter-free so the whole
 listing → search/filter → delete loop can be unit-tested without a display
 (same layering as :class:`src.command_runner.ui.console.ConsoleSession`).
 The Tk view :class:`src.key_browser.ui.tree_view.KeyBrowserTreeView` is a thin
-painter over this class; a future non-Tk frontend could reuse it verbatim.
+painter over this class, and the Flet view :mod:`src.flet_key_browser` reuses
+it verbatim (card t_bf19d6e6); value inspection (``inspect``) and TTL editing
+(``edit_ttl``) follow the same never-raise, status-channel contract.
 
 Contract the view (and tests) rely on:
 
@@ -32,6 +34,7 @@ from ..browser import (
     KeyBrowser,
     KeyBrowserError,
     KeyInfo,
+    KeyValue,
     SearchMode,
 )
 from .tree_model import DEFAULT_DELIMITER, TreeNode, build_tree
@@ -281,6 +284,82 @@ class KeyBrowserSession:
             return None
         self._key_info[key] = info
         return info
+
+    def inspect(self, key: str) -> "KeyValue | None":
+        """Value snapshot (type + TTL + payload) for the value inspector.
+
+        Same never-raise contract as :meth:`describe`: a missing key or a
+        backend error lands in :attr:`status` and returns ``None``. On
+        success the :attr:`key_info` cache is refreshed so tree rows show
+        the new type/TTL without a full re-scan.
+        """
+        if self._browser is None:
+            self._status = "Not connected — cannot inspect keys."
+            return None
+        try:
+            snapshot = self._browser.get_value(key)
+        except KeyBrowserError as exc:
+            self._status = f"Inspect failed: {exc}"
+            return None
+        except Exception as exc:  # defensive: keep the app alive
+            logger.exception("unexpected error inspecting key %r", key)
+            self._status = f"Inspect failed: {type(exc).__name__}: {exc}"
+            return None
+        self._key_info[key] = KeyInfo(
+            name=snapshot.name, key_type=snapshot.key_type, ttl=snapshot.ttl
+        )
+        return snapshot
+
+    def edit_ttl(self, key: str, seconds: "int | None") -> bool:
+        """Edit the expiry of *key*; ``True`` when Redis applied the change.
+
+        ``seconds`` (integer ``>= 1``) sets a new TTL via ``EXPIRE``;
+        ``None`` removes the expiry via ``PERSIST`` (make persistent).
+        Validation and backend errors land in :attr:`status` and return
+        ``False`` — never raises. A successful edit refreshes the cached
+        :class:`~src.key_browser.KeyInfo` so the tree's type/TTL column stays
+        truthful without a full re-scan (the key set itself is unchanged).
+        """
+        if self._browser is None:
+            self._status = "Not connected — cannot edit TTLs."
+            return False
+        try:
+            if seconds is None:
+                changed = self._browser.clear_ttl(key)
+                note = (
+                    f"Cleared the TTL of {key!r}"
+                    if changed
+                    else f"{key!r} has no TTL to clear"
+                )
+            else:
+                changed = self._browser.set_ttl(key, seconds)
+                note = (
+                    f"Set the TTL of {key!r} to {seconds}s"
+                    if changed
+                    else f"key does not exist: {key!r}"
+                )
+        except (KeyBrowserError, ValueError) as exc:
+            # InvalidKeyOperationError is both — validation + backend errors.
+            self._status = f"TTL edit failed: {exc}"
+            self._notify()
+            return False
+        except Exception as exc:  # defensive: keep the app alive
+            logger.exception("unexpected error editing TTL of %r", key)
+            self._status = f"TTL edit failed: {type(exc).__name__}: {exc}"
+            self._notify()
+            return False
+
+        if changed:
+            info = self._key_info.get(key)
+            if info is not None:
+                self._key_info[key] = KeyInfo(
+                    name=info.name,
+                    key_type=info.key_type,
+                    ttl=None if seconds is None else seconds,
+                )
+        self._status = note
+        self._notify()
+        return changed
 
     # -- internals -----------------------------------------------------------------
 

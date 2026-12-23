@@ -15,8 +15,12 @@ Public API (see :mod:`src.key_browser.browser` for full semantics):
   case-insensitive substring or Redis glob; sorted, deterministic top-N.
 - ``describe_key(key) -> KeyInfo(name, key_type, ttl)`` — ``ttl`` is ``None``
   for persistent keys; missing key raises ``InvalidKeyOperationError``.
+- ``get_value(key) -> KeyValue(name, key_type, ttl, value)`` — decoded value
+  payload per type (string/hash/list/set/zset/stream) for the value inspector.
 - ``delete_key(key) -> bool`` — literal key only (never a glob); ``True`` if
   removed, ``False`` if it did not exist.
+- ``set_ttl(key, seconds) -> bool`` / ``clear_ttl(key) -> bool`` — edit a
+  key's expiry (``EXPIRE`` / ``PERSIST``); ``set_ttl`` requires ``>= 1``.
 - Errors: ``KeyBrowserError`` base, ``KeyBrowserConnectionError`` (also a
   ``ConnectionError``), ``InvalidKeyOperationError`` (also a ``ValueError``).
 
@@ -30,12 +34,14 @@ from src.key_browser.browser import (
     KeyBrowserConnectionError,
     KeyBrowserError,
     KeyInfo,
+    KeyValue,
     SearchMode,
 )
 
 __all__ = [
     "KeyBrowser",
     "KeyInfo",
+    "KeyValue",
     "SearchMode",
     "KeyBrowserError",
     "KeyBrowserConnectionError",
