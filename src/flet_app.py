@@ -6,8 +6,9 @@ Runner, Visualization, Monitoring, Settings — and a content area that shows a
 placeholder pane per section. The individual features are converted from their
 Tkinter implementations in later tasks of the ``flet-conversion`` lane; this
 shell only defines the skeleton they plug into. The Connection Manager section
-is the first converted pane (:mod:`src.flet_connections`, t_db42bf96); the
-rest still render placeholders.
+is the first converted pane (:mod:`src.flet_connections`, t_db42bf96), the Key
+Browser the second (:mod:`src.flet_key_browser`, t_bf19d6e6); the rest still
+render placeholders.
 
 Contract notes (MANIFEST §4/§6):
 
@@ -54,6 +55,7 @@ if __package__ in (None, ""):
 
 from src.connection.ui.manager import ConnectionManager
 from src.flet_connections import ConnectionPane
+from src.flet_key_browser import KeyBrowserPane
 
 
 @dataclass(frozen=True)
@@ -188,6 +190,21 @@ class FletApp:
         #: The Connection Manager pane, built lazily on first use (None
         #: until the shell renders the connections section).
         self.connections_pane: ConnectionPane | None = None
+        #: The Key Browser pane, built lazily on first use (None until the
+        #: shell renders the keys section). Shares the connection manager
+        #: with the connections pane so profile edits are visible to both.
+        self.keys_pane: KeyBrowserPane | None = None
+
+    def _shared_connection_manager(self) -> ConnectionManager:
+        """The manager shared by the connection and key-browser panes.
+
+        Built once on first use (no I/O in the constructor), so an injected
+        manager (tests, live probes) is reused and the default store is only
+        touched when a pane actually loads profiles.
+        """
+        if self._connection_manager is None:
+            self._connection_manager = ConnectionManager()
+        return self._connection_manager
 
     # ------------------------------------------------------------------
     # Control construction (headless-safe — no page required)
@@ -244,19 +261,29 @@ class FletApp:
     def build_pane(self, section: NavSection) -> ft.Control:
         """Build the content pane for *section*.
 
-        Converted panes render their real UI (currently only the Connection
-        Manager, t_db42bf96); every other section still shows
+        Converted panes render their real UI (Connection Manager, t_db42bf96;
+        Key Browser, t_bf19d6e6); every other section still shows
         :meth:`build_placeholder`.
         """
         if section.section_id == "connections":
             return self._connections_pane().build()
+        if section.section_id == "keys":
+            return self._keys_pane().build()
         return self.build_placeholder(section)
 
     def _connections_pane(self) -> ConnectionPane:
         """Return the Connection Manager pane, building it on first use."""
         if self.connections_pane is None:
-            self.connections_pane = ConnectionPane(self._connection_manager)
+            self.connections_pane = ConnectionPane(self._shared_connection_manager())
         return self.connections_pane
+
+    def _keys_pane(self) -> KeyBrowserPane:
+        """Return the Key Browser pane, building it on first use."""
+        if self.keys_pane is None:
+            self.keys_pane = KeyBrowserPane(
+                connection_manager=self._shared_connection_manager()
+            )
+        return self.keys_pane
 
     def build_shell(self) -> ft.Row:
         """Build the whole window body: sidebar | divider | content area.
@@ -271,6 +298,7 @@ class FletApp:
             content=self.build_pane(self.sections[self._selected_index]),
         )
         self._mount_connection_pane()
+        self._mount_keys_pane()
         return ft.Row(
             expand=True,
             spacing=0,
@@ -290,6 +318,17 @@ class FletApp:
         """
         if self.connections_pane is not None and self._page is not None:
             self.connections_pane.attach(self._page)
+
+    def _mount_keys_pane(self) -> None:
+        """Hand the live page to the Key Browser pane, if present.
+
+        Same lifecycle as :meth:`_mount_connection_pane`: attach on every
+        selection of the keys section (profile list refresh + repaint); the
+        pane's session state (connection, filter, selection) survives
+        re-selection, so switching sections does not drop the user's place.
+        """
+        if self.keys_pane is not None and self._page is not None:
+            self.keys_pane.attach(self._page)
 
     # ------------------------------------------------------------------
     # Runtime wiring (requires a live flet.Page)
@@ -332,6 +371,7 @@ class FletApp:
         if self._content_host is not None and self._page is not None:
             self._content_host.content = self.build_pane(self.sections[index])
             self._mount_connection_pane()
+            self._mount_keys_pane()
             self._page.update()
 
 
