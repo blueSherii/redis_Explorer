@@ -5668,3 +5668,43 @@ Next up: child task for the Key Browser pane (`src/flet_app.py` "keys" section).
   (139.95s) — baseline preserved, no regressions.
 
 Next up: child task for the Command Runner pane (`src/flet_app.py` "runner" section).
+
+## 2026-12-23 — [Tk→Flet] Port command runner UI to Flet (core-development)
+
+**Task:** `[Tk→Flet] Port command runner UI to Flet` (`t_0e8524a3`)
+
+- ✅ New `src/flet_command_runner.py`: `CommandRunnerPane` — Flet command
+  console with a monospace transcript (`ListView`, incremental chunk painting,
+  auto-scroll), command-input `TextField` (Enter submits, busy-lock while a
+  command is in flight), ↑/↓ history recall, Tab auto-completion with a
+  clickable candidate strip, profile `Dropdown` (shares the lazily-built
+  `ConnectionManager` with the connections/key-browser panes), Clear button
+  and a status line. Errors render as red in-transcript lines, never dialogs
+  (contract §8). Reuses the Tk-free backend unchanged: `CommandRunner`
+  executor, `JsonFileHistoryStore` (one store shared by executor + session so
+  commands append exactly once), headless `ConsoleSession` via
+  `build_command_console(parent=None)`, and `InlineCompleter` +
+  `CommonCommandsProvider` (124 common Redis commands with descriptions).
+- ✅ Keyboard handling via the page-level `on_keyboard_event` hook, gated on
+  input focus so ↑/↓/Tab in other sections are never swallowed; `attach()`
+  registers the handler, `detach()` unregisters it (bound-method identity
+  kept stable via a stored handler ref). Headless construction stays disk-
+  and network-free; the pane builds without a display.
+- ✅ `src/flet_app.py`: Console section now renders the real pane (lazy
+  `_console_pane()`, `_mount_console_pane()` on attach, detach on section
+  switch). Shell wiring mirrors the key-browser pane.
+- ✅ Verified: headless probe (55 checks — provider contract, transcript
+  kinds/echo/footer, quoted-value parsing, `(nil)`, red error chunks,
+  disconnected + blank-line + unknown-verb paths, history persistence across
+  two pane instances, ↑/↓ recall navigation, Tab completion + cycling +
+  click-to-insert, key-handler focus gating, attach/detach lifecycle, clear
+  keeps history, `completion_provider=None` kiosk mode, shell wiring) all
+  PASS; live redis-server probe (17 checks — contract §7 invocations PING/SET/
+  GET/GET-missing/HGETALL/LRANGE/DBSIZE/TTL, raw `-ERR` + wrong-type errors,
+  history flush + recall after restart, live completion) all PASS; live
+  desktop launch: app starts with the console pane mounted → SMOKE OK.
+- ✅ `uv run python -m pytest src/tests/test_command_runner*.py -q` →
+  **141 passed** (1.29s); full suite `uv run python -m pytest src/tests -q` →
+  **1486 passed** (144.91s) — baseline preserved, no regressions.
+
+Next up: child task for the Visualization pane (`src/flet_app.py` "visualization" section).
