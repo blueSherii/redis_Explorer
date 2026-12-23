@@ -5708,3 +5708,55 @@ Next up: child task for the Command Runner pane (`src/flet_app.py` "runner" sect
   **1486 passed** (144.91s) — baseline preserved, no regressions.
 
 Next up: child task for the Visualization pane (`src/flet_app.py` "visualization" section).
+
+## 2026-12-23 — [Tk→Flet] Port visualization widgets to Flet (data-visualization)
+
+**Task:** `[Tk→Flet] Port visualization widgets to Flet` (`t_f30a2af9`)
+
+- ✅ New `src/visualization/metrics.py`: Tk-free data-collection layer for
+  the dashboards — `scan_keyspace()` (bounded SCAN sample → canonical
+  per-type counts + fixed TTL buckets, truncation flag, pipeline with
+  per-key fallback, vanished keys skipped), `server_info_summary()`
+  (12 curated INFO rows: version/uptime/clients/memory/ops/hit-rate/
+  keyspace, missing-field tolerant), `bucket_ttl()`/`format_uptime()` as
+  single-source formatters. Data access layer untouched; no GUI imports.
+- ✅ New `src/visualization/live_dashboard.py`: `VisualizationController`
+  owns the three persistent charts (`MemoryChart` used/peak-MB line + two
+  `KeyDistChart` instances for key types and the TTL histogram — reused
+  unchanged from `main`) plus the rolling memory window, `INFO` rows and
+  the dashboard error contract (a failing poll keeps previous plots,
+  records `last_error`, never raises); `reset()` for disconnect;
+  `render_figure_png()` encodes Figures via headless Agg → PNG bytes.
+- ✅ New `src/flet_visualization.py`: `VisualizationPane` — Flet equivalent
+  of the Tk chart dashboard plus the new TTL-analysis and server-info
+  surfaces. Figures shown through `ft.Image(src=<PNG bytes>)` (the
+  FigureCanvasTkAgg replacement); profile `Dropdown` sharing the lazily
+  built `ConnectionManager`; Connect pings via `TopologyConnectionManager`
+  then samples immediately; Refresh + Auto-refresh checkbox drive an
+  asyncio poll task (the `after()`-loop equivalent) cancelled on toggle-off,
+  disconnect and `detach()`; all Redis calls off-loop via `asyncio.to_thread`;
+  errors land on the status bar with `redact()`, never dialogs (contract §8).
+- ✅ `src/flet_app.py`: Visualization section now renders the real pane
+  (lazy `_visualization_pane()`, `_mount_visualization_pane()` on attach,
+  poll-task detach on section switch). Wiring mirrors the key-browser and
+  command-runner panes.
+- ✅ Verified: gate `uv run python -m pytest "src/tests/test_visualization*.py" -q`
+  → **112 passed** (10.99s) — the 73 passing tests already inside the glob plus
+  the 39 new ones; full suite `uv run python -m pytest src/tests -q` →
+  **1525 passed** (144.86s) — baseline preserved, no regressions; live desktop
+  launch of the wired shell → SMOKE OK (alive 9 s, no traceback).
+- ✅ New `src/tests/test_visualization_flet.py` (39 tests): bucket boundaries,
+  scan counts/buckets/truncation/fallback/ghost-keys/dbsize-tolerance, INFO row
+  shapes incl. `n/a` stability and cluster annotation, controller window cap +
+  error containment + reset, pane headless build/attach, connect → real PNG
+  payloads in the holders, charts refreshing when data changes (counts, memory
+  window, and repainted PNG bytes differ), TTL bucket refresh, poll-failure
+  keeps plots + status error, connect-failure retry path, disconnect reset,
+  auto-refresh loop start/stop, detach cancels the task without dropping data,
+  reconnect starts a fresh window; plus a live private-`redis-server`
+  integration test (ephemeral port) asserting real type/TTL distributions,
+  INFO rows and mutate-and-refresh against a real server.
+
+Commits: `08fdc2c` feat(visualization) backend, `9575e2b` feat(flet) pane + wiring + tests.
+
+Next up: remaining shell sections (Pub/Sub monitor, slow log, config browser, export/import).
