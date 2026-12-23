@@ -8,9 +8,11 @@ Tkinter implementations in later tasks of the ``flet-conversion`` lane; this
 shell only defines the skeleton they plug into. The Connection Manager section
 is the first converted pane (:mod:`src.flet_connections`, t_db42bf96), the Key
 Browser the second (:mod:`src.flet_key_browser`, t_bf19d6e6), the Command
-Runner the third (:mod:`src.flet_command_runner`, t_0e8524a3), and
-Visualization the fourth (:mod:`src.flet_visualization`, t_f30a2af9); the
-rest still render placeholders.
+Runner the third (:mod:`src.flet_command_runner`, t_0e8524a3),
+Visualization the fourth (:mod:`src.flet_visualization`, t_f30a2af9),
+Monitoring the fifth (:mod:`src.flet_monitoring`, t_c98a9790) and Settings
+the sixth (:mod:`src.flet_settings`, t_cedaee86 — dark/light theme
+switching); export/import still renders a placeholder.
 
 Contract notes (MANIFEST §4/§6):
 
@@ -60,6 +62,8 @@ from src.flet_command_runner import CommandRunnerPane
 from src.flet_connections import ConnectionPane
 from src.flet_key_browser import KeyBrowserPane
 from src.flet_monitoring import MonitoringPane
+from src.flet_settings import SettingsPane
+from src.flet_theme import FletThemeManager, apply_theme_to_page
 from src.flet_visualization import VisualizationPane
 
 
@@ -171,6 +175,11 @@ class FletApp:
             ConnectionManager` for the Connection Manager pane (t_db42bf96);
             ``None`` builds the default one on first use. Tests pass a
             temp-dir-backed manager to stay off the real profile store.
+        theme_manager: Injectable :class:`~src.flet_theme.FletThemeManager`
+            for the Settings pane and the startup theme (t_cedaee86);
+            ``None`` builds the default one (real
+            ``~/.redis_explorer/settings.json``) on first use. Tests pass a
+            temp-dir-backed manager to stay off the real settings file.
     """
 
     def __init__(
@@ -180,6 +189,7 @@ class FletApp:
         window_width: int = 1100,
         window_height: int = 720,
         connection_manager: ConnectionManager | None = None,
+        theme_manager: FletThemeManager | None = None,
     ) -> None:
         if not sections:
             raise ValueError("FletApp requires at least one navigation section")
@@ -192,6 +202,7 @@ class FletApp:
         self._rail: ft.NavigationRail | None = None
         self._content_host: ft.Container | None = None
         self._connection_manager = connection_manager
+        self._theme_manager = theme_manager
         #: The Connection Manager pane, built lazily on first use (None
         #: until the shell renders the connections section).
         self.connections_pane: ConnectionPane | None = None
@@ -211,6 +222,10 @@ class FletApp:
         #: shell renders the monitoring section). Shares the connection
         #: manager with the other panes (t_c98a9790).
         self.monitoring_pane: MonitoringPane | None = None
+        #: The Settings pane, built lazily on first use (None until the
+        #: shell renders the settings section). Drives the theme manager
+        #: (t_cedaee86).
+        self.settings_pane: SettingsPane | None = None
 
     def _shared_connection_manager(self) -> ConnectionManager:
         """The manager shared by the connection, key-browser and console
@@ -223,6 +238,17 @@ class FletApp:
         if self._connection_manager is None:
             self._connection_manager = ConnectionManager()
         return self._connection_manager
+
+    def _shared_theme_manager(self) -> FletThemeManager:
+        """The theme manager shared by the shell and the Settings pane.
+
+        Built once on first use (no I/O in the constructor), so an injected
+        manager (tests) is reused and the real settings file is only touched
+        when the theme is actually loaded or changed.
+        """
+        if self._theme_manager is None:
+            self._theme_manager = FletThemeManager()
+        return self._theme_manager
 
     # ------------------------------------------------------------------
     # Control construction (headless-safe — no page required)
@@ -280,8 +306,10 @@ class FletApp:
         """Build the content pane for *section*.
 
         Converted panes render their real UI (Connection Manager, t_db42bf96;
-        Key Browser, t_bf19d6e6; Command Runner, t_0e8524a3); every other
-        section still shows :meth:`build_placeholder`.
+        Key Browser, t_bf19d6e6; Command Runner, t_0e8524a3; Visualization,
+        t_f30a2af9; Monitoring, t_c98a9790; Settings theme switching,
+        t_cedaee86); export/import inside Settings still shows
+        :meth:`build_placeholder` until its own conversion task.
         """
         if section.section_id == "connections":
             return self._connections_pane().build()
@@ -293,6 +321,8 @@ class FletApp:
             return self._visualization_pane().build()
         if section.section_id == "monitoring":
             return self._monitoring_pane().build()
+        if section.section_id == "settings":
+            return self._settings_pane().build()
         return self.build_placeholder(section)
 
     def _connections_pane(self) -> ConnectionPane:
@@ -339,6 +369,20 @@ class FletApp:
             )
         return self.monitoring_pane
 
+    def _settings_pane(self) -> SettingsPane:
+        """Return the Settings pane, building it on first use.
+
+        The M9 theme-switching pane (t_cedaee86): drives the shell's theme
+        manager, so a toggle here is immediately visible to the whole app
+        (``page.theme_mode`` + scheme) and persists to
+        ``~/.redis_explorer/settings.json``.
+        """
+        if self.settings_pane is None:
+            self.settings_pane = SettingsPane(
+                theme_manager=self._shared_theme_manager()
+            )
+        return self.settings_pane
+
     def build_shell(self) -> ft.Row:
         """Build the whole window body: sidebar | divider | content area.
 
@@ -356,6 +400,7 @@ class FletApp:
         self._mount_console_pane()
         self._mount_visualization_pane()
         self._mount_monitoring_pane()
+        self._mount_settings_pane()
         return ft.Row(
             expand=True,
             spacing=0,
@@ -421,6 +466,16 @@ class FletApp:
         if self.monitoring_pane is not None and self._page is not None:
             self.monitoring_pane.attach(self._page)
 
+    def _mount_settings_pane(self) -> None:
+        """Hand the live page to the Settings pane, if present.
+
+        Same lifecycle as :meth:`_mount_monitoring_pane`: attach on every
+        selection of the settings section, which re-syncs the theme switch
+        and status line to the persisted theme (t_cedaee86).
+        """
+        if self.settings_pane is not None and self._page is not None:
+            self.settings_pane.attach(self._page)
+
     # ------------------------------------------------------------------
     # Runtime wiring (requires a live flet.Page)
     # ------------------------------------------------------------------
@@ -428,6 +483,8 @@ class FletApp:
     def run(self, page: ft.Page) -> None:
         """Configure *page* and render the shell. This is the app entry.
 
+        Applies the persisted theme (M9, t_cedaee86) before building the
+        shell, so the very first render is already dark or light as saved.
         Performs no Redis I/O and starts no background work; closing the
         window simply ends the session.
         """
@@ -436,6 +493,7 @@ class FletApp:
         page.padding = 0
         page.window.width = self.window_width
         page.window.height = self.window_height
+        apply_theme_to_page(page, self._shared_theme_manager().get_current_theme())
         page.add(self.build_shell())
 
     # ------------------------------------------------------------------
@@ -470,6 +528,7 @@ class FletApp:
             # because only build_shell attached it.
             self._mount_visualization_pane()
             self._mount_monitoring_pane()
+            self._mount_settings_pane()
             # The console pane owns the page's global keyboard handler;
             # unbind it whenever the console section is not the one shown,
             # so ↑/↓/Tab in other sections never drive the console.
