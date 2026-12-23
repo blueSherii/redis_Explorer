@@ -5813,3 +5813,64 @@ Commits: `0910da5` feat(visualization) backend credentials, `4c5772b`
 feat(flet) pane + shell wiring, `19aab23` test suite, plus this docs commit.
 
 Next up: remaining shell sections (config browser, export/import).
+
+## 2026-12-23 — [Tk→Flet] Implement theme switching in Flet (core-development)
+
+**Task:** `[Tk→Flet] Implement theme switching in Flet` (`t_cedaee86`)
+
+- ✅ New `src/flet_theme.py`: `FletThemeManager` reuses the audited M9
+  persistence contract from `src/visualization/theme_manager.py` (the
+  `"theme"` key, case-insensitive normalization, sibling-key preservation,
+  and the `"light"` fallback for missing/corrupt/invalid files) and only
+  relocates the settings file to the Flet/AGENTS.md location
+  `~/.redis_explorer/settings.json` (resolution: constructor arg > module
+  `SETTINGS_PATH` override read at call time > home default). `build_theme()`
+  derives a Material 3 `ColorScheme` from the M9 palette — surface/text/
+  outline roles come from the palette's background/foreground/panel/button
+  values, accent roles (primary/secondary/error/tertiary) follow Material 3
+  light/dark conventions anchored on the app's existing success-green and
+  destructive-red — with every role set explicitly so no slot falls back to
+  an unpredictable default. `apply_theme_to_page()` sets `page.theme_mode` +
+  `page.theme`; `theme_mode_for()` maps a theme name to `ThemeMode`.
+- ✅ New `src/flet_settings.py`: `SettingsPane` replaces the Settings
+  placeholder. A "Dark theme" switch drives `set_theme` (validate → persist →
+  apply to the live page → repaint); the pane shows the current theme and the
+  settings-file path so the preference is transparent; invalid values are
+  refused in the status line (state untouched, nothing written) — the same
+  contract as the Tkinter M9 manager. Export/import of key snapshots stays a
+  labelled M8 placeholder. Headless-safe and manager-injectable.
+- ✅ `src/flet_app.py`: the shell applies the persisted theme at startup
+  (`run()`), and the Settings section now renders the real pane (lazy
+  `_settings_pane()` + `_mount_settings_pane()`, sharing the theme manager) —
+  mirrors the connections/key-browser/console precedent.
+- ✅ Theme-aware colors across the converted panes: key browser, connections
+  and command runner swapped light-only hardcoded hex for semantic Material 3
+  tokens (`ON_SURFACE_VARIANT`, `ON_SURFACE`, `OUTLINE`/`OUTLINE_VARIANT`,
+  `SURFACE_CONTAINER_LOW`, `PRIMARY_CONTAINER`, and the transcript kind
+  palette → `PRIMARY`/`ON_SURFACE`/`TERTIARY`/`ERROR`/`ON_SURFACE_VARIANT`),
+  so they re-render correctly under dark and light. Semantic red/green status
+  colors and the selected-row highlight are kept (readable in both themes);
+  visualization + monitoring already used tokens.
+- ✅ Verified: card gate `uv run python -m pytest src/tests/test_theme*.py -q`
+  → **168 passed** (136 existing Tk theme tests + 32 new); full suite
+  `uv run python -m pytest src/tests -q` → **1582 passed** (155.94s) —
+  baseline preserved, no regressions; live desktop launch of the wired shell
+  → SMOKE OK (alive 9 s, no traceback).
+- ✅ New `src/tests/test_theme_flet.py` (32 tests): `FletThemeManager`
+  persistence (light default, toggle alternates + persists each step, survives
+  restart, sibling-key preservation, invalid refused without write, corrupt →
+  light, path resolution explicit > module override > home default);
+  `build_theme`/`theme_mode_for` (mode mapping, invalid raises, scheme roles
+  derive from the M9 palette and differ across themes); `apply_theme_to_page`
+  sets mode + scheme; `SettingsPane` headless build, switch reflects the
+  persisted theme, `set_theme` persists/applies/notifies, invalid refused,
+  switch toggles both ways, shows the settings path, attach syncs; shell
+  wiring (`run()` applies the persisted theme, settings section mounts the
+  pane with the shared manager, toggle rethemes the page, lazy + shared pane,
+  custom sections still supported); pane-token regression guards.
+
+Commits: `501a4f2` feat(flet) theme manager + settings pane + shell wiring,
+`0ed6668` fix(flet) theme-aware color tokens, `d29db3d` test suite, plus this
+docs commit.
+
+Next up: remaining shell sections (config browser, export/import).
