@@ -5874,3 +5874,71 @@ Commits: `501a4f2` feat(flet) theme manager + settings pane + shell wiring,
 docs commit.
 
 Next up: remaining shell sections (config browser, export/import).
+
+## 2026-12-26 — [Tk→Flet] Write tests for Flet UI components (testing)
+
+**Task:** `[Tk→Flet] Write tests for Flet UI components` (`t_fcc20343`)
+
+- ✅ New `src/tests/test_command_runner_flet.py` (30 tests): drives
+  `CommandRunnerPane` with an in-process flet `Page` double and a dict-backed
+  fake redis client — connect/disconnect via the injected factory, submit
+  (incl. the "Empty command" rejection), transcript cap, clear (back to the
+  empty hint), Tab completion with the selected-candidate row highlight,
+  ↑/↓ history recall, keyboard handlers, close-flush.
+- ✅ New `src/tests/test_key_browser_flet.py` (32 tests): a real
+  `KeyBrowserSession` (`include_metadata=True`) over a dict-backed redis
+  double — tree rendering with delimiter folders, substring/glob search,
+  clear/refresh, selection + value inspection, TTL set/clear, delete direct
+  and via the confirm dialog, folder collapse/expand, disconnect (client
+  closed).
+- ✅ New `src/tests/test_connections_flet.py` (29 tests): `ConnectionPane` +
+  `ConnectionEditorDialog` over a temp-dir profile store with an injected
+  tester — headless build, list rendering incl. corrupt-store handling,
+  add/edit lifecycle (validate → save → close), duplicate names, topology
+  panel switching, TLS gating (switch flips the widget, entries enable),
+  bounded test channel (success / failure / redacted exception), delete
+  confirmation; the connection row summary is asserted credential-free.
+- ✅ New `src/tests/test_flet_app.py` (21 tests): the shell — construction
+  guards, `NAV_SECTIONS` destinations/sidebar, lazy pane builders sharing the
+  injected connection + theme managers, `run()` (page config, persisted-theme
+  application, first-pane attach), `_on_nav_change` validation, `_select`
+  content swap + rail sync, and the console/visualization/monitoring
+  mount/detach lifecycle (keyboard handler rebind, poll-task teardown).
+- ✅ Extended the existing suites with the remaining edge branches:
+  `test_visualization_flet.py` +13 (connect guards, default
+  `TopologyConnectionManager` path incl. invalidate-on-failure, auto-resume
+  on re-attach, idempotent `_start_auto`, loop exit when the client vanishes,
+  snapshot info lines, `_safe_update` swallow), `test_monitoring_flet.py` +18
+  (busy/connected guards, unknown profile, default topology failure path,
+  widget-stop/close error swallowing, subscribe/unsubscribe failure
+  redaction, slow-log start/stop guards + failure redaction, drain failures,
+  `_start_poll_safely` without a loop), `test_theme_flet.py` +2
+  (`theme_mode_for` unknown-theme raise, default-manager lazy lifecycle via
+  the hermetic `SETTINGS_PATH` override).
+- ✅ Fixed five defects in `src/flet_command_runner.py` found while writing
+  the tests (commit `c3d6a7f`): `redact(profile)` TypeError (str-only →
+  `redact(str(profile))` via the masked `__repr__`); `_on_connect_click`
+  discarding the connect-factory result (now captured into `_client`,
+  key-browser parity); unredacted connection-failure exceptions; the
+  suggestion strip comparing an int against the inserted
+  `CompletionCandidate` (now resolved by identity-or-text, Tk popup parity);
+  and `_on_input_change` calling the non-existent `_hide_suggestions()`
+  (latent `AttributeError` on every keystroke → `_dismiss_suggestions()`).
+- ✅ Verified (worktree root, headless): full suite `uv run python -m pytest
+  src/tests -q` → **1731 passed** (159.43s); CI gate
+  `uv run python -m pytest src/tests -q --cov=src --cov=src/packaging
+  --cov-config=.coveragerc --cov-fail-under=90` → **1731 passed, total
+  coverage 95.99% ≥ 90%**. Per-module Flet coverage (flet tests only):
+  flet_app 99%, flet_command_runner 90%, flet_connections 94%,
+  flet_key_browser 91%, flet_monitoring 100%, flet_settings 98%,
+  flet_theme 100%, flet_visualization 99% — all ≥ 90%. Note: the card's
+  literal `--cov=src/flet_app` flag collects no data (there is no
+  `src/flet_app` directory — the module is `src/flet_app.py`); the module
+  form `--cov=src.flet_app` and the repo-wide CI gate above are the
+  meaningful measurements.
+
+Commits: `c3d6a7f` fix(flet) command runner connect + suggestion-strip fixes,
+`6b344a3` test(flet) headless pytest coverage for all Flet UI components,
+plus this docs commit.
+
+Next up: remaining shell sections (config browser, export/import).
