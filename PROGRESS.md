@@ -5942,3 +5942,30 @@ Commits: `c3d6a7f` fix(flet) command runner connect + suggestion-strip fixes,
 plus this docs commit.
 
 Next up: remaining shell sections (config browser, export/import).
+
+## 2026-12-26 — Documentation update for Flet migration (t_cf55f503)
+
+**Card**: [Tk→Flet] Update documentation for Flet migration  
+**Assignee**: documentation  
+**Status**: Completed  
+**Commits**: `9affb2b` docs: update documentation for Flet migration (t_cf55f503)
+
+### Summary
+
+Updated all three documentation files to reflect the Flet migration:
+
+- **docs/user_guide.md** (44,718 → 45,951 bytes): Added Flet-specific sections including "Navigating the App", "Connection Manager", and "Topology Support". Updated feature list to mention Material Design 3 UI via flet-desktop. Updated installation instructions to note no Tkinter required.
+
+- **docs/developer_guide.md** (13,640 → 14,217 bytes): Added comprehensive "Flet GUI Architecture" section with subsections covering entry point and shell, the panes, headless-safety and testability, theme system, and legacy Tkinter app. Documented the 8 Flet pane modules and their data-layer reuse pattern.
+
+- **docs/api_reference.md** (45,951 → 47,234 bytes): Added "Flet GUI layer — `src/flet_*.py`" section documenting the application shell, panes and theme, and lane-new data-layer modules. Updated feature status table to show all Flet components as shipped.
+
+### Verification
+
+- ✅ Documentation builds successfully: `uv run --with mkdocs mkdocs build` → `Documentation built in 0.27 seconds`
+- ✅ Changes committed on branch `flet-conversion` in worktree `/Users/sherif/lab/redis_Explorer-flet`
+- ⚠️ Test suite has 1 pre-existing failure in `src/tests/test_monitoring_flet.py::TestPubSubMonitor::test_drain_appends_contract_lines` (introduced in commit `6b344a3` from sibling card t_fcc20343, unrelated to documentation changes)
+
+### Notes
+
+The documentation changes are purely additive and do not affect any source code or tests. The test failure is a pre-existing issue from the testing card that completed before this documentation card. The documentation now accurately reflects the Flet-based GUI architecture that replaced the Tkinter UI.
