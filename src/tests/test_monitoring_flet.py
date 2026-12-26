@@ -632,6 +632,352 @@ class TestShellWiring:
 
 
 # --------------------------------------------------------------------------- #
+# MonitoringPane — edge branches (guards, failure paths, redaction)              #
+# --------------------------------------------------------------------------- #
+
+
+class ExplodingStop(WidgetRecorder):
+    """Widget whose stop() raises — pane must swallow it."""
+
+    def stop(self):
+        self.events.append("stop")
+        raise ConnectionError("socket gone (password=hunter2)")
+
+
+class ExplodingSubscribe(WidgetRecorder):
+    def subscribe(self, *names):
+        raise ConnectionError("subscribe refused (password=hunter2)")
+
+
+class ExplodingUnsubscribe(WidgetRecorder):
+    def unsubscribe(self, *names):
+        raise ConnectionError("unsubscribe refused (password=hunter2)")
+
+
+class ExplodingSetFilter(WidgetRecorder):
+    def set_filter(self, min_duration=None, command_contains=None):
+        raise ConnectionError("filter refused (password=hunter2)")
+
+
+class ExplodingGetter(WidgetRecorder):
+    def get_formatted_messages(self):
+        raise ConnectionError("drain refused (password=hunter2)")
+
+    def get_formatted_entries(self):
+        raise ConnectionError("drain refused (password=hunter2)")
+
+
+class TestMonitoringEdgeBranches:
+    def test_connect_guard_when_busy_or_connected(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+            assert pane._client is not None
+            # Already connected → second click is a no-op.
+            def no_reconnect(p):  # pragma: no cover - must not run
+                raise AssertionError("must not reconnect")
+
+            pane._connect = no_reconnect
+            await pane._on_connect_click()
+            assert pane._client is not None
+            # Busy guard.
+            pane._busy_conn = True
+            await pane._on_connect_click()  # returns without touching state
+
+        asyncio.run(drive())
+
+    def test_connect_unknown_profile(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            pane._profiles.value = "ghost"
+            await pane._on_connect_click()
+            assert "not found" in pane._connection_status.controls[1].value
+            assert pane._client is None
+
+        asyncio.run(drive())
+
+    def test_default_connect_profile_failure_invalidates(self, tmp_path, monkeypatch):
+        """The default factory goes through TopologyConnectionManager; a
+        failing client() invalidates the manager and re-raises."""
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+        pane._connect = pane._connect_profile  # force the default topology path
+
+        invalidated = []
+
+        class FakeTopologyManager:
+            def __init__(self, profile):
+                self.profile = profile
+
+            def client(self):
+                raise ConnectionError("no route (password=hunter2)")
+
+            def invalidate(self):
+                invalidated.append(True)
+
+        import src.connection.topology as topology_mod
+
+        monkeypatch.setattr(topology_mod, "TopologyConnectionManager", FakeTopologyManager)
+
+        async def drive():
+            await pane._on_connect_click()
+            status = pane._connection_status.controls[1].value
+            assert "Connect failed" in status
+            assert "hunter2" not in status  # redacted
+            assert invalidated == [True]
+
+        asyncio.run(drive())
+
+    def test_disconnect_guard_when_not_connected(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+        asyncio.run(pane._on_disconnect_click())  # no-op, must not raise
+        assert pane._client is None
+
+    def test_disconnect_swallows_widget_stop_errors(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+            # Inject exploding widgets directly (bypass the factories).
+            ps = ExplodingSubscribe()
+            pane._pubsub = ps
+            pane._slowlog = ExplodingStop()
+            await pane._on_disconnect_click()  # must not raise
+            assert pane._client is None
+            assert pane._pubsub is None and pane._slowlog is None
+
+        asyncio.run(drive())
+
+    def test_disconnect_via_topology_manager_invalidates(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+            invalidated = []
+
+            class FakeTopologyManager:
+                def invalidate(self):
+                    invalidated.append(True)
+
+            pane._topology_manager = FakeTopologyManager()
+            client = pane._client
+            await pane._on_disconnect_click()
+            assert invalidated == [True]
+            assert client.closed is False  # raw client untouched on this path
+
+        asyncio.run(drive())
+
+    def test_disconnect_swallows_client_close_errors(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            client = await _connect(pane)
+
+            def boom():
+                raise RuntimeError("close failed")
+
+            client.close = boom
+            await pane._on_disconnect_click()  # must not raise
+            assert pane._client is None
+
+        asyncio.run(drive())
+
+    def test_subscribe_failure_reported_redacted(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+            pane._pubsub = ExplodingSubscribe()
+            pane._channel_input.value = "news"
+            await pane._on_subscribe()
+            status = pane._status.controls[1].value
+            assert "Subscribe failed" in status
+            assert "hunter2" not in status  # redacted
+            # The pane records the channel before the widget call (no rollback).
+            assert pane._channels == ["news"]
+
+        asyncio.run(drive())
+
+    def test_unsubscribe_input_validation_edges(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+            await pane._on_pubsub_start()
+            pane._channel_input.value = "   "
+            await pane._on_unsubscribe()
+            assert "Type a channel name" in pane._status.controls[1].value
+            pane._channel_input.value = "ghost"
+            await pane._on_unsubscribe()
+            assert "Not subscribed" in pane._status.controls[1].value
+
+        asyncio.run(drive())
+
+    def test_unsubscribe_failure_reported_redacted(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+            ps = ExplodingUnsubscribe()
+            ps.subscribe("news")
+            pane._pubsub = ps
+            pane._channels.append("news")
+            pane._channel_input.value = "news"
+            await pane._on_unsubscribe()
+            status = pane._status.controls[1].value
+            assert "Unsubscribe failed" in status
+            assert "hunter2" not in status  # redacted
+            # The pane removes the channel before the widget call (no rollback).
+            assert pane._channels == []
+
+        asyncio.run(drive())
+
+    def test_pubsub_stop_guard_when_idle(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+        asyncio.run(pane._on_pubsub_stop())  # no widget → no-op
+
+    def test_parse_min_duration_negative_raises(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.build()
+        pane._min_dur_input.value = "-5"
+        with pytest.raises(ValueError):
+            pane._parse_min_duration()
+        pane._min_dur_input.value = "  "
+        assert pane._parse_min_duration() is None
+        pane._min_dur_input.value = "120"
+        assert pane._parse_min_duration() == 120
+
+    def test_live_filter_failure_reported_redacted(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+            await pane._on_slowlog_start()
+            pane._slowlog = ExplodingSetFilter()
+            pane._min_dur_input.value = "10"
+            await pane._on_apply_filters()
+            status = pane._status.controls[1].value
+            assert "Filter update failed" in status
+            assert "hunter2" not in status  # redacted
+
+        asyncio.run(drive())
+
+    def test_slowlog_start_guard_when_busy(self, tmp_path):
+        pane, _, sl_made = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+            pane._busy_sl = True
+            await pane._on_slowlog_start()  # guard: no widget built
+            assert sl_made == []
+            pane._busy_sl = False
+            # Already-running guard.
+            await pane._on_slowlog_start()
+            task_count = len(sl_made)
+            await pane._on_slowlog_start()
+            assert len(sl_made) == task_count
+
+        asyncio.run(drive())
+
+    def test_slowlog_start_failure_reported_redacted(self, tmp_path):
+        pane, _, sl_made = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+
+            def flaky(**kw):
+                w = FakeSlowLog(**kw)
+                sl_made.append(w)
+                w.start_error = ConnectionError("boom (password=hunter2)")
+                return w
+
+            pane._slowlog_factory = flaky
+            await pane._on_slowlog_start()
+            status = pane._status.controls[1].value
+            assert "Slow-log start failed" in status
+            assert "hunter2" not in status  # redacted
+            assert pane._slowlog is None
+            assert not pane._sl_start_btn.disabled  # retry possible
+
+        asyncio.run(drive())
+
+    def test_slowlog_stop_guard_when_idle(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+        asyncio.run(pane._on_slowlog_stop())  # no widget → no-op
+
+    def test_start_poll_safely_without_loop(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+        # Headless call outside a running loop → reports False, no task.
+        assert pane._start_poll_safely() is False
+
+    def test_ensure_poll_without_monitors_is_noop(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+
+        async def drive():
+            pane.attach(FakePage())
+            await _connect(pane)
+            pane._ensure_poll()  # no pubsub/slowlog running → no task
+            assert pane._poll_task is None
+
+        asyncio.run(drive())
+
+    def test_drain_failures_reported_redacted(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+        pane.attach(FakePage())
+
+        async def drive():
+            await _connect(pane)
+            pane._pubsub = ExplodingGetter()
+            pane._slowlog = ExplodingGetter()
+            await pane._drain_once()
+            status = pane._status.controls[1].value
+            assert "drain failed" in status
+            assert "hunter2" not in status  # redacted
+
+        asyncio.run(drive())
+
+    def test_safe_update_swallows_page_errors(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+
+        class ExplodingPage(FakePage):
+            def update(self):
+                raise RuntimeError("page gone")
+
+        pane.attach(ExplodingPage())  # must not raise
+        pane._safe_update()  # must not raise
+
+    def test_close_swallows_widget_stop_errors(self, tmp_path):
+        pane, _, _ = build_pane(tmp_path, profiles=(PROFILE,))
+
+        async def drive():
+            pane.attach(FakePage())
+            await _connect(pane)
+            pane._pubsub = ExplodingStop()
+            pane._slowlog = ExplodingStop()
+            pane.close()  # must not raise
+            assert pane._pubsub is None and pane._slowlog is None
+
+        asyncio.run(drive())
+
+
+# --------------------------------------------------------------------------- #
 # Live integration — real redis-server + the real M7 backend widgets            #
 # --------------------------------------------------------------------------- #
 

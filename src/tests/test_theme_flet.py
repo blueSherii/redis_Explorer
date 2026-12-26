@@ -383,3 +383,39 @@ def test_visualization_and_monitoring_already_use_tokens():
 
     assert fvis._STATUS_COLORS["idle"] is ft.Colors.ON_SURFACE_VARIANT
     assert fmon._STATUS_COLORS["idle"] is ft.Colors.ON_SURFACE_VARIANT
+
+
+# --------------------------------------------------------------------------- #
+# Theme-mode mapping + default-manager lifecycle                                #
+# --------------------------------------------------------------------------- #
+
+
+def test_theme_mode_for_unknown_theme_raises():
+    with pytest.raises(ValueError, match="unknown theme"):
+        theme_mode_for("chartreuse")
+    # Known themes map cleanly (case-insensitive).
+    assert theme_mode_for("DARK") is ft.ThemeMode.DARK
+    assert theme_mode_for("Light") is ft.ThemeMode.LIGHT
+
+
+def test_get_default_manager_lazy_and_settable(tmp_path, monkeypatch):
+    # Hermetic: point the module override at a temp-dir settings file so the
+    # lazily built manager never touches the real ~/.redis_explorer.
+    monkeypatch.setattr(ftheme, "SETTINGS_PATH", tmp_path / "settings.json")
+    previous = ftheme._default_manager
+    try:
+        ftheme.set_default_manager(None)
+        assert ftheme._default_manager is None
+        manager = ftheme.get_default_manager()
+        assert isinstance(manager, FletThemeManager)
+        assert manager.settings_path == tmp_path / "settings.json"
+        # Second call returns the same lazily created instance.
+        assert ftheme.get_default_manager() is manager
+        # An explicit manager replaces it; None clears it again.
+        custom = FletThemeManager(settings_path=tmp_path / "other.json")
+        ftheme.set_default_manager(custom)
+        assert ftheme.get_default_manager() is custom
+        ftheme.set_default_manager(None)
+        assert ftheme._default_manager is None
+    finally:
+        ftheme.set_default_manager(previous)

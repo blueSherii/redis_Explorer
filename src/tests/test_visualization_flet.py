@@ -657,3 +657,234 @@ class TestLiveRedisDashboard:
             assert len(ctl.memory_chart.get_series()["used"]) == 2
         finally:
             ctl.close()
+
+
+# --------------------------------------------------------------------------- #
+# VisualizationPane — edge branches (guards, default topology connect, teardown)
+# --------------------------------------------------------------------------- #
+
+
+class TestVisualizationPaneEdgeBranches:
+    def test_connect_guard_when_already_connected(self, tmp_path):
+        pane, _ = make_pane(tmp_path)
+        pane.build()
+        pane.attach(FakePage())
+        asyncio.run(pane._on_connect_click())
+        assert pane._client is not None
+
+        def no_reconnect(profile):  # pragma: no cover - must not run
+            raise AssertionError("second connect must be guarded")
+
+        pane._connect = no_reconnect
+        asyncio.run(pane._on_connect_click())  # guard: client already set
+        assert pane._client is not None
+
+    def test_connect_without_profile_selected(self, tmp_path):
+        pane, _ = make_pane(tmp_path)
+        pane.build()
+        pane.attach(FakePage())
+        pane._profiles.value = None
+        asyncio.run(pane._on_connect_click())
+        assert pane._client is None
+        assert "No profile selected" in pane._connection_status.controls[1].value
+
+    def test_connect_unknown_profile(self, tmp_path):
+        pane, _ = make_pane(tmp_path)
+        pane.build()
+        pane.attach(FakePage())
+        pane._profiles.value = "ghost"
+        asyncio.run(pane._on_connect_click())
+        assert pane._client is None
+        assert "not found" in pane._connection_status.controls[1].value
+
+    def test_do_refresh_skipped_while_busy(self, tmp_path):
+        pane, _ = make_pane(tmp_path)
+        pane.build()
+        pane.attach(FakePage())
+
+        async def drive():
+            pane._busy = True
+            await pane._do_refresh()  # must return without refreshing
+            assert pane._controller.refresh_count == 0
+
+        asyncio.run(drive())
+
+    def test_disconnect_guard_when_not_connected(self, tmp_path):
+        pane, _ = make_pane(tmp_path)
+        pane.build()
+        pane.attach(FakePage())
+        asyncio.run(pane._on_disconnect_click())  # no-op, must not raise
+        assert pane._client is None
+
+    def test_disconnect_via_topology_manager_invalidates(self, tmp_path):
+        pane, client = make_pane(tmp_path)
+        pane.build()
+        pane.attach(FakePage())
+        asyncio.run(pane._on_connect_click())
+        assert client.closed is False  # not yet disconnected
+
+        invalidated = []
+
+        class FakeTopologyManager:
+            def invalidate(self):
+                invalidated.append(True)
+
+        pane._topology_manager = FakeTopologyManager()
+        asyncio.run(pane._on_disconnect_click())
+        assert invalidated == [True]
+        assert client.closed is False  # raw client untouched on this path
+
+    def test_disconnect_swallows_client_close_error(self, tmp_path):
+        pane, client = make_pane(tmp_path)
+        pane.build()
+        pane.attach(FakePage())
+        asyncio.run(pane._on_connect_click())
+
+        def boom():
+            raise RuntimeError("close failed")
+
+        client.close = boom
+        asyncio.run(pane._on_disconnect_click())  # must not raise
+        assert pane._client is None
+
+    def test_close_releases_figures(self, tmp_path):
+        pane, _ = make_pane(tmp_path)
+        pane.build()
+        pane.attach(FakePage())
+        asyncio.run(pane._on_connect_click())
+        pane.close()  # cancel auto + controller.close()
+        assert pane._auto_task is None
+
+    def test_attach_resumes_auto_when_still_enabled(self, tmp_path):
+        pane, _ = make_pane(tmp_path, refresh_seconds=0.01)
+        pane.build()
+        page = FakePage()
+        pane.attach(page)
+        asyncio.run(pane._on_connect_click())
+
+        async def drive():
+            pane._auto_checkbox.value = True
+            await pane._on_auto_toggled()
+            task = pane._auto_task
+            pane.detach()  # stops the task but keeps the intent
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert pane._auto_enabled is True
+            pane.attach(page)  # re-attach resumes polling
+            resumed = pane._auto_task
+            assert resumed is not None
+            pane.detach()
+            with pytest.raises(asyncio.CancelledError):
+                await resumed
+
+        asyncio.run(drive())
+
+    def test_start_auto_is_idempotent(self, tmp_path):
+        pane, _ = make_pane(tmp_path, refresh_seconds=0.05)
+        pane.build()
+        pane.attach(FakePage())
+        asyncio.run(pane._on_connect_click())
+
+        async def drive():
+            pane._start_auto()
+            task = pane._auto_task
+            pane._start_auto()  # no-op while a poll task is running
+            assert pane._auto_task is task
+            pane._cancel_auto()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        asyncio.run(drive())
+
+    def test_auto_loop_breaks_when_client_gone(self, tmp_path):
+        pane, _ = make_pane(tmp_path, refresh_seconds=0.01)
+        pane.build()
+        pane.attach(FakePage())
+        asyncio.run(pane._on_connect_click())
+
+        async def drive():
+            pane._auto_checkbox.value = True
+            await pane._on_auto_toggled()
+            await asyncio.sleep(0.004)  # let the loop reach its sleep
+            pane._client = None  # connection vanished mid-loop
+            await asyncio.sleep(0.05)  # loop exits on its own
+            assert pane._auto_task is None or pane._auto_task.done()
+
+        asyncio.run(drive())
+
+    def test_safe_update_swallows_page_errors(self, tmp_path):
+        pane, _ = make_pane(tmp_path)
+        pane.build()
+
+        class ExplodingPage(FakePage):
+            def update(self):
+                raise RuntimeError("page gone")
+
+        pane.attach(ExplodingPage())  # must not raise
+        pane._safe_update()  # must not raise
+
+    def test_snapshot_info_lines(self, tmp_path):
+        from src.visualization.metrics import KeyspaceSnapshot
+
+        pane, _ = make_pane(tmp_path)
+        pane.build()
+        pane.attach(FakePage())
+        asyncio.run(pane._on_connect_click())
+
+        pane._controller.keyspace_snapshot = KeyspaceSnapshot(
+            dbsize=None, scanned=500, truncated=True
+        )
+        pane._paint()
+        texts = [c.value for c in pane._info_rows.controls if isinstance(c, ft.Text)]
+        assert any("dbsize n/a" in t and "capped scan" in t for t in texts)
+
+        pane._controller.keyspace_snapshot = KeyspaceSnapshot(dbsize=42, scanned=4)
+        pane._paint()
+        texts = [c.value for c in pane._info_rows.controls if isinstance(c, ft.Text)]
+        assert any(t == "dbsize 42" for t in texts)
+
+    def test_default_connect_profile_uses_topology_manager(self, tmp_path, monkeypatch):
+        """The default connect factory goes through TopologyConnectionManager."""
+        profiles_path = Path(tmp_path) / "connections.json"
+        save_profiles(
+            [{"name": "lab", "host": "127.0.0.1", "port": 6399, "db": 0}], profiles_path
+        )
+        pane = VisualizationPane(connection_manager=ConnectionManager(path=profiles_path))
+        pane.build()
+        pane.attach(FakePage())
+
+        created = []
+
+        class FakeTopologyManager:
+            def __init__(self, profile):
+                created.append(self)
+                self.profile = profile
+                self.invalidated = False
+                self._client = seeded_client()
+
+            def client(self):
+                return self._client
+
+            def invalidate(self):
+                self.invalidated = True
+
+        import src.connection.topology as topology_mod
+
+        monkeypatch.setattr(topology_mod, "TopologyConnectionManager", FakeTopologyManager)
+        asyncio.run(pane._on_connect_click())
+        assert pane._client is not None
+        assert pane._topology_manager is created[0]
+
+        # Failure path: client()/ping raises → invalidate + status error.
+        class FailingTopologyManager(FakeTopologyManager):
+            def client(self):
+                raise ConnectionError("boom")
+
+        pane2 = VisualizationPane(connection_manager=ConnectionManager(path=profiles_path))
+        pane2.build()
+        pane2.attach(FakePage())
+        monkeypatch.setattr(topology_mod, "TopologyConnectionManager", FailingTopologyManager)
+        asyncio.run(pane2._on_connect_click())
+        assert pane2._client is None
+        assert "Connect failed" in pane2._connection_status.controls[1].value
+        assert created[-1].invalidated is True
