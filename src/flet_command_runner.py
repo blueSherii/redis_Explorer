@@ -476,7 +476,10 @@ class CommandRunnerPane:
             raise
         self._topology_manager = manager
         self._client = None
-        self._profile_label = f"{profile.name} ({redact(profile)})"
+        # ``redact`` is str-only (TypeError on a profile object); ``str()``
+        # hits the masked ``__repr__`` (t_c01a2621), redact adds the
+        # password=/token= layer on top.
+        self._profile_label = f"{profile.name} ({redact(str(profile))})"
         return client
 
     async def _on_connect_click(self, e: Any = None) -> None:
@@ -488,11 +491,21 @@ class CommandRunnerPane:
         self._set_status(f"Connecting to {profile.name}…", kind="info")
         self._update()
         try:
-            await self._run_deferred(self._connect, profile)
+            client = await self._run_deferred(self._connect, profile)
         except Exception as exc:  # noqa: BLE001 — surfaced in the status line
-            self._set_status(f"Connection failed: {exc}", kind="error")
+            self._set_status(f"Connection failed: {redact(str(exc))}", kind="error")
             self._update()
             return
+        # Store the factory result (init contract: ``_client`` holds the
+        # injected ``connect`` factory result — same discipline as the key
+        # browser pane, which attaches the returned browser). The default
+        # ``_connect_profile`` already wired ``_topology_manager`` and
+        # ``_profile_label`` itself and leaves ``_client`` None, so only
+        # fill in what is still unset.
+        if self._client is None and self._topology_manager is None:
+            self._client = client
+        if self._profile_label is None:
+            self._profile_label = f"{profile.name} ({redact(str(profile))})"
         self._set_status(f"Connected — {self._profile_label}", kind="ok")
         self._update()
 
@@ -655,7 +668,7 @@ class CommandRunnerPane:
         # Typing dismisses the suggestion strip (Tk popup parity); the
         # strip is only repainted by Tab.
         if self._suggestion_host is not None and self._suggestion_host.visible:
-            self._hide_suggestions()
+            self._dismiss_suggestions()
             self._update()
 
     def _on_input_focus(self, e: Any = None) -> None:
@@ -719,8 +732,21 @@ class CommandRunnerPane:
     def _show_suggestions(
         self,
         candidates: tuple[CompletionCandidate, ...],
-        selected: int,
+        selected: CompletionCandidate | None,
     ) -> None:
+        # ``ConsoleSession.complete`` marks the inserted candidate (a
+        # ``CompletionCandidate``, not an index) — resolve it to a row so
+        # the strip highlights what was inserted (Tk popup parity).
+        selected_index = -1
+        if selected is not None:
+            selected_index = next(
+                (
+                    i
+                    for i, cand in enumerate(candidates)
+                    if cand is selected or cand.text == selected.text
+                ),
+                -1,
+            )
         rows: list[ft.Control] = []
         for index, cand in enumerate(candidates):
             label = cand.display if cand.display is not None else cand.text
@@ -730,14 +756,14 @@ class CommandRunnerPane:
                     ink=True,
                     border_radius=4,
                     padding=ft.Padding(left=8, top=2, right=8, bottom=2),
-                    bgcolor=ft.Colors.PRIMARY_CONTAINER if index == selected else None,
+                    bgcolor=ft.Colors.PRIMARY_CONTAINER if index == selected_index else None,
                     content=ft.Row(
                         [
                             ft.Text(
                                 label,
                                 size=12,
                                 font_family=_MONO,
-                                weight=ft.FontWeight.BOLD if index == selected else ft.FontWeight.NORMAL,
+                                weight=ft.FontWeight.BOLD if index == selected_index else ft.FontWeight.NORMAL,
                             ),
                             ft.Text(
                                 cand.info or "",
