@@ -2,9 +2,10 @@
 
 This document specifies the public API surface of **Redis Explorer** as scoped
 by `MANIFEST.md` sections 1-4 (Goal and Scope, Architecture, Interfaces
-Between Agents, Team). Every symbol documented here exists on `main` and each
-usage example has been executed against the source tree; planned modules
-without code yet are listed explicitly as having no public API.
+Between Agents, Team). Symbols documented here exist on `main` or on the
+`flet-conversion` lane (noted where they are lane-only); each usage example
+has been executed against the source tree. Planned modules without code yet
+are listed explicitly as having no public API.
 
 It is intended for developers integrating with or extending core
 functionality, and for agents honouring the ownership boundaries of
@@ -13,7 +14,8 @@ MANIFEST section 4.
 ## Scope and MANIFEST coverage
 
 MANIFEST section 1 lists the project's in-scope feature set; the table maps
-each feature group to its public API and current status on `main`:
+each feature group to its public API and current status (on `main`, or on
+the `flet-conversion` lane where noted):
 
 | Feature (MANIFEST section 1)                               | Public API                                                       | Status                                              |
 | ---------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------- |
@@ -23,9 +25,9 @@ each feature group to its public API and current status on `main`:
 | Packaging / distribution entry point (M12)                 | `src/packaging/launcher.py`                                      | Implemented (PyInstaller entry script)              |
 | Connection manager GUI, TLS/ACL, Cluster/Sentinel (M2, M6) | `src.connection.topology`, `src.ui.topology_selector`            | Implemented, pytest-covered                         |
 | Key browser: list, search, delete keys (M3)                | `src.key_browser`, `src.key_browser.ui`                          | Implemented, pytest-covered                         |
-| Value inspector (M3)                                       | None yet                                                         | Planned; no public API yet                          |
-| Interactive command console with history (M4)              | `src/command_runner/`: export/import only today, console planned | No public API yet                                   |
-| Data visualisation charts: memory, distribution, TTL (M5)  | `src/visualization/`: monitoring widgets today, charts planned   | No public API yet                                   |
+| Value inspector (M3)                                       | `src.key_browser`: `KeyBrowser.get_value`, `KeyValue`            | On flet-conversion lane; pytest-covered             |
+| Interactive command console with history (M4)              | `src.command_runner`: `CommandRunner`, completion, history       | Implemented, pytest-covered                         |
+| Data visualisation charts: memory, distribution, TTL (M5)  | `src.visualization`: `MemoryChart`, `KeyDistChart`               | Implemented, pytest-covered                         |
 | Theme switching (M9)                                       | `src.visualization.theme_manager`                                | Implemented, pytest-covered; GUI toggle shipped     |
 
 When a planned module gains a public API, this reference must be updated in
@@ -71,6 +73,11 @@ the same change that introduces it.
 
 The sections below document each symbol's parameters, return values,
 exceptions, contracts, and verified usage examples.
+
+The Flet presentation layer (`src/flet_*.py`) and the lane-new data-layer
+modules (`src/visualization/live_dashboard.py`,
+`src/visualization/metrics.py`) are documented in the Flet GUI layer
+section below.
 
 ## Topology connection layer — `src.connection.topology`
 
@@ -246,6 +253,23 @@ Errors: `KeyBrowserError` base; `KeyBrowserConnectionError` (also a
 missing keys. Client-side redis-py failures are always translated to
 these three classes before surfacing, so UI layers never see raw
 redis-py exceptions on documented paths.
+
+### Value inspector — `KeyBrowser.get_value`
+
+On the `flet-conversion` lane (card `t_bf19d6e6`), this is the data API the
+Flet value inspector renders: a decoded snapshot of one key.
+
+- `KeyBrowser.get_value(key: str) -> KeyValue` — returns the key's type, TTL
+  and decoded value. Raises `InvalidKeyOperationError` on a missing key (the
+  same rule as `describe_key`). Exotic types yield `value=None` (no reader)
+  rather than an error, so the inspector can still show type and TTL.
+- `KeyValue` — frozen dataclass snapshot with fields `name: str`,
+  `key_type: str`, `ttl: int | None` (`None` = persistent) and `value: Any`.
+  The `value` payload depends on the Redis type: `string` maps to `str`
+  (`None` if the key vanished mid-call), `hash` to `dict[str, str]`, `list`
+  to `list[str]`, `set` to `list[str]` (sorted, deterministic), `zset` to
+  `list[tuple[str, float]]` (ascending score), `stream` to `int` (entry
+  count via `XLEN`), and any other type to `None`.
 
 ### UI layer — `src.key_browser.ui`
 
@@ -596,6 +620,83 @@ tm.set_theme("neon")     # False    — state unchanged, nothing written
 mgr = tm.ThemeManager(settings_path="/tmp/settings.json")
 mgr.apply_theme(my_frame)  # repaints immediately; True only if a Tk target exists
 ```
+
+## Flet GUI layer — `src/flet_*.py`
+
+> **Lane status:** the modules in this section live on the `flet-conversion`
+> branch (the Tk->Flet conversion lane, `t_3acf5f3d`) and are not yet merged
+> to `main`. They are a presentation layer over the unchanged data layer:
+> every pane is a thin Flet shell that reuses the already-shipped
+> `src.connection`, `src.key_browser`, `src.command_runner` and
+> `src.visualization` modules without modifying them. The legacy Tkinter app
+> (`src/main.py`, `src/ui/`) still exists on the branch and is what the
+> packaged `v0.1.0` builds bundle; it is removed once the lane merges.
+
+### Application shell — `src.flet_app`
+
+The entry point of the Flet GUI. It builds the main window with a navigation
+sidebar and a content area; it defines no feature logic of its own.
+
+- `NavSection` — frozen dataclass describing one sidebar entry (its label and
+  the pane it shows).
+- `FletApp` — the window shell: a `NavigationRail` sidebar plus the content
+  area. Its `on_change` handler reads `e.control.selected_index` and mounts
+  the selected pane.
+- `main(page: ft.Page) -> None` — the handler passed to `flet.run`; builds
+  and runs the `FletApp` shell for a Flet page.
+
+Run it from the repository root:
+
+```bash
+uv run python src/flet_app.py
+```
+
+### Panes and theme
+
+Each pane is a thin presentation shell over the shared data layer:
+
+- `src.flet_connections` — Connection Manager pane. Exports `ConnectionPane`,
+  `ConnectionEditorDialog`, `TOPOLOGY_LABELS`. Reuses
+  `src.connection.ui.manager.ConnectionManager` and
+  `src.connection.ui.editor.ConnectionEditorController` for profile
+  management, validation and topology selection.
+- `src.flet_key_browser` — Key Browser + value inspector pane. Exports
+  `KeyBrowserPane`. Renders a `KeyValue` snapshot from
+  `src.key_browser.KeyBrowser.get_value`, capped at `MAX_VALUE_ITEMS = 500`
+  items so a huge collection never freezes the UI.
+- `src.flet_command_runner` — Command Runner pane. Exports
+  `CommandRunnerPane`, `CommonCommandsProvider`, `COMMON_COMMANDS`. Wires
+  `src.command_runner.integration.build_command_console` (completion,
+  history, execution) into the Flet page.
+- `src.flet_visualization` — Visualization pane. Exports `VisualizationPane`,
+  `DEFAULT_REFRESH_SECONDS = 5.0`. Drives
+  `src.visualization.live_dashboard.VisualizationController` and renders its
+  Matplotlib figures as PNG.
+- `src.flet_monitoring` — Monitoring pane (Pub/Sub + slow log). Exports
+  `MonitoringPane`, `DEFAULT_POLL_SECONDS = 0.25`, `MAX_TRANSCRIPT_LINES =
+  500`. Reuses `src.visualization.pubsub_widget.PubSubWidget` and
+  `src.visualization.slowlog_widget.SlowLogWidget`.
+- `src.flet_settings` — Settings pane. Exports `SettingsPane` (theme toggle +
+  persistence transparency).
+- `src.flet_theme` — Flet theme manager. Exports `FletThemeManager`, a subclass
+  of `src.visualization.theme_manager.ThemeManager` that inherits the full M9
+  contract and relocates the settings file; plus `build_theme`,
+  `apply_theme_to_page`, `theme_mode_for`, `default_settings_path`, `THEMES`,
+  `AVAILABLE_THEMES`, `DEFAULT_THEME = "light"`, `THEME_KEY`, `SETTINGS_PATH`.
+
+### Lane-new data-layer modules
+
+Two `src.visualization` modules were added on this lane to back the
+Visualization pane; both are pure data/collection logic with no Flet imports:
+
+- `src.visualization.live_dashboard` — exports `VisualizationController`,
+  `render_figure_png(fig, *, dpi=110) -> bytes` (headless Agg encode),
+  `DEFAULT_WINDOW = 40`.
+- `src.visualization.metrics` — exports `scan_keyspace`,
+  `server_info_summary`, `bucket_ttl`, `format_uptime`, `KeyspaceSnapshot`,
+  `TTL_BUCKETS`. `scan_keyspace` caps the described keys
+  (`DEFAULT_MAX_KEYS = 2000`) and flags the snapshot `truncated` rather than
+  stalling the UI.
 
 ## Application launcher — `src/packaging/launcher.py`
 
